@@ -1,60 +1,5 @@
 use super::*;
-const WHITE: u32 = 0xffffff;
-const TITLES: [&str; 3] = [
-    "산이 겹치는 저녁",
-    "한 정거장 먼저 내리기",
-    "창을 나누는 기준",
-];
-const DATES: [&str; 3] = ["2026. 12. 18", "2026. 12. 07", "2026. 11. 24"];
-const TAGS: [&str; 3] = ["풍경", "일상", "제작기"];
-const STORIES: [&str; 3] = [
-    "해가 지면 산과 산 사이에 거리가 생긴다. 낮에는 한 덩어리로 보이던 능선이 푸른 종이를 한 장씩 겹쳐 놓은 것처럼 갈라진다.",
-    "요즘은 버스에서 한 정거장 먼저 내린다. 집까지 걷는 십 분 동안, 유리창 너머로 스쳐 지나가던 가게들의 이름을 하나씩 외운다.",
-    "처음에는 화면을 반으로 나눴다. 며칠 읽다 보니 제목은 짧고 문장은 길었다. 이제 목록은 조금만 남겨 두고 글에 넓은 자리를 준다.",
-];
-const MORE: [&str; 3] = [
-    "맨 뒤의 산부터 차례로 색을 골라 보았다. 마지막 능선을 그릴 즈음에는 창밖이 벌써 어두워졌다.",
-    "오늘은 유리창에 손으로 쓴 ‘귤 한 봉지’라는 글씨를 봤다. 집에 도착했을 때 손에는 귤이 있었고, 아는 골목이 하나 더 생겼다.",
-    "두 창 사이를 잡아 움직여 보면 각자의 편한 자리가 있다. 이 작은 데스크톱을 만드는 동안 가장 자주 만졌던 부분이다.",
-];
-#[derive(Clone, Copy)]
-struct Theme {
-    bg: u32,
-    head: u32,
-    ink: u32,
-    muted: u32,
-    line: u32,
-    hover: u32,
-    selected: u32,
-    accent: u32,
-}
-impl Theme {
-    fn new(dark: bool) -> Self {
-        if dark {
-            Self {
-                bg: 0x22242c,
-                head: 0x2b2e37,
-                ink: 0xf7f8fc,
-                muted: 0xb6bece,
-                line: 0x3a3d47,
-                hover: 0x404450,
-                selected: 0x344967,
-                accent: 0x93c1ff,
-            }
-        } else {
-            Self {
-                bg: 0xffffff,
-                head: 0xf8f9fc,
-                ink: 0x1c2230,
-                muted: 0x616b7d,
-                line: 0xe4e7ef,
-                hover: 0xe9edf5,
-                selected: 0xe4efff,
-                accent: 0x1c5dbb,
-            }
-        }
-    }
-}
+use design::*;
 fn stroke(c: &mut Canvas, x: f32, y: f32, points: &[(f32, f32)], col: u32) {
     c.line(
         &points
@@ -163,13 +108,13 @@ impl Desktop {
         let header = r(x, y, width, 50.);
         self.add(Some(i), header, Op::Move, "");
         if active {
-            self.canvas.shadow(a, 16.);
+            self.canvas.shadow(a, WINDOW_RADIUS);
         } else {
             self.canvas.alpha(a.inset(-2.), 17., 0x192341, 65);
         }
         let c = &mut self.canvas;
-        c.panel(a, 16., t.bg);
-        c.panel(header, 16., t.head);
+        c.panel(a, WINDOW_RADIUS, t.bg);
+        c.panel(header, WINDOW_RADIUS, t.head);
         c.panel(r(x, y + 28., width, 22.), 0., t.head);
         c.panel(r(x, y + 49., width, 1.), 0., t.line);
         c.icon(i, x + 27., y + 25., 23.);
@@ -263,39 +208,93 @@ impl Desktop {
     fn files(&mut self, a: Rect, t: Theme) {
         let x = a.x;
         let y = a.y + 50.;
-        let n = self.marks.count_ones();
+        let n = self.marks.iter().filter(|&&m| m).count();
         let tag = r(a.right() - 78., y + 11., 64., 30.);
         self.add(Some(FILES), tag, Op::Filter, "책갈피 필터");
-        let bg = if self.hot(Op::Filter) {
-            t.hover
+        let bg = t.button(self.hot(Op::Filter), self.filter);
+        let browse = r(tag.x - 59., tag.y, 53., 30.);
+        let caption = if self.folder.is_none() {
+            "폴더"
         } else {
-            t.head
+            "전체"
         };
+        self.add(Some(FILES), browse, Op::Browse, caption);
+        let hot = self.hot(Op::Browse);
+        self.canvas.panel(browse, RADIUS, t.button(hot, false));
+        self.canvas.center(browse, caption, SMALL, t.accent, true);
+        let mut entries = vec![];
+        let mut label = if self.filter {
+            "책갈피"
+        } else {
+            "모든 글"
+        }
+        .to_string();
+        let mut left = x + 20.;
+        let prefix = if self.filter {
+            None
+        } else {
+            self.folder.map(|idx| self.folders[idx].clone())
+        };
+        if let Some(ref path) = prefix {
+            label = "홈".into();
+            if !path.is_empty() {
+                self.add(Some(FILES), r(x + 7., tag.y, 27., 30.), Op::Up, "상위 폴더");
+                chevron(&mut self.canvas, x + 21., tag.y + 15., -1., t.accent);
+                left += 15.;
+                label = path
+                    .trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap()
+                    .into();
+            }
+            for (idx, folder) in self.folders.iter().enumerate() {
+                if let Some(name) = folder.strip_prefix(path).and_then(|s| s.strip_suffix('/'))
+                    && !name.contains('/')
+                {
+                    entries.push(Op::Folder(idx));
+                }
+            }
+        }
+        for (i, post) in self.posts.iter().enumerate() {
+            if self.filter && !self.marks[i] {
+                continue;
+            }
+            if let Some(ref path) = prefix
+                && !post
+                    .path
+                    .strip_prefix(path)
+                    .is_some_and(|s| !s.contains('/'))
+            {
+                continue;
+            }
+            entries.push(Op::Pick(i));
+        }
         let c = &mut self.canvas;
         c.text(
-            r(x + 20., y, a.w - 108., 51.),
-            if self.filter {
-                "책갈피"
-            } else {
-                "모든 글"
-            },
+            r(left, y, browse.x - left - 5., 51.),
+            &label,
             14.,
             t.ink,
             true,
         );
-        c.panel(tag, 10., if self.filter { t.selected } else { bg });
+        c.panel(tag, RADIUS, bg);
         bookmark(c, tag.x + 18., tag.y + 15., t.accent, self.filter);
         c.center(
             r(tag.x + 28., tag.y, 28., 30.),
             &n.to_string(),
-            13.,
+            SMALL,
             t.accent,
             true,
         );
-        if self.filter && n == 0 {
+        if entries.is_empty() {
             c.center(
                 r(x, y + 72., a.w, 40.),
-                "저장한 글이 없습니다",
+                if self.filter {
+                    "저장한 글이 없습니다"
+                } else {
+                    "아직 글이 없습니다"
+                },
                 14.,
                 t.muted,
                 false,
@@ -303,17 +302,40 @@ impl Desktop {
         }
         let row_height = ((a.h - 139.) / 3.).clamp(41., 79.);
         let mut ty = y + 53.;
-        for i in 0..3 {
-            if self.filter && self.marks & (1 << i) == 0 {
-                continue;
-            }
+        let capacity = (((a.h - 141.) / row_height).floor() as usize).max(1);
+        let pages = entries.len().div_ceil(capacity).max(1);
+        self.page = self.page.min(pages - 1);
+        for &op in entries.iter().skip(self.page * capacity).take(capacity) {
             let row = r(x + 10., ty, a.w - 20., row_height - 3.);
-            self.add(Some(FILES), row, Op::Pick(i), TITLES[i]);
-            let hot = self.hot(Op::Pick(i));
+            self.add(Some(FILES), row, op, "항목");
+            let hot = self.hot(op);
             let c = &mut self.canvas;
+            let Op::Pick(i) = op else {
+                if let Op::Folder(idx) = op {
+                    if hot {
+                        c.panel(row, RADIUS, t.hover);
+                    }
+                    let cy = ty + row.h * 0.5;
+                    c.icon(0, row.x + 25., cy, 26.);
+                    c.text(
+                        r(row.x + 46., ty, row.w - 68., row.h),
+                        self.folders[idx]
+                            .trim_end_matches('/')
+                            .rsplit('/')
+                            .next()
+                            .unwrap(),
+                        15.,
+                        t.ink,
+                        true,
+                    );
+                    chevron(c, row.right() - 19., cy, 1., t.muted);
+                }
+                ty += row_height;
+                continue;
+            };
             let selected = self.selected == i;
             if selected || hot {
-                c.panel(row, 11., if selected { t.selected } else { t.hover });
+                c.panel(row, RADIUS, if selected { t.selected } else { t.hover });
             }
             let title_x = row.x + 12.;
             let cy = ty + row.h / 2.;
@@ -325,7 +347,7 @@ impl Desktop {
                     row.w - 40.,
                     26.,
                 ),
-                TITLES[i],
+                &self.posts[i].title,
                 if a.w > 300. { 15. } else { 14. },
                 if selected { t.accent } else { t.ink },
                 true,
@@ -333,13 +355,13 @@ impl Desktop {
             if extra {
                 c.text(
                     r(title_x, cy + 3., row.w - 32., 22.),
-                    &format!("{}    ·    {}", TAGS[i], DATES[i]),
+                    &self.posts[i].meta,
                     12.,
                     if selected { t.accent } else { t.muted },
                     false,
                 );
             }
-            if self.marks & (1 << i) != 0 {
+            if self.marks[i] {
                 bookmark(c, row.right() - 19., cy, t.accent, true);
             } else if selected {
                 chevron(c, row.right() - 19., cy, 1., t.accent);
@@ -350,19 +372,61 @@ impl Desktop {
         c.panel(r(x + 16., a.bottom() - 38., a.w - 32., 1.), 0., t.line);
         c.text(
             r(x + 20., a.bottom() - 37., a.w - 44., 34.),
-            &format!("{}개의 문서", if self.filter { n } else { 3 }),
+            &format!("{}개 항목", entries.len()),
             12.,
             t.muted,
             false,
         );
+        if pages > 1 {
+            let cy = a.bottom() - 19.;
+            c.center(
+                r(a.right() - 102., cy - 15., 60., 30.),
+                &format!("{} / {}", self.page + 1, pages),
+                12.,
+                t.muted,
+                true,
+            );
+            for d in [-1, 1] {
+                let cx = a.right() - 72. + d as f32 * 42.;
+                let enabled = if d < 0 {
+                    self.page > 0
+                } else {
+                    self.page + 1 < pages
+                };
+                if enabled {
+                    self.add(
+                        Some(FILES),
+                        r(cx - 15., cy - 15., 30., 30.),
+                        Op::Page(d),
+                        if d < 0 {
+                            "이전 목록"
+                        } else {
+                            "다음 목록"
+                        },
+                    );
+                }
+                chevron(
+                    &mut self.canvas,
+                    cx,
+                    cy,
+                    d as f32,
+                    if enabled { t.accent } else { t.line },
+                );
+            }
+        }
     }
     fn article(&mut self, a: Rect, t: Theme) {
         let i = self.selected;
+        if self.posts.is_empty() {
+            self.canvas
+                .center(a, "아직 글이 없습니다", 16., t.muted, false);
+            return;
+        }
         let pad = (a.w * 0.064).clamp(19., 50.);
         let inner = (a.w - 2. * pad).min(735.);
         let x = a.x + (a.w - inner) * 0.5;
         let y = a.y + if a.h < 420. { 60. } else { 74. };
-        let pinned = self.marks & (1 << i) != 0;
+        let pinned = self.marks[i];
         let b = r(x + inner - 34., y - 4., 36., 36.);
         self.add(
             Some(READER),
@@ -387,32 +451,88 @@ impl Desktop {
         );
         c.text(
             r(x, y, inner - 40., 25.),
-            &format!("{}    /    {}", TAGS[i], DATES[i]),
-            13.,
+            &self.posts[i].meta,
+            SMALL,
             t.accent,
             true,
         );
         let size = (inner / 12.).clamp(21., 30.);
-        c.text(r(x, y + 26., inner, 43.), TITLES[i], size, t.ink, true);
-        let mut top = y + 79.;
-        let footer = a.bottom() - 52.;
-        if a.h >= 382. {
-            let ph = (inner * 0.365).min((a.h - 324.).max(72.)).min(240.);
-            c.scenery(r(x, top, inner, ph), i);
-            top += ph + 16.;
-        }
-        let fs = if inner < 380. { 15. } else { 16. };
-        let available = footer - top - 10.;
-        let text = format!("{}\n{}", STORIES[i], MORE[i]);
-        let used = c.body(
-            r(x, top, inner, available),
-            &text,
-            fs,
+        c.text(
+            r(x, y + 26., inner, 43.),
+            &self.posts[i].title,
+            size,
             t.ink,
-            self.scroll[i],
+            true,
         );
+        let top = y + 79.;
+        let footer = a.bottom() - 52.;
+        let available = (footer - top - 10.).max(1.);
+        let fs = if inner < 380. { 15. } else { 16. };
+        let mut used = 0.;
+        for (idx, block) in self.posts[i].blocks.iter().enumerate() {
+            let offset = self.scroll[i] - used;
+            let mut area = r(x, top, inner, available);
+            let height = match &block.style {
+                Style::Image(image) => {
+                    let height = inner * image.height() as f32 / image.width() as f32;
+                    let region = r(x, top - offset, inner, height);
+                    let start = top.max(region.y);
+                    let end = area.bottom().min(region.bottom());
+                    if end > start + 0.5 {
+                        c.picture(
+                            image,
+                            region,
+                            r(x, start, inner, end - start),
+                            if start == region.y && end == region.bottom() {
+                                RADIUS
+                            } else {
+                                0.
+                            },
+                        );
+                    }
+                    height
+                }
+                style => {
+                    let (size, color, bold) = match style {
+                        Style::Heading => (fs + 4., t.ink, true),
+                        Style::Code => {
+                            area.x += 14.;
+                            area.w -= 20.;
+                            (fs - 1., t.accent, false)
+                        }
+                        Style::Link(_) => (fs, t.accent, true),
+                        _ => (fs, t.ink, false),
+                    };
+                    let height = c.body(area, block.text.trim_end(), size, color, bold, offset);
+                    let start = top + (-offset).max(0.);
+                    let end = top + (height - offset).min(available);
+                    if end > start {
+                        match style {
+                            Style::Link(_) => {
+                                self.hits.push(Hit {
+                                    win: Some(READER),
+                                    area: r(x, start, inner, end - start),
+                                    op: Op::Link(idx),
+                                    name: "링크",
+                                });
+                                if self.hover == Some(Op::Link(idx)) {
+                                    c.panel(r(x, end - 1., inner, 1.), 0., t.accent);
+                                }
+                            }
+                            Style::Code => c.panel(r(x, start, 3., end - start), 1., t.accent),
+                            _ => {}
+                        }
+                    }
+                    height
+                }
+            };
+            used += height + BLOCK_GAP;
+        }
         self.limit = (used - available).max(0.);
-        self.scroll[i] = self.scroll[i].min(self.limit);
+        if self.scroll[i] > self.limit {
+            self.scroll[i] = self.limit;
+            self.dirty = true;
+        }
         if self.limit > 0. {
             let handle = available * available / used;
             let offset = (available - handle) * self.scroll[i] / self.limit;
@@ -422,8 +542,8 @@ impl Desktop {
         c.panel(r(x, footer, inner, 1.), 0., t.line);
         c.center(
             r(x, footer + 2., inner, 46.),
-            &format!("{}   /   3", i + 1),
-            13.,
+            &format!("{}   /   {}", i + 1, self.posts.len()),
+            SMALL,
             t.muted,
             true,
         );
@@ -447,14 +567,14 @@ impl Desktop {
                 n as f32,
                 t.muted,
             );
-            self.canvas.center(a, label, 13., t.ink, true);
+            self.canvas.center(a, label, SMALL, t.ink, true);
         }
     }
 
     fn shell(&mut self, t: Theme) {
         let (w, h) = (self.wm.w, self.wm.h);
         let c = &mut self.canvas;
-        c.alpha(r(0., 0., w, 36.), 0., 0x10182e, 211);
+        c.glass(r(0., 0., w, 36.), 0., 0x10182e, 211);
         c.panel(r(16., 10., 16., 16.), 5., 0x559cff);
         bookmark(c, 24., 18., WHITE, false);
         c.text(r(41., 0., 65., 36.), "갈피 OS", 14., WHITE, true);
@@ -475,9 +595,13 @@ impl Desktop {
         self.add(None, r(0., 0., 109., 36.), Op::Menu(1), "갈피 메뉴");
         self.add(None, r(w - 81., 0., 81., 36.), Op::Menu(2), "빠른 설정");
         let bar = r((w - 256.) / 2., h - 77., 256., 65.);
-        self.canvas.shadow(bar, 21.);
-        self.canvas
-            .alpha(bar, 21., if self.dark { 0x222837 } else { 0xf4f6ff }, 215);
+        self.canvas.shadow(bar, DOCK_RADIUS);
+        self.canvas.glass(
+            bar,
+            DOCK_RADIUS,
+            if self.dark { 0x222837 } else { 0xf4f6ff },
+            215,
+        );
         let names = ["글 서랍 열기", "리더 열기", "자동 배치 전환", "설정"];
         for (i, op) in [Op::Launch(0), Op::Launch(1), Op::Tile, Op::Menu(2)]
             .into_iter()
@@ -519,7 +643,7 @@ impl Desktop {
                     } else {
                         names[i]
                     },
-                    13.,
+                    SMALL,
                     WHITE,
                     true,
                 );
@@ -560,8 +684,8 @@ impl Desktop {
                 231.,
                 pot.len() as f32 * 43. + 18.,
             );
-            self.canvas.shadow(menu, 16.);
-            self.canvas.alpha(menu, 16., t.bg, 249);
+            self.canvas.shadow(menu, WINDOW_RADIUS);
+            self.canvas.glass(menu, WINDOW_RADIUS, t.bg, 223);
             for (idx, (op, name, key)) in pot.into_iter().enumerate() {
                 let row = r(
                     menu.x + 9.,
@@ -595,10 +719,13 @@ impl Desktop {
 impl Desktop {
     pub(super) fn readable(&self) -> String {
         if self.wm.visible(READER) {
-            format!(
-                "{} {} {}",
-                TITLES[self.selected], STORIES[self.selected], MORE[self.selected]
-            )
+            let Some(post) = self.posts.get(self.selected) else {
+                return "아직 글이 없습니다".into();
+            };
+            std::iter::once(post.title.as_str())
+                .chain(post.blocks.iter().map(|b| b.text.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n")
         } else if self.wm.visible(FILES) {
             "글 서랍".into()
         } else {

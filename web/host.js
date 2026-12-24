@@ -1,12 +1,18 @@
 // Browser device adapter. Layout, hit testing, shortcuts and drawing live in Rust.
-import init, { Desktop, route, address } from "/galpi.js";
-const { memory } = await init();
+import init, { Desktop } from "/galpi.js";
+const [{ memory }, volume] = await Promise.all([
+  init(),
+  fetch("/volume").then(response => {
+    if (!response.ok) throw new Error("Volume unavailable");
+    return response.arrayBuffer();
+  }),
+]);
 const root = document.querySelector("main");
 let canvas = root.querySelector("canvas");
 const overlay = root.querySelector("div");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const os = new Desktop(
-  route(location.pathname),
+  location.pathname, new Uint8Array(volume),
   matchMedia("(prefers-color-scheme: dark)").matches,
   reduced.matches,
 );
@@ -80,6 +86,7 @@ function controls() {
       };
       button.onclick = () => {
         os.activate(i);
+        openLink();
         wake();
       };
       overlay.append(button);
@@ -101,7 +108,7 @@ function draw(now) {
     controls();
     if (last !== os.active()) {
       last = os.active();
-      history.pushState(null, "", address(last));
+      history.pushState(null, "", os.address());
     }
   }
   if (os.pending()) wake();
@@ -127,6 +134,10 @@ root.onwheel = (e) => {
   os.wheel(...point(e), e.deltaY * (e.deltaMode === 1 ? 16 : 1));
   wake();
 };
+function openLink() {
+  const url = os.take_link();
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
+}
 root.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   root.setPointerCapture(e.pointerId);
@@ -143,6 +154,7 @@ root.onpointermove = (e) => {
 root.onpointerup = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   os.pointer(2, ...point(e));
+  openLink();
   wake();
 };
 root.onpointercancel = () => {
@@ -161,8 +173,8 @@ window.onkeydown = (e) => {
   }
 };
 window.onpopstate = () => {
-  last = route(location.pathname);
-  os.navigate(last);
+  os.navigate(location.pathname);
+  last = os.active();
   wake();
 };
 function clock() {

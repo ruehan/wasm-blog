@@ -187,7 +187,7 @@ impl Canvas {
             };
         let sy = y0
             + if wrap {
-                -(offset.min((height - a.h).max(0.)) * z).round() as i32
+                -(offset * z).round() as i32
             } else {
                 ((a.h - line) * z * 0.5).round() as i32
             };
@@ -195,6 +195,9 @@ impl Canvas {
         let h = self.buf.height() as i32;
         let right = ((a.right() * z) as i32).min(w);
         let bottom = ((a.bottom() * z) as i32).min(h);
+        if wrap && (offset >= height || offset <= -a.h) {
+            return height;
+        }
         let dest = self.buf.data_mut();
         let col = rgb(c);
         b.draw(
@@ -223,8 +226,8 @@ impl Canvas {
     pub fn center(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
         self.typeset(a, s, size, c, bold, true, false, 0.);
     }
-    pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, offset: f32) -> f32 {
-        self.typeset(a, s, size, c, false, false, true, offset)
+    pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool, offset: f32) -> f32 {
+        self.typeset(a, s, size, c, bold, false, true, offset)
     }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
         let a = r(x - d / 2., y - d / 2., d, d);
@@ -300,62 +303,66 @@ impl Canvas {
 }
 
 impl Canvas {
-    /// A small landscape painted from curves and layered ridgelines in the guest.
-    pub fn scenery(&mut self, a: Rect, variant: usize) {
-        let (sky, light, far, near) = match variant {
-            0 => (0x977cbe, 0xffbe89, 0xce7193, 0x222856),
-            1 => (0x529ecd, 0xfcd3a0, 0x6aabb4, 0x153e53),
-            _ => (0x393784, 0xff998b, 0x956dc3, 0x1b2046),
+    pub fn picture(&mut self, source: &Pixmap, area: Rect, clip: Rect, radius: f32) {
+        use tiny_skia::{FilterQuality, Pattern, SpreadMode};
+        let transform = Transform::from_row(
+            area.w / source.width() as f32,
+            0.,
+            0.,
+            area.h / source.height() as f32,
+            area.x,
+            area.y,
+        );
+        let paint = Paint {
+            shader: Pattern::new(
+                source.as_ref(),
+                SpreadMode::Pad,
+                FilterQuality::Bilinear,
+                1.,
+                transform,
+            ),
+            ..Default::default()
         };
-        let steps = (a.h * self.scale).ceil() as usize;
-        for j in 0..steps {
-            let f = j as f32 / steps as f32;
-            let color = if f < 0.69 {
-                mix(sky, light, f * 1.62)
-            } else {
-                mix(light, far, (f - 0.69) * 2.8)
-            };
-            self.panel(r(a.x, a.y + f * a.h, a.w, 1.1 / self.scale), 0., color);
-        }
-        let sun = a.x + a.w * (0.67 - variant as f32 * 0.16);
-        self.circle(sun, a.y + 0.385 * a.h, a.h * 0.16, 0xffedc0);
-        for k in 0..6 {
-            let mut p = PathBuilder::new();
-            let kk = k as f32;
-            let base = if k < 4 { 0.68 } else { 1. };
-            p.move_to(a.x, a.y + a.h * base);
-            for j in 0..=220 {
-                let u = j as f32 / 220.;
-                let f = 0.38
-                    + kk * 0.087
-                    + 0.085 * (u * 10. + kk * 2.3).sin()
-                    + 0.045 * (u * 17. - kk).cos()
-                    + 0.012 * (u * 90. + kk * 3.).sin()
-                    + 0.007 * (u * 352.).cos();
-                let v = if k < 4 {
-                    f.min(base)
-                } else {
-                    (f + 0.23 - 0.54 * (u - 0.6).abs()).min(1.)
-                };
-                p.line_to(a.x + a.w * u, a.y + a.h * v);
-            }
-            p.line_to(a.right(), a.y + a.h * base);
-            p.close();
-            self.fill(&p.finish().unwrap(), mix(far, near, kk / 5.), 255);
-            if k == 3 {
-                for j in 0..22 {
-                    let n = j as f32;
-                    let y = a.y + a.h * (0.69 + n * 0.009);
-                    let dx = a.w * (0.009 + 0.023 * (n * 3.6).sin().abs());
-                    let x = sun + (n * 2.1).cos() * dx;
-                    self.alpha(r(x - dx, y, dx * 2., 1.), 0., 0xffefa9, 182);
+        self.buf.fill_path(
+            &rounded(clip, radius),
+            &paint,
+            FillRule::Winding,
+            self.transform(),
+            None,
+        );
+    }
+    // Average small tiles of the backing surface and interpolate under the tint.
+    pub fn glass(&mut self, a: Rect, radius: f32, color: u32, opacity: u8) {
+        let w = (a.w / 10.).ceil() as u32;
+        let h = (a.h / 10.).ceil() as u32;
+        let Some(mut tiles) = Pixmap::new(w, h) else {
+            return;
+        };
+        let width = self.buf.width();
+        let height = self.buf.height();
+        for (i, pixel) in tiles
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let mut sum = [0u32; 3];
+            for j in 0..16 {
+                let u = (i as u32 % w) as f32 + ((j % 4) as f32 + 0.5) / 4.;
+                let v = (i as u32 / w) as f32 + ((j / 4) as f32 + 0.5) / 4.;
+                let x = (((a.x + a.w * u / w as f32) * self.scale) as u32).min(width - 1);
+                let y = (((a.y + a.h * v / h as f32) * self.scale) as u32).min(height - 1);
+                for (k, total) in sum.iter_mut().enumerate() {
+                    *total += self.buf.data()[((y * width + x) * 4) as usize + k] as u32;
                 }
             }
+            for k in 0..3 {
+                pixel[k] = (sum[k] / 16) as u8;
+            }
+            pixel[3] = 255;
         }
-        for i in 0..3 {
-            let x = a.x + a.w * (0.22 + i as f32 * 0.046);
-            let y = a.y + a.h * (if i == 1 { 0.17 } else { 0.225 });
-            self.line(&[(x - 4., y - 2.), (x, y), (x + 4., y - 3.)], 1.15, near);
-        }
+        self.picture(&tiles, a, a, radius);
+        self.alpha(a, radius, color, opacity);
     }
 }

@@ -1,6 +1,29 @@
 //! Standalone Wasm HTTP handler for the loopback development transport.
 mod routes;
-use std::cell::UnsafeCell;
+use std::cell::{RefCell, UnsafeCell};
+thread_local! {static VOLUME:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
+#[unsafe(no_mangle)]
+pub extern "C" fn mount(size: usize) -> *mut u8 {
+    VOLUME.with_borrow_mut(|v| {
+        v.resize(size, 0);
+        v.as_mut_ptr()
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn needs_volume(n: usize) -> bool {
+    request(n, |method, url| {
+        matches!(method, "GET" | "HEAD") && (url == "/volume" || (url != "/" && url.ends_with('/')))
+    })
+}
+fn request<T>(n: usize, run: impl FnOnce(&str, &str) -> T) -> T {
+    REQUEST.with(|p| {
+        // No callbacks into the host while the request is borrowed.
+        let bytes = unsafe { &*p.get() };
+        let raw = std::str::from_utf8(&bytes[..n.min(bytes.len())]).unwrap_or("");
+        let (method, url) = raw.split_once(' ').unwrap_or_default();
+        run(method, url.split('?').next().unwrap())
+    })
+}
 thread_local! {static REQUEST:UnsafeCell<[u8;4096]>=const{UnsafeCell::new([0;4096])};}
 #[unsafe(no_mangle)]
 pub extern "C" fn buffer() -> *mut u8 {
@@ -11,12 +34,7 @@ thread_local! {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn handle(n: usize) -> u32 {
-    let data = REQUEST.with(|p| {
-        // One synchronous request at a time. No callbacks into the host.
-        let bytes = unsafe { &*p.get() };
-        let request = std::str::from_utf8(&bytes[..n.min(bytes.len())]).unwrap_or("");
-        let (method, url) = request.split_once(' ').unwrap_or_default();
-        let url = url.split('?').next().unwrap();
+    let data = request(n, |method, url| {
         if !matches!(method, "GET" | "HEAD") {
             return (405, &[][..], 0);
         }
@@ -25,7 +43,16 @@ pub extern "C" fn handle(n: usize) -> u32 {
             "/host.js" => (include_bytes!("../web/host.js"), 1),
             "/galpi_bg.wasm" => (include_bytes!("../dist/galpi_bg.wasm"), 2),
             "/favicon.ico" => return (204, &[][..], 0),
-            p if routes::index(p).is_some() => (include_bytes!("../web/index.html"), 0),
+            "/volume" if method == "HEAD" => (&[], 0),
+            "/volume" => (&[], 3),
+            "/" => (include_bytes!("../web/index.html"), 0),
+            p if p.ends_with('/')
+                && VOLUME.with_borrow(|v| {
+                    routes::files(v).any(|(name, _)| routes::address(name).as_deref() == Some(p))
+                }) =>
+            {
+                (include_bytes!("../web/index.html"), 0)
+            }
             _ => return (404, &[][..], 0),
         };
         (200, if method == "HEAD" { &[][..] } else { file }, kind)
@@ -35,10 +62,16 @@ pub extern "C" fn handle(n: usize) -> u32 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn response() -> *const u8 {
+    if mime() == 3 {
+        return VOLUME.with_borrow(|v| v.as_ptr());
+    }
     RESPONSE.get().0.as_ptr()
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn len() -> usize {
+    if mime() == 3 {
+        return VOLUME.with_borrow(|v| v.len());
+    }
     RESPONSE.get().0.len()
 }
 #[unsafe(no_mangle)]

@@ -1,6 +1,6 @@
 # 갈피 OS
 
-Rust와 WebAssembly로 만든 개인 블로그용 데스크톱의 첫 구현이다. 글 서랍과 리더를 독립적인 창으로 띄운다. 글 세 편은 창 조작과 한글 표시를 시험하기 위한 예시다.
+Rust와 WebAssembly로 만든 개인 블로그용 데스크톱이다. 글 서랍과 리더를 독립적인 창으로 띄운다. 글 세 편은 창 조작과 한글 표시를 시험하기 위한 예시다.
 
 ## 실행
 
@@ -14,6 +14,29 @@ node server.mjs
 ```
 
 [홈](http://127.0.0.1:4173/) 또는 [두 번째 글](http://127.0.0.1:4173/posts/walk/)을 연다. 포트를 바꾸려면 `node server.mjs 8080`처럼 지정한다. 서버 모듈에 브라우저 파일이 포함되므로 코드 변경 후에는 빌드와 서버 시작을 다시 한다.
+
+## 글 추가
+
+`content/posts/` 아래에 UTF-8 Markdown 파일을 저장하고 페이지를 새로고침한다. 서버를 재시작하거나 Wasm을 다시 빌드할 필요가 없다. 예를 들어 `content/posts/notes/winter.md`의 주소는 `/posts/notes/winter/`가 된다.
+
+```md
+---
+date: 2026-12-24
+tag: 일상
+---
+# 겨울 산책
+
+오늘은 강을 따라 걸었다.
+
+![저녁 산책](../../images/walk.png)
+
+[지난 산책](../walk.md)
+```
+
+- 첫 번째 H1을 제목으로 사용한다. 생략하면 파일 이름이 제목이 된다. 선택 항목인 `date`와 `tag`는 위 형식으로 적는다. 전체 목록은 날짜 내림차순이며 날짜가 없으면 뒤에 표시한다.
+- 소제목, 문단, 기본 목록, 코드 블록, 로컬 PNG, 다른 글과 HTTP(S) 링크를 지원한다. 링크와 이미지는 독립된 블록으로 표시하므로 별도 문단으로 작성하는 편이 좋다. 외부 링크는 새 탭에서 열린다.
+- **공개할 파일만** `content/`에 둔다. 숨김 항목과 심볼릭 링크를 제외한 모든 `.md`와 `.png`가 한 묶음으로 내려간다. 시작할 때 모든 글과 이미지를 메모리에 올리므로 작은 개인 블로그를 전제로 한다.
+- 글 서랍에서 **폴더**를 누른 뒤 `posts`를 열어 하위 폴더로 이동한다. 상단 화살표로 한 단계 올라가고 **전체**로 돌아온다. 목록이 길어지면 하단 화살표로 페이지를 넘긴다. 책갈피는 새로고침하면 초기화된다.
 
 ## 조작
 
@@ -33,10 +56,12 @@ node server.mjs
 
 ## 구조
 
-- [서버 진입점](src/gateway.rs)이 HTTP 메서드와 경로를 판정하고 응답을 고른다. [Node 호스트](server.mjs)는 로컬 HTTP 전송과 Wasm 실행을 맡는다. 공개용 WASI HTTP 서버는 후속 작업이다.
+- [서버 진입점](src/gateway.rs)이 HTTP 메서드와 경로를 판정하고 응답을 고른다. [Node 호스트](server.mjs)는 로컬 HTTP 전송, 디스크 읽기와 Wasm 실행을 맡는다. 공개용 WASI HTTP 서버는 후속 작업이다.
 - [클라이언트](src/lib.rs)가 부팅, 입력, 다시 그리기를 조율한다. [창 관리자](src/wm.rs)가 좌표, 포커스, 배치, 애니메이션을 계산한다.
 - [화면 구성](src/ui.rs)과 [그래픽](src/graphics.rs)은 tiny-skia와 cosmic-text로 Wasm 메모리에 그린다. [브라우저 어댑터](web/host.js)는 입력, 주소 기록, 접근성 버튼과 출력 장치를 연결한다. WebGPU가 없으면 Canvas 2D로 같은 픽셀을 표시한다.
-- [기획서](PLAN.md)와 [이전 시안](concept/)은 별도로 보관한다. 글 발행, 가상 파일 시스템과 영구 저장은 아직 구현하지 않았다.
+- [경로 처리](src/routes.rs)를 서버와 클라이언트가 공유한다. [읽기 전용 파일 시스템](src/content.rs)이 파일 묶음을 받아 Markdown을 분석하고 PNG를 디코딩한다.
+- [디자인 시스템](src/design.rs)이 테마 색상, 버튼 상태, 모서리 반경과 본문 간격을 정한다. 상단 패널과 독, 메뉴는 Wasm에서 뒤쪽 화면을 축소해 흐리게 만든 뒤 반투명 색을 입힌다.
+- [기획서](PLAN.md)와 [이전 시안](concept/)은 별도로 보관한다. 공개 배포 자동화와 영구 저장은 아직 구현하지 않았다.
 
 ## 검증
 
@@ -46,4 +71,4 @@ cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
 ```
 
-글꼴은 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)에서 예시 화면의 문자만 추려 Galpi Sans로 이름을 바꿨다. [SIL Open Font License](assets/FONT-LICENSE.txt)를 따른다. 새 글자를 추가할 때는 fonttools가 설치된 Python으로 프로젝트 루트에서 `python3 assets/subset.py /path/to/pretendard/dist/web/static/woff` 실행 후 다시 빌드한다.
+글꼴은 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)에서 현대 한글 11,172자와 라틴 문자, 기호를 추려 Galpi Sans로 이름을 바꿨다. [SIL Open Font License](assets/FONT-LICENSE.txt)를 따른다. 해당 범위 밖의 문자는 `assets/subset.py`에 범위를 추가하고 fonttools가 설치된 Python으로 프로젝트 루트에서 `python3 assets/subset.py /path/to/pretendard/dist/web/static/woff` 실행 후 다시 빌드한다.

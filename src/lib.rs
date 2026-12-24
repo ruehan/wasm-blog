@@ -1,3 +1,7 @@
+mod content;
+mod design;
+mod routes;
+use content::{Post, Style};
 mod graphics;
 mod ui;
 mod wm;
@@ -13,11 +17,16 @@ pub struct Desktop {
     controls: Vec<Hit>,
     hover: Option<Op>,
     focus: Option<Op>,
-    scroll: [f32; 3],
+    posts: Vec<Post>,
+    folders: Vec<String>,
+    folder: Option<usize>,
+    page: usize,
+    link: String,
+    scroll: Vec<f32>,
     limit: f32,
     swipe: Option<f32>,
     selected: usize,
-    marks: u8,
+    marks: Vec<bool>,
     filter: bool,
     menu: u8,
     dark: bool,
@@ -31,7 +40,20 @@ pub struct Desktop {
 #[wasm_bindgen]
 impl Desktop {
     #[wasm_bindgen(constructor)]
-    pub fn new(post: usize, dark: bool, reduced: bool) -> Self {
+    pub fn new(path: &str, data: &[u8], dark: bool, reduced: bool) -> Self {
+        let posts = content::mount(data);
+        let n = posts.len();
+        let mut folders = vec![String::new()];
+        for post in &posts {
+            let mut path = post.path.as_str();
+            while let Some((parent, _)) = path.rsplit_once('/') {
+                folders.push(format!("{parent}/"));
+                path = parent;
+            }
+        }
+        folders.sort();
+        folders.dedup();
+        let selected = posts.iter().position(|p| p.url == path).unwrap_or_default();
         let mut wm = Manager::new();
         wm.motion = !reduced;
         Self {
@@ -41,11 +63,16 @@ impl Desktop {
             controls: vec![],
             hover: None,
             focus: None,
-            selected: post.min(2),
-            scroll: [0.; 3],
+            selected,
+            posts,
+            folders,
+            folder: None,
+            page: 0,
+            link: String::new(),
+            scroll: vec![0.; n],
             limit: 0.,
             swipe: None,
-            marks: 0,
+            marks: vec![false; n],
             filter: false,
             menu: 0,
             dark,
@@ -110,7 +137,17 @@ impl Desktop {
         self.controls.len()
     }
     pub fn label(&self, index: usize) -> String {
-        self.controls[index].name.into()
+        let hit = self.controls[index];
+        match hit.op {
+            Op::Pick(i) => self.posts[i].title.clone(),
+            Op::Link(i) => self.posts[self.selected]
+                .blocks
+                .get(i)
+                .map(|b| b.text.clone())
+                .unwrap_or_default(),
+            Op::Folder(i) => self.folders[i].clone(),
+            _ => hit.name.into(),
+        }
     }
     pub fn bounds(&self, index: usize) -> Vec<f32> {
         let a = self.controls[index].area;
@@ -216,8 +253,8 @@ impl Desktop {
             ("Enter", true) if self.wm.open(f) && !self.wm.mobile => self.wm.maximize(f),
             ("ArrowDown", false) => self.scroll_by(48.),
             ("ArrowUp", false) => self.scroll_by(-48.),
-            ("ArrowRight", false) => self.pick((self.selected + 1) % 3),
-            ("ArrowLeft", false) => self.pick((self.selected + 2) % 3),
+            ("ArrowRight", false) => self.cycle(1),
+            ("ArrowLeft", false) => self.cycle(-1),
             _ => return false,
         }
         self.dirty = true;
@@ -228,20 +265,59 @@ impl Desktop {
             self.scroll_by(dy);
         }
     }
-    pub fn navigate(&mut self, index: usize) {
-        self.pick(index.min(2));
+    pub fn address(&self) -> String {
+        self.posts
+            .get(self.selected)
+            .map(|p| p.url.clone())
+            .unwrap_or_else(|| "/".into())
+    }
+    pub fn take_link(&mut self) -> String {
+        std::mem::take(&mut self.link)
+    }
+    pub fn navigate(&mut self, path: &str) {
+        let i = self
+            .posts
+            .iter()
+            .position(|p| p.url == path)
+            .unwrap_or_default();
+        self.pick(i);
         self.dirty = true;
     }
 }
 impl Desktop {
     fn scroll_by(&mut self, dy: f32) {
-        if self.wm.visible(READER) {
+        if !self.posts.is_empty() && self.wm.visible(READER) {
             self.scroll[self.selected] = (self.scroll[self.selected] + dy).clamp(0., self.limit);
             self.dirty = true;
         }
     }
     fn at(&self, x: f32, y: f32) -> Option<Hit> {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
+    }
+    fn cycle(&mut self, d: i32) {
+        if !self.posts.is_empty() {
+            self.pick((self.selected as i32 + d).rem_euclid(self.posts.len() as i32) as usize)
+        }
+    }
+    fn follow(&mut self, i: usize) {
+        let Some(post) = self.posts.get(self.selected) else {
+            return;
+        };
+        let Some(Style::Link(dest)) = post.blocks.get(i).map(|b| &b.style) else {
+            return;
+        };
+        if dest.starts_with("https://") || dest.starts_with("http://") {
+            self.link = dest.clone();
+            return;
+        }
+        let path = content::resolve(&post.path, dest);
+        if let Some(idx) = self
+            .posts
+            .iter()
+            .position(|p| p.url == *dest || path.as_deref() == Some(&p.path))
+        {
+            self.pick(idx)
+        }
     }
     fn pick(&mut self, i: usize) {
         self.selected = i;
@@ -264,9 +340,29 @@ impl Desktop {
             Op::Max => self.wm.maximize(f),
             Op::Close => self.wm.hide(f, true),
             Op::Pick(i) => self.pick(i),
-            Op::Cycle(d) => self.pick((self.selected as i32 + d).rem_euclid(3) as usize),
-            Op::Pin(i) => self.marks ^= 1 << i,
-            Op::Filter => self.filter = !self.filter,
+            Op::Cycle(d) => self.cycle(d),
+            Op::Pin(i) => self.marks[i] = !self.marks[i],
+            Op::Filter => {
+                self.filter = !self.filter;
+                self.page = 0;
+            }
+            Op::Browse => {
+                self.folder = if self.folder.is_some() { None } else { Some(0) };
+                self.filter = false;
+                self.page = 0;
+            }
+            Op::Folder(i) => {
+                self.folder = Some(i);
+                self.page = 0;
+            }
+            Op::Up => {
+                let name = self.folders[self.folder.unwrap_or_default()].trim_end_matches('/');
+                let parent = name.rfind('/').map(|idx| &name[..=idx]).unwrap_or("");
+                self.folder = self.folders.iter().position(|s| s == parent);
+                self.page = 0;
+            }
+            Op::Page(d) => self.page = self.page.saturating_add_signed(d as isize),
+            Op::Link(i) => self.follow(i),
             Op::Launch(i) => self.wm.show(i),
             Op::Tile => self.wm.tile(),
             Op::Desktop => self.wm.desktop(),
@@ -284,22 +380,15 @@ impl Desktop {
                 self.boot = true;
                 self.filter = false;
                 self.selected = 0;
-                self.scroll = [0.; 3];
+                self.scroll.fill(0.);
+                self.folder = None;
+                self.page = 0;
             }
         }
         self.menu = 0;
     }
 }
 
-mod routes;
-#[wasm_bindgen]
-pub fn route(path: &str) -> usize {
-    routes::index(path).unwrap_or_default()
-}
-#[wasm_bindgen]
-pub fn address(n: usize) -> String {
-    routes::POSTS.get(n).copied().unwrap_or("/").to_string()
-}
 #[wasm_bindgen]
 impl Desktop {
     pub fn description(&self) -> String {
