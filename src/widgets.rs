@@ -29,8 +29,10 @@ fn picture(post: &Post) -> Option<&Pixmap> {
     })
 }
 fn card(c: &mut Canvas, a: Rect, t: Theme) {
-    c.alpha(r(a.x, a.y + 1., a.w, a.h), 12., 0x183c51, 43);
-    c.alpha(a, 12., t.bg, 232);
+    let dark = t.bg < 0x808080;
+    let radius = if a.h < 65. { 10. } else { 16. };
+    c.alpha(a, radius, t.bg, if dark { 150 } else { 132 });
+    c.reflection(a, radius, dark);
 }
 fn title(c: &mut Canvas, a: Rect, t: Theme, name: &str) {
     c.text(
@@ -221,13 +223,41 @@ impl Desktop {
             c.line(&[(cx + d, cy - 6.), (cx - d, cy + 6.)], 1.6, t.ink);
             self.add(None, b, op, name);
         }
+        if w >= 340. {
+            let bar = r(x + w * 0.5 - 72., a.y + 10., 144., 35.);
+            self.canvas.alpha(bar, 17.5, t.ink, 23);
+            for i in 0..3 {
+                let cell = r(bar.x + i as f32 * 48., bar.y, 48., 35.);
+                let active = i == self.wm.space;
+                if active || self.hot(Op::Space(i)) {
+                    self.canvas
+                        .alpha(cell.inset(2.5), 15., t.bg, if active { 215 } else { 87 });
+                }
+                self.canvas.center(
+                    cell,
+                    &format!("{:02}", i + 1),
+                    12.,
+                    if active { t.accent } else { t.ink },
+                    active,
+                );
+                self.add(
+                    None,
+                    r(cell.x, cell.y - 4., cell.w, 43.),
+                    Op::Space(i),
+                    ["작업 공간 1", "작업 공간 2", "작업 공간 3"][i],
+                );
+            }
+        }
         let gap = 12.;
         if a.w >= 890. {
-            let step = (w + gap) / 5.;
-            self.recent_panel(r(x, y, step - gap, h), t);
-            self.app_panel(r(x + step, y, 2. * step - gap, h), t);
-            self.photo_panel(r(x + 3. * step, y, step - gap, h), t);
-            self.status_panel(r(x + 4. * step, y, step - gap, h), t);
+            let usable = w - 3. * gap;
+            let apps = usable * 0.287;
+            let recent = usable * 0.273;
+            let column = (usable - apps - recent) * 0.5;
+            self.app_panel(r(x, y, apps, h), t);
+            self.recent_panel(r(x + apps + gap, y, recent, h), t);
+            self.photo_panel(r(x + w - column * 2. - gap, y, column, h));
+            self.status_panel(r(x + w - column, y, column, h), t);
         } else if a.w >= 575. {
             let b = (w - gap) * 0.5;
             if h < 465. {
@@ -238,7 +268,7 @@ impl Desktop {
             let row = (h - gap) * 0.5;
             self.app_panel(r(x, y, b, row), t);
             self.recent_panel(r(x + b + gap, y, b, row), t);
-            self.photo_panel(r(x, y + row + gap, b, row), t);
+            self.photo_panel(r(x, y + row + gap, b, row));
             self.status_panel(r(x + b + gap, y + row + gap, b, row), t);
         } else {
             let row = (h - gap) * 0.52;
@@ -342,15 +372,15 @@ impl Desktop {
             (9, Op::Focus, "집중"),
         ];
         let cols = if list {
-            2
-        } else if a.w >= 336. {
-            6
+            if a.h >= 268. { 1 } else { 2 }
+        } else if a.h >= 253. {
+            3
         } else {
             5
         };
         let count = if list { N } else { apps.len() };
         let rows = count.div_ceil(cols);
-        let dy = ((a.h - 53.) / rows as f32).min(if list { 55. } else { 84. });
+        let dy = ((a.h - 53.) / rows as f32).min(if list { 68. } else { 110. });
         let dx = (a.w - 12.) / cols as f32;
         for i in 0..count {
             let (id, op, name) = if list {
@@ -381,21 +411,27 @@ impl Desktop {
                 self.canvas
                     .text(r(b.x + 38., b.y, dx - 40., dy), name, 12., t.ink, false);
             } else {
-                let size = (dx - 13.).min(46.).min(dy - 21.);
+                let size = (dx - 13.).min(48.).min(dy - 25.).max(13.);
+                let offset = (dy - size - 22.).max(0.) * 0.5;
                 self.canvas
-                    .icon(id, b.x + dx / 2., b.y + size / 2. + 3., size);
-                self.canvas
-                    .center(r(b.x, b.y + size + 4., dx, 16.), name, 11., t.ink, false);
+                    .icon(id, b.x + dx / 2., b.y + offset + size / 2. + 1., size);
+                self.canvas.center(
+                    r(b.x, b.y + offset + size + 5., dx, 17.),
+                    name,
+                    11.,
+                    t.ink,
+                    false,
+                );
             }
             self.add(None, b, op, label);
         }
     }
 
-    fn photo_panel(&mut self, a: Rect, t: Theme) {
-        let dy = (a.h - 24.) / 3.;
+    fn photo_panel(&mut self, a: Rect) {
+        let dy = (a.h * 0.32).clamp(78., 116.);
         let b = r(a.x, a.y, a.w, dy);
         cover(&mut self.canvas, &self.photos[2], b, 12.);
-        self.canvas.alpha(b, 12., 0xcbf4ff, 165);
+        self.canvas.alpha(b, 12., 0xcbf4ff, 106);
         self.canvas.text(
             r(b.x + 14., b.y + 6., b.w - 26., dy * 0.55),
             &self.time,
@@ -411,16 +447,18 @@ impl Desktop {
             false,
         );
         self.add(None, b, Op::Calendar, "오늘 날짜");
-        let b = r(a.x, a.y + dy + 12., a.w, dy);
+        let b = r(a.x, a.y + dy + 12., a.w, a.h - dy - 12.);
         let img = self
             .posts
             .get(self.preview)
             .and_then(picture)
             .unwrap_or(&self.photos[0]);
         cover(&mut self.canvas, img, b, 12.);
-        self.canvas.alpha(b, 12., 0x0d2238, 69);
+        self.canvas.alpha(b, 12., 0x0d2238, 22);
+        let controls = r(b.x + 6., b.bottom() - 42., b.w - 12., 36.);
+        self.canvas.glass(controls, 10., 0x102138, 135);
         self.canvas.text(
-            r(b.x + 12., b.bottom() - 35., b.w - 78., 30.),
+            r(b.x + 15., b.bottom() - 39., b.w - 98., 30.),
             "미리보기",
             13.,
             WHITE,
@@ -428,7 +466,7 @@ impl Desktop {
         );
         self.add(None, b, Op::Resume, "문서 열기");
         for i in 0..2 {
-            let cell = r(b.right() - 68. + i as f32 * 34., b.bottom() - 38., 34., 38.);
+            let cell = r(b.right() - 86. + i as f32 * 40., b.bottom() - 45., 40., 42.);
             self.canvas
                 .center(cell, if i == 0 { "‹" } else { "›" }, 21., WHITE, true);
             self.add(
@@ -438,7 +476,9 @@ impl Desktop {
                 ["이전 미리보기", "다음 미리보기"][i],
             );
         }
-        let b = r(a.x, a.bottom() - dy, a.w, dy);
+    }
+    fn status_panel(&mut self, a: Rect, t: Theme) {
+        let b = r(a.x, a.y, a.w, (a.h * 0.32).clamp(86., 116.));
         card(&mut self.canvas, b, t);
         for (j, (op, name, on)) in [
             (Op::Dark, "다크 모드", self.dark),
@@ -457,30 +497,14 @@ impl Desktop {
                 dx,
                 sy,
             );
-            self.canvas
-                .panel(cell.inset(2.), 6., if on { t.selected } else { t.head });
+            self.canvas.alpha(
+                cell.inset(2.),
+                9.,
+                if on { t.selected } else { t.bg },
+                if on { 220 } else { 141 },
+            );
             self.canvas.center(cell, name, 11.5, t.ink, false);
             self.add(None, cell, op, name);
-        }
-    }
-    fn status_panel(&mut self, a: Rect, t: Theme) {
-        let b = r(a.x, a.y, a.w, a.h * 0.37);
-        card(&mut self.canvas, b, t);
-        title(&mut self.canvas, b, t, "작업 공간");
-        for i in 0..3 {
-            let dx = (b.w - 20.) / 3.;
-            let cell = r(b.x + 10. + dx * i as f32, b.y + 37., dx, b.h - 44.);
-            let active = i == self.wm.space;
-            self.canvas
-                .panel(cell.inset(3.), 7., if active { t.selected } else { t.head });
-            self.canvas
-                .center(cell, &format!("{:02}", i + 1), 14., t.ink, false);
-            self.add(
-                None,
-                cell,
-                Op::Space(i),
-                ["작업 공간 1", "작업 공간 2", "작업 공간 3"][i],
-            );
         }
         let b = r(a.x, b.bottom() + 12., a.w, a.h - b.h - 12.);
         card(&mut self.canvas, b, t);
@@ -501,7 +525,7 @@ impl Desktop {
             let y = b.y + 36. + dy * i as f32;
             let c = &mut self.canvas;
             let graph = r(b.x + 12., y, b.w - 24., dy - 6.);
-            c.alpha(graph, 6., t.head, 227);
+            c.alpha(graph, 9., t.bg, 124);
             c.text(
                 r(graph.x + 6., y + 1., graph.w - 12., 20.),
                 name,

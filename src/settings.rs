@@ -139,9 +139,10 @@ impl Desktop {
             }
         }
         let surface = r(a.x + side, a.y, a.w - side, a.h);
-        self.canvas.alpha(surface, 12., t.bg, 115);
+        self.canvas.alpha(surface, 16., t.bg, 92);
+        self.canvas.reflection(surface, 16., self.dark);
         let inset = if wide {
-            (surface.w * 0.093).min(112.)
+            (surface.w * 0.069).min(86.)
         } else {
             12.
         };

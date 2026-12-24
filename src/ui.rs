@@ -88,11 +88,10 @@ impl Desktop {
             } else if progress > 0. {
                 // Composite the whole window so text and controls scale together.
                 let start = self.hits.len();
-                let layer = self.canvas.begin_layer();
+                self.canvas.begin_layer();
                 self.window(i, t);
                 self.hits.truncate(start);
                 self.canvas.end_layer(
-                    layer,
                     self.wm.windows[i].pos,
                     dock_x(w, i + 1),
                     if w >= 670. { h - 24. } else { h - 39. },
@@ -158,11 +157,16 @@ impl Desktop {
             frame,
             WINDOW_RADIUS,
             t.head,
-            if self.dark { 218 } else { 211 },
+            if self.dark { 188 } else { 138 },
         );
-        c.alpha(r(x + 25., y + 46., width - 50., 1.), 0., WHITE, 102);
+
         if i == FILES || i == READER {
-            c.alpha(frame, WINDOW_RADIUS, t.bg, 119);
+            c.alpha(
+                frame,
+                WINDOW_RADIUS,
+                t.bg,
+                if i == READER { 160 } else { 74 },
+            );
         }
         c.icon(i, x + 28., y + 26., 22.);
         let title = if i == READER {
@@ -896,18 +900,11 @@ impl Desktop {
     pub(super) fn frosted(&mut self, area: Rect, radius: f32) {
         let c = &mut self.canvas;
         c.shadow(area, radius);
-        c.alpha(area.inset(-1.), radius + 1., WHITE, 45);
         c.glass(
             area,
             radius,
-            if self.dark { 0x1e2a35 } else { 0xeff3f5 },
-            if self.dark { 214 } else { 232 },
-        );
-        c.alpha(
-            r(area.x + radius, area.y, area.w - radius * 2., 1.),
-            0.,
-            WHITE,
-            145,
+            if self.dark { 0x102135 } else { 0xe8f5ff },
+            if self.dark { 172 } else { 108 },
         );
     }
 }

@@ -240,13 +240,14 @@ impl Desktop {
                     dy - 6.,
                 );
                 if on {
-                    self.canvas.panel(b, 10., t.selected);
+                    self.canvas.alpha(b, 10., t.selected, 218);
                 } else {
                     self.canvas.alpha(b, 10., t.bg, 162);
                 }
                 if self.hot(op) {
                     self.canvas.alpha(b, 10., t.accent, 58);
                 }
+                self.canvas.reflection(b, 10., self.dark);
                 self.canvas.icon(icon, b.x + 20., b.y + b.h / 2., 20.);
                 self.canvas
                     .text(r(b.x + 36., b.y, b.w - 39., b.h), title, 12., t.ink, false);

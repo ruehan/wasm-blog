@@ -12,6 +12,7 @@ pub struct Canvas {
 
     pub day: u8,
     layer: Option<Pixmap>,
+    backdrop: Option<Pixmap>,
     fonts: FontSystem,
     cache: SwashCache,
 }
@@ -61,6 +62,7 @@ impl Canvas {
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
             layer: None,
+            backdrop: None,
 
             day: 1,
             wallpaper: Pixmap::new(1, 1).unwrap(),
@@ -83,16 +85,17 @@ impl Canvas {
         }
         crate::wallpaper::paint(&mut self.wallpaper, variant);
     }
-    pub fn begin_layer(&mut self) -> Pixmap {
+    pub fn begin_layer(&mut self) {
         let layer = if let Some(mut cached) = self.layer.take() {
             cached.data_mut().fill(0);
             cached
         } else {
             Pixmap::new(self.buf.width(), self.buf.height()).unwrap()
         };
-        std::mem::replace(&mut self.buf, layer)
+        self.backdrop = Some(std::mem::replace(&mut self.buf, layer));
     }
-    pub fn end_layer(&mut self, background: Pixmap, area: Rect, x: f32, y: f32, progress: f32) {
+    pub fn end_layer(&mut self, area: Rect, x: f32, y: f32, progress: f32) {
+        let background = self.backdrop.take().expect("begin_layer before end_layer");
         let layer = std::mem::replace(&mut self.buf, background);
         let scale = 0.14 + 0.86 * progress;
         let dx = (1. - progress) * (x - 0.14 * (area.x + area.w * 0.5));
@@ -410,6 +413,61 @@ impl Canvas {
             None,
         );
     }
+    /// Directional reflection and a separate rim keep nested panes translucent.
+    pub fn reflection(&mut self, a: Rect, radius: f32, dark: bool) {
+        use tiny_skia::{Color, GradientStop, LinearGradient, Point, SpreadMode};
+        if a.w <= 2. || a.h <= 2. {
+            return;
+        }
+        let path = rounded(a, radius);
+        for rim in [false, true] {
+            let strength = match (rim, dark) {
+                (true, false) => 205,
+                (true, true) => 96,
+                (false, false) => 62,
+                (false, true) => 21,
+            };
+            let stop = |pos, amount: f32| {
+                GradientStop::new(
+                    pos,
+                    Color::from_rgba8(255, 255, 255, (strength as f32 * amount) as u8),
+                )
+            };
+            let shader = LinearGradient::new(
+                Point::from_xy(a.x, a.y),
+                Point::from_xy(a.x + a.w * 0.35, a.bottom()),
+                vec![
+                    stop(0., 1.),
+                    stop(0.36, 0.37),
+                    stop(0.71, 0.05),
+                    stop(1., 0.39),
+                ],
+                SpreadMode::Pad,
+                Transform::identity(),
+            )
+            .unwrap();
+            let paint = Paint {
+                shader,
+                ..Default::default()
+            };
+            let tr = self.transform();
+            if rim {
+                self.buf.stroke_path(
+                    &path,
+                    &paint,
+                    &Stroke {
+                        width: 1.1,
+                        ..Default::default()
+                    },
+                    tr,
+                    None,
+                );
+            } else {
+                self.buf
+                    .fill_path(&path, &paint, FillRule::Winding, tr, None);
+            }
+        }
+    }
     // Average small tiles of the backing surface and interpolate under the tint.
     pub fn glass(&mut self, a: Rect, radius: f32, color: u32, opacity: u8) {
         let w = (a.w / 10.).ceil() as u32;
@@ -417,8 +475,10 @@ impl Canvas {
         let Some(mut tiles) = Pixmap::new(w, h) else {
             return;
         };
-        let width = self.buf.width();
-        let height = self.buf.height();
+        // During a window transition the drawing target is transparent.
+        let source = self.backdrop.as_ref().unwrap_or(&self.buf);
+        let width = source.width();
+        let height = source.height();
         for (i, pixel) in tiles
             .data_mut()
             .as_chunks_mut::<4>()
@@ -433,7 +493,7 @@ impl Canvas {
                 let x = (((a.x + a.w * u / w as f32) * self.scale) as u32).min(width - 1);
                 let y = (((a.y + a.h * v / h as f32) * self.scale) as u32).min(height - 1);
                 for (k, total) in sum.iter_mut().enumerate() {
-                    *total += self.buf.data()[((y * width + x) * 4) as usize + k] as u32;
+                    *total += source.data()[((y * width + x) * 4) as usize + k] as u32;
                 }
             }
             for k in 0..3 {
@@ -444,7 +504,11 @@ impl Canvas {
         // Separable Gaussian approximation on the low-resolution backdrop.
         let mut scratch = vec![0; tiles.data().len()];
         let stride = w as usize;
-        for (step, len) in [(1, stride), (stride, h as usize)] {
+        for (step, len) in [(1, stride), (stride, h as usize)]
+            .into_iter()
+            .cycle()
+            .take(4)
+        {
             let src = tiles.data();
             for index in 0..src.len() / 4 {
                 let pos = (index / step) % len;
@@ -462,5 +526,24 @@ impl Canvas {
         }
         self.picture(&tiles, a, a, radius);
         self.alpha(a, radius, color, opacity);
+        self.reflection(a, radius, color < 0x808080);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn window_glass_samples_the_same_backdrop_while_animating() {
+        let mut c = Canvas::new();
+        c.buf = Pixmap::new(96, 64).unwrap();
+        let a = r(8., 8., 80., 48.);
+        c.panel(r(0., 0., 96., 64.), 0., 0x2584ce);
+        c.begin_layer();
+        c.glass(a, 12., 0xffffff, 110);
+        let during = c.buf.pixel(48, 32).unwrap();
+        c.end_layer(a, 48., 64., 0.);
+        c.glass(a, 12., 0xffffff, 110);
+        assert_eq!(Some(during), c.buf.pixel(48, 32));
     }
 }
