@@ -6,6 +6,6 @@ if ! command -v wasm-bindgen >/dev/null; then
     echo "Install wasm-bindgen-cli with cargo install --locked wasm-bindgen-cli --version 0.2.105" >&2
     exit 1
 fi
-cargo build --locked --release --target wasm32-unknown-unknown
+RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128" cargo build --locked --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir dist target/wasm32-unknown-unknown/release/galpi.wasm
 rustc --edition=2024 --target wasm32-unknown-unknown --crate-type cdylib -O src/gateway.rs -o dist/gateway.wasm

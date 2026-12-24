@@ -74,6 +74,7 @@ impl Desktop {
             t.bg = graphics::mix(t.bg, tint, 0.29);
             t.head = graphics::mix(t.head, tint, 0.42);
         }
+        self.reset_scene(t);
         if self.shortcuts {
             self.desktop_icons();
         }
@@ -90,13 +91,7 @@ impl Desktop {
                 let start = self.hits.len();
                 self.canvas.begin_layer();
                 self.window(i, t);
-                self.hits.truncate(start);
-                self.canvas.end_layer(
-                    self.wm.windows[i].pos,
-                    dock_x(w, i + 1),
-                    if w >= 670. { h - 24. } else { h - 39. },
-                    progress,
-                );
+                self.retain_layer(i, self.wm.windows[i].pos, start);
             }
         }
         if self.wm.split() && self.reveal[..2] == [1.; 2] {
@@ -111,6 +106,12 @@ impl Desktop {
             );
         }
         self.shell(t);
+        self.scene.base_hits = self.hits.len();
+        self.panel_hits();
+        self.refresh_controls();
+    }
+    pub(super) fn refresh_controls(&mut self) {
+        self.controls.clear();
         let menu = self.menu;
         for b in &self.hits {
             let a = b.area;

@@ -43,7 +43,7 @@ fn title(c: &mut Canvas, a: Rect, t: Theme, name: &str) {
         true,
     );
 }
-fn dashboard_bounds(w: f32, h: f32) -> Rect {
+pub(super) fn dashboard_bounds(w: f32, h: f32) -> Rect {
     let width = (w - 24.).min((w * 0.66).clamp(920., 1350.));
     let height = if width >= 890. {
         (width * 0.378).max(374.)
@@ -152,6 +152,19 @@ impl Desktop {
                 self.add(None, b, Op::Resume, "최근 문서 열기");
             }
         }
+        if matches!(self.menu, 0 | 5 | 6) {
+            self.scene.dock = Some(compositor::Patch::capture(
+                &self.canvas,
+                r(menu - step * 1.5, h - 104., step * 8.5, 104.),
+            ));
+        }
+        self.dock_icons(t);
+    }
+    pub(super) fn dock_icons(&mut self, t: Theme) {
+        let (w, h) = (self.wm.w, self.wm.h);
+        let step = dock_step(w);
+        let size = step * 0.82;
+        let y = h - 35.;
         for (i, op) in DOCK.into_iter().enumerate() {
             let x = dock_x(w, i);
             let a = r(x - step / 2., y - 32., step, 64.);
@@ -411,6 +424,13 @@ impl Desktop {
                 name,
             );
         }
+        if matches!(self.menu, 5 | 6) {
+            self.scene.apps = Some(compositor::Patch::capture(&self.canvas, a));
+        }
+        self.app_icons(a, t);
+    }
+    pub(super) fn app_icons(&mut self, a: Rect, t: Theme) {
+        let list = self.motion.list;
         let apps = [
             (4, Op::Launch(PREFS), "설정"),
             (0, Op::Launch(FILES), "파일"),

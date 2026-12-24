@@ -1,3 +1,4 @@
+mod compositor;
 mod kernel;
 mod motion;
 mod settings;
@@ -21,6 +22,7 @@ use wm::*;
 pub struct Desktop {
     wm: Manager,
     canvas: Canvas,
+    scene: compositor::Scene,
     hits: Vec<Hit>,
     controls: Vec<Hit>,
     hover: Option<Op>,
@@ -91,6 +93,7 @@ impl Desktop {
             kernel: Kernel::new(n, folders.len()),
             wm,
             canvas: Canvas::new(),
+            scene: Default::default(),
             hits: vec![],
             controls: vec![],
             hover: None,
@@ -157,11 +160,13 @@ impl Desktop {
         let w = w.clamp(300., 3840.);
         let h = h.clamp(440., 2160.);
         let scale = dpr.clamp(1., 2.).min((3_000_000. / (w * h)).sqrt());
+        self.scene.stable = false;
+        self.scene.panel = None;
         self.motion.drag = None;
         self.wm.size(w, h);
         self.reveal = std::array::from_fn(|i| u8::from(self.wm.visible(i)) as f32);
         self.canvas.resize(w, h, scale, self.wallpaper);
-        self.dirty = true;
+        self.invalidate();
     }
     pub fn clock(&mut self, year: i32, month: u8, day: u8, hour: u8, minute: u8, weekday: usize) {
         self.calendar = (year, month, day, weekday % 7);
@@ -185,6 +190,10 @@ impl Desktop {
             ][weekday % 7]
         );
         self.time = format!("{hour:02}:{minute:02}");
+        self.invalidate();
+    }
+    fn invalidate(&mut self) {
+        self.scene.hover_only = false;
         self.dirty = true;
     }
     pub fn frame(&mut self, ms: f64) -> bool {
@@ -198,7 +207,12 @@ impl Desktop {
         };
         self.last = ms;
         let step = 1. - (-dt / 44.).exp();
-        self.animating = self.wm.tick(step);
+        let layout = self.wm.tick(step);
+        let old_lift = self.lift;
+        let reuse = !self.dirty;
+        let hover_only = self.scene.hover_only;
+        self.scene.hover_only = false;
+        self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
         self.tick_shell(dt, rate);
         for (i, op) in design::DOCK.iter().enumerate() {
@@ -241,10 +255,31 @@ impl Desktop {
             }
             self.samples.push_back((kb, events));
         }
-        self.draw();
+        let stable = !layout
+            && matches!(self.menu, 0 | 5 | 6)
+            && !self.boot
+            && self.reveal.iter().all(|&p| p == 0. || p == 1.)
+            && (self.motion.panel == 0. || self.motion.panel == 1.)
+            && self.motion.fade == 1.
+            && self.motion.bookmark.is_none()
+            && self.motion.drag.is_none()
+            && self.motion.offset == 0.
+            && self.motion.space == self.wm.space as f32;
+        if reuse && stable && self.finish_transition() {
+            return true;
+        }
+        if !layout && reuse && self.reuse_transition() {
+            return true;
+        }
+        let partial = stable && (reuse || hover_only) && self.repaint_hover(old_lift);
+        if !partial {
+            self.draw();
+            self.scene.stable = stable && self.focus.is_none() && self.pressed.is_none();
+        }
+        self.scene.previous_hover = self.hover;
         if self.boot {
             self.boot = false;
-            self.dirty = true;
+            self.invalidate();
         }
         true
     }
@@ -320,7 +355,7 @@ impl Desktop {
     }
     pub fn highlight(&mut self, index: i32) {
         self.focus = self.controls.get(index as usize).map(|a| a.op);
-        self.dirty = true;
+        self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
         let s = match self.at(x, y).map(|b| b.op) {
@@ -336,19 +371,22 @@ impl Desktop {
     }
     pub fn leave(&mut self) {
         self.motion.pointer = None;
+        if !self.dirty {
+            self.scene.hover_only = true;
+        }
         self.dirty |= self.hover.take().is_some();
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
         self.context = (x, y);
         self.menu = 3;
-        self.dirty = true;
+        self.invalidate();
     }
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
         self.motion.pointer = Some((x, y));
         if phase == 1 && op == Some(Op::Launch(MONITOR)) && matches!(self.menu, 5 | 6) {
-            self.dirty = true;
+            self.invalidate();
         }
         match phase {
             0 => {
@@ -377,29 +415,32 @@ impl Desktop {
                 {
                     self.wm.begin(i, b.op, x, y);
                 }
-                self.dirty = true;
+                self.invalidate();
             }
             1 => {
                 if let Some((sx, sy)) = self.motion.drag {
                     if self.wm.motion && (x - sx).abs() > (y - sy).abs() {
                         self.motion.offset = ((x - sx) * 0.4).clamp(-32., 32.);
-                        self.dirty = true;
+                        self.invalidate();
                     }
                 } else if let Some((id, dx, dy)) = self.icon_drag {
                     let a = self.icon_area(id);
                     if self.moved || (x - dx - a.x).abs() + (y - dy - a.y).abs() > 5. {
                         self.moved = true;
                         self.icons[id] = Some((x - dx, y - dy));
-                        self.dirty = true;
+                        self.invalidate();
                     }
                 } else if let Some(previous) = self.swipe {
                     self.scroll_by(previous - y);
                     self.swipe = Some(y);
                 } else if self.wm.dragging() {
                     self.wm.update(x, y);
-                    self.dirty = true;
+                    self.invalidate();
                 } else if self.hover != op {
                     self.hover = op;
+                    if !self.dirty {
+                        self.scene.hover_only = true;
+                    }
                     self.dirty = true;
                 }
             }
@@ -407,7 +448,7 @@ impl Desktop {
                 self.icon_drag = None;
                 if self.finish_swipe(x, y) {
                     self.pressed = None;
-                    self.dirty = true;
+                    self.invalidate();
                     return;
                 }
                 if self.moved {
@@ -427,7 +468,7 @@ impl Desktop {
                 }
                 self.pressed = None;
                 self.swipe = None;
-                self.dirty = true;
+                self.invalidate();
             }
             3 => {
                 self.icon_drag = None;
@@ -435,7 +476,7 @@ impl Desktop {
                 self.wm.end(true);
                 self.pressed = None;
                 self.swipe = None;
-                self.dirty = true;
+                self.invalidate();
             }
             4 if matches!(op, Some(Op::DeskIcon(_))) => {
                 if let Some(b) = hit {
@@ -444,7 +485,7 @@ impl Desktop {
             }
             4 if !self.wm.mobile && op == Some(Op::Move) => {
                 self.wm.maximize(self.wm.front);
-                self.dirty = true;
+                self.invalidate();
             }
             _ => {}
         }
@@ -475,7 +516,7 @@ impl Desktop {
                 _ if key.chars().count() == 1 && self.query.len() < 100 => self.query.push_str(key),
                 _ => return false,
             }
-            self.dirty = true;
+            self.invalidate();
             return true;
         }
         if !alt && self.menu == 0 && f == TERM && self.wm.open(TERM) && self.type_key(key) {
@@ -511,14 +552,14 @@ impl Desktop {
             ("ArrowLeft", false) if f == READER && self.wm.visible(f) => self.cycle(-1),
             _ => return false,
         }
-        self.dirty = true;
+        self.invalidate();
         true
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
         let win = self.at(x, y).and_then(|b| b.win);
         if win == Some(TERM) {
             self.terminal.offset = (self.terminal.offset - dy).clamp(0., self.terminal.limit);
-            self.dirty = true;
+            self.invalidate();
         }
         if win == Some(READER) {
             self.scroll_by(dy);
@@ -539,7 +580,7 @@ impl Desktop {
     pub fn navigate(&mut self, path: &str) {
         if path == "/" {
             self.wm.hide(READER, false);
-            self.dirty = true;
+            self.invalidate();
             return;
         }
         let i = self
@@ -548,14 +589,14 @@ impl Desktop {
             .position(|p| p.url == path)
             .unwrap_or_default();
         self.pick(i);
-        self.dirty = true;
+        self.invalidate();
     }
 }
 impl Desktop {
     fn scroll_by(&mut self, dy: f32) {
         if !self.posts.is_empty() && self.wm.visible(READER) {
             self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
-            self.dirty = true;
+            self.invalidate();
         }
     }
     fn at(&self, x: f32, y: f32) -> Option<Hit> {
@@ -701,7 +742,7 @@ impl Desktop {
         if let Some(i) = b.win {
             self.wm.show(i);
         }
-        self.dirty = true;
+        self.invalidate();
         match b.op {
             Op::Palette(i) => {
                 self.palette = i;
@@ -806,7 +847,10 @@ impl Desktop {
             }
             Op::Page(d) => self.dispatch(FILES, abi::PAGE, d),
             Op::Link(i) => self.follow(i),
-            Op::Launch(i) => self.launch(i),
+            Op::Launch(i) => {
+                self.hover = None;
+                self.launch(i)
+            }
             Op::Desktop => self.wm.desktop(),
             Op::Dark | Op::Motion | Op::Tile | Op::Wallpaper => {
                 let action = match b.op {

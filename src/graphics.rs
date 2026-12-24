@@ -94,24 +94,12 @@ impl Canvas {
         };
         self.backdrop = Some(std::mem::replace(&mut self.buf, layer));
     }
-    pub fn end_layer(&mut self, area: Rect, x: f32, y: f32, progress: f32) {
-        let scale = 0.14 + 0.86 * progress;
-        let dx = (1. - progress) * (x - 0.14 * (area.x + area.w * 0.5));
-        let dy = (1. - progress) * (y - 0.14 * (area.y + area.h * 0.5));
-        self.composite(scale, dx, dy, progress.sqrt());
-    }
-    pub fn composite(&mut self, scale: f32, dx: f32, dy: f32, opacity: f32) {
-        let background = self.backdrop.take().expect("begin_layer before composite");
-        let layer = std::mem::replace(&mut self.buf, background);
-        let transform = Transform::from_row(scale, 0., 0., scale, dx * self.scale, dy * self.scale);
-        let paint = tiny_skia::PixmapPaint {
-            opacity,
-            quality: tiny_skia::FilterQuality::Bilinear,
-            ..Default::default()
-        };
-        self.buf
-            .draw_pixmap(0, 0, layer.as_ref(), &paint, transform, None);
-        self.layer = Some(layer);
+    pub fn finish_layer(&mut self) {
+        let background = self
+            .backdrop
+            .take()
+            .expect("begin_layer before finish_layer");
+        self.layer = Some(std::mem::replace(&mut self.buf, background));
     }
     pub fn clear(&mut self) {
         self.buf.data_mut().copy_from_slice(self.wallpaper.data());
@@ -555,7 +543,7 @@ mod tests {
         c.begin_layer();
         c.glass(a, 12., 0xffffff, 110);
         let during = c.buf.pixel(48, 32).unwrap();
-        c.end_layer(a, 48., 64., 0.);
+        c.finish_layer();
         c.glass(a, 12., 0xffffff, 110);
         assert_eq!(Some(during), c.buf.pixel(48, 32));
     }
