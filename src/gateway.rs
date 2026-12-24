@@ -40,6 +40,7 @@ pub extern "C" fn handle(n: usize) -> u32 {
         }
         let (file, kind): (&[u8], u32) = match url {
             "/galpi.js" => (include_bytes!("../dist/galpi.js"), 1),
+            "/scene.js" => (include_bytes!("../web/scene.js"), 1),
             "/host.js" => (include_bytes!("../web/host.js"), 1),
             "/galpi_bg.wasm" => (include_bytes!("../dist/galpi_bg.wasm"), 2),
             "/favicon.ico" => return (204, &[][..], 0),

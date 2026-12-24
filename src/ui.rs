@@ -48,6 +48,10 @@ impl Desktop {
         self.hits.clear();
         self.controls.clear();
         let (w, h) = (self.wm.w, self.wm.h);
+        if let Some(g) = &mut self.canvas.gpu {
+            g.begin(self.canvas.scale);
+            self.gpu_layer(N + 1, r(0., 0., w, h));
+        }
         if self.boot {
             let c = &mut self.canvas;
             c.panel(r(0., 0., w, h), 0., 0x408fba);
@@ -84,7 +88,14 @@ impl Desktop {
             }
             let phase = self.reveal[i];
             let progress = phase * phase * (3. - 2. * phase);
-            if progress == 1. {
+            if self.canvas.gpu.is_some() && progress > 0. {
+                self.gpu_layer(i, self.wm.windows[i].pos.inset(-32.));
+                let start = self.hits.len();
+                self.window(i, t);
+                if progress < 1. {
+                    self.hits.truncate(start);
+                }
+            } else if progress == 1. {
                 self.window(i, t);
             } else if progress > 0. {
                 // Composite the whole window so text and controls scale together.
@@ -97,6 +108,7 @@ impl Desktop {
         if self.wm.split() && self.reveal[..2] == [1.; 2] {
             let a = self.wm.windows[FILES].pos;
             let g = r(a.right(), a.y, GAP, a.h);
+            self.gpu_layer(N + 2, g);
             self.add(Some(FILES), g, Op::Split, "");
             self.canvas.alpha(
                 r(g.x + 5., g.y + g.h / 2. - 20., 4., 40.),

@@ -144,7 +144,7 @@ impl Desktop {
                 self.add(None, b, Op::Resume, "최근 문서 열기");
             }
         }
-        if matches!(self.menu, 0 | 5 | 6) {
+        if self.canvas.gpu.is_none() && matches!(self.menu, 0 | 5 | 6) {
             self.scene.dock = Some(compositor::Patch::capture(
                 &self.canvas,
                 r(menu - step * 1.5, h - 104., step * 9., 104.),
@@ -420,7 +420,7 @@ impl Desktop {
                 name,
             );
         }
-        if matches!(self.menu, 5 | 6) {
+        if self.canvas.gpu.is_none() && matches!(self.menu, 5 | 6) {
             self.scene.apps = Some(compositor::Patch::capture(&self.canvas, a));
         }
         self.app_icons(a, t);

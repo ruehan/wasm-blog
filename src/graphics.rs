@@ -1,3 +1,4 @@
+use crate::gpu::Material;
 use crate::wm::{Rect, r};
 use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
@@ -7,8 +8,12 @@ use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, S
 
 pub struct Canvas {
     pub buf: Pixmap,
+    pub gpu: Option<crate::gpu::List>,
+    pub size: (u32, u32),
     pub scale: f32,
     wallpaper: Pixmap,
+    source: Option<Rect>,
+    variant: usize,
 
     pub day: u8,
     layer: Option<Pixmap>,
@@ -59,12 +64,16 @@ impl Canvas {
         db.load_font_data(include_bytes!("../assets/GalpiBold.ttf").to_vec());
         db.set_sans_serif_family("Galpi Sans");
         Self {
+            gpu: None,
+            size: (1, 1),
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
             layer: None,
             backdrop: None,
 
             day: 1,
+            source: None,
+            variant: 0,
             wallpaper: Pixmap::new(1, 1).unwrap(),
             fonts: FontSystem::new_with_locale_and_db("ko-KR".into(), db),
             cache: SwashCache::new(),
@@ -74,14 +83,37 @@ impl Canvas {
         self.layer = None;
         self.scale = scale;
         let (px, py) = ((w * scale).round() as u32, (h * scale).round() as u32);
-        self.buf = Pixmap::new(px, py).unwrap();
+        self.size = (px, py);
+        if self.gpu.is_some() {
+            self.gpu = Some(Default::default());
+            self.buf = Pixmap::new(1, 1).unwrap();
+        } else {
+            self.buf = Pixmap::new(px, py).unwrap();
+        }
         self.set_wallpaper(variant);
     }
     pub fn set_wallpaper(&mut self, variant: usize) {
-        if self.wallpaper.width() != self.buf.width()
-            || self.wallpaper.height() != self.buf.height()
-        {
-            self.wallpaper = Pixmap::new(self.buf.width(), self.buf.height()).unwrap();
+        if let Some(g) = &mut self.gpu {
+            g.forget_wallpaper();
+            self.variant = variant;
+            self.source =
+                if let Some((image, zoom, x, y)) = crate::wallpaper::photo(self.size, variant) {
+                    self.wallpaper = image;
+                    let z = self.scale;
+                    Some(r(
+                        -x / z,
+                        -y / z,
+                        self.wallpaper.width() as f32 * zoom / z,
+                        self.wallpaper.height() as f32 * zoom / z,
+                    ))
+                } else {
+                    self.wallpaper = Pixmap::new(1, 1).unwrap();
+                    None
+                };
+            return;
+        }
+        if (self.wallpaper.width(), self.wallpaper.height()) != self.size {
+            self.wallpaper = Pixmap::new(self.size.0, self.size.1).unwrap();
         }
         crate::wallpaper::paint(&mut self.wallpaper, variant);
     }
@@ -102,17 +134,41 @@ impl Canvas {
         self.layer = Some(std::mem::replace(&mut self.buf, background));
     }
     pub fn clear(&mut self) {
+        if let Some(g) = &mut self.gpu {
+            let area = r(
+                0.,
+                0.,
+                self.size.0 as f32 / self.scale,
+                self.size.1 as f32 / self.scale,
+            );
+            if let Some(source) = self.source {
+                g.picture(&self.wallpaper, source, area, 0., 1.);
+            } else {
+                g.wallpaper(area, self.variant);
+            }
+            return;
+        }
         self.buf.data_mut().copy_from_slice(self.wallpaper.data());
     }
     fn transform(&self) -> Transform {
         Transform::from_scale(self.scale, self.scale)
     }
     pub fn fill(&mut self, p: &Path, c: u32, alpha: u8) {
+        if let Some(g) = &mut self.gpu {
+            g.path(p, c, alpha);
+            return;
+        }
         let t = self.transform();
         self.buf
             .fill_path(p, &paint(c, alpha), FillRule::Winding, t, None)
     }
     pub fn alpha(&mut self, a: Rect, rad: f32, c: u32, opacity: u8) {
+        if let Some(g) = &mut self.gpu {
+            if a.w > 0. && a.h > 0. {
+                g.quad(a, rad, Material::Solid, c, opacity as f32 / 255., [0.; 4]);
+            };
+            return;
+        }
         if a.w > 0. && a.h > 0. {
             self.fill(&rounded(a, rad), c, opacity);
         }
@@ -121,9 +177,31 @@ impl Canvas {
         self.alpha(a, rad, c, 255)
     }
     pub fn circle(&mut self, x: f32, y: f32, rad: f32, c: u32) {
+        if let Some(g) = &mut self.gpu {
+            g.quad(
+                r(x - rad, y - rad, 2. * rad, 2. * rad),
+                rad,
+                Material::Solid,
+                c,
+                1.,
+                [0.; 4],
+            );
+            return;
+        }
         self.fill(&PathBuilder::from_circle(x, y, rad).unwrap(), c, 255)
     }
     pub fn shadow(&mut self, a: Rect, rad: f32) {
+        if let Some(g) = &mut self.gpu {
+            g.quad(
+                a,
+                rad,
+                Material::Shadow,
+                0x13264d,
+                1.,
+                [self.scale, 0., 0., 0.],
+            );
+            return;
+        }
         for k in (1..=10).rev() {
             let d = k as f32 * 2.;
             let mut b = a.inset(-d);
@@ -142,6 +220,10 @@ impl Canvas {
         }
     }
     pub fn line(&mut self, pts: &[(f32, f32)], width: f32, c: u32) {
+        if let Some(g) = &mut self.gpu {
+            g.line(pts, width, c);
+            return;
+        }
         let mut p = PathBuilder::new();
         p.move_to(pts[0].0, pts[0].1);
         for &(x, y) in &pts[1..] {
@@ -202,11 +284,29 @@ impl Canvas {
             } else {
                 ((a.h - line) * z * 0.5).round() as i32
             };
-        let w = self.buf.width() as i32;
-        let h = self.buf.height() as i32;
+        let w = self.size.0 as i32;
+        let h = self.size.1 as i32;
         let right = ((a.right() * z) as i32).min(w);
         let bottom = ((a.bottom() * z) as i32).min(h);
         if wrap && (offset >= height || offset <= -a.h) {
+            return height;
+        }
+        if let Some(g) = &mut self.gpu {
+            for run in b.layout_runs() {
+                let baseline = sy + run.line_y as i32;
+                for glyph in run.glyphs {
+                    let p = glyph.physical((0., 0.), 1.);
+                    if let Some(img) = self.cache.get_image(&mut self.fonts, p.cache_key) {
+                        g.glyph(
+                            p.cache_key,
+                            img,
+                            (sx + p.x, baseline + p.y),
+                            [x0, y0, right, bottom],
+                            c,
+                        );
+                    }
+                }
+            }
             return height;
         }
         let dest = self.buf.data_mut();
@@ -241,6 +341,17 @@ impl Canvas {
         self.typeset(a, s, size, c, bold, false, true, offset)
     }
     pub fn enamel(&mut self, a: Rect, radius: f32, top: u32, bottom: u32) {
+        if let Some(g) = &mut self.gpu {
+            g.quad(
+                a,
+                radius,
+                Material::Gradient,
+                top,
+                1.,
+                [bottom as f32, 0., 0., 0.],
+            );
+            return;
+        }
         use tiny_skia::{Color, GradientStop, LinearGradient, Point, SpreadMode};
         let color = |value| {
             let [r, g, b] = rgb(value);
@@ -387,6 +498,10 @@ impl Canvas {
         radius: f32,
         opacity: f32,
     ) {
+        if let Some(g) = &mut self.gpu {
+            g.picture(source, area, clip, radius, opacity);
+            return;
+        }
         use tiny_skia::{FilterQuality, Pattern, SpreadMode};
         let transform = Transform::from_row(
             area.w / source.width() as f32,
@@ -416,6 +531,17 @@ impl Canvas {
     }
     /// Directional reflection and a separate rim keep nested panes translucent.
     pub fn reflection(&mut self, a: Rect, radius: f32, dark: bool) {
+        if let Some(g) = &mut self.gpu {
+            g.quad(
+                a,
+                radius,
+                Material::Reflection,
+                0xffffff,
+                1.,
+                [self.scale, u8::from(dark) as f32, 0., 0.],
+            );
+            return;
+        }
         use tiny_skia::{Color, GradientStop, LinearGradient, Point, SpreadMode};
         if a.w <= 2. || a.h <= 2. {
             return;
@@ -471,6 +597,18 @@ impl Canvas {
     }
     // Average small tiles of the backing surface and interpolate under the tint.
     pub fn glass(&mut self, a: Rect, radius: f32, color: u32, opacity: u8) {
+        if let Some(g) = &mut self.gpu {
+            g.quad(
+                a,
+                radius,
+                Material::Glass,
+                color,
+                opacity as f32 / 255.,
+                [0.; 4],
+            );
+            self.reflection(a, radius, color < 0x808080);
+            return;
+        }
         let w = (a.w / 10.).ceil() as u32;
         let h = (a.h / 10.).ceil() as u32;
         let Some(mut tiles) = Pixmap::new(w, h) else {

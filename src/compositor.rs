@@ -93,6 +93,24 @@ impl Desktop {
         self.scene.layers.push(Surface { id, patch, hits });
     }
     pub(super) fn dashboard_surface(&mut self, t: design::Theme, open: bool) {
+        if self.canvas.gpu.is_some() {
+            self.gpu_layer(
+                N,
+                widgets::dashboard_bounds(self.wm.w, self.wm.h).inset(-32.),
+            );
+            let start = self.hits.len();
+            self.dashboard(t);
+            let (scale, dx, dy, _) = self.transform_for(N);
+            if open {
+                for hit in &mut self.hits[start..] {
+                    let a = hit.area;
+                    hit.area = r(dx + a.x * scale, dy + a.y * scale, a.w * scale, a.h * scale);
+                }
+            } else {
+                self.hits.truncate(start);
+            }
+            return;
+        }
         if !open && let Some(patch) = self.scene.panel.take() {
             self.scene.layers.push(Surface {
                 id: N,
@@ -114,7 +132,7 @@ impl Desktop {
             self.scene.panel = Some(patch);
         }
     }
-    fn transform_for(&self, id: usize) -> (f32, f32, f32, f32) {
+    pub(super) fn transform_for(&self, id: usize) -> (f32, f32, f32, f32) {
         let phase = if id == N {
             self.motion.panel
         } else {

@@ -1,4 +1,5 @@
 mod compositor;
+mod gpu;
 mod kernel;
 mod motion;
 mod settings;
@@ -275,6 +276,14 @@ impl Desktop {
             && self.motion.drag.is_none()
             && self.motion.offset == 0.
             && self.motion.space == self.wm.space as f32;
+        if self.canvas.gpu.is_some() {
+            self.draw();
+            if self.boot {
+                self.boot = false;
+                self.invalidate();
+            }
+            return true;
+        }
         if reuse && stable && self.finish_transition() {
             return true;
         }
@@ -306,10 +315,10 @@ impl Desktop {
         self.wm.h
     }
     pub fn width(&self) -> u32 {
-        self.canvas.buf.width()
+        self.canvas.size.0
     }
     pub fn height(&self) -> u32 {
-        self.canvas.buf.height()
+        self.canvas.size.1
     }
     pub fn active(&self) -> usize {
         if self.wm.visible(READER) && !self.posts.is_empty() {

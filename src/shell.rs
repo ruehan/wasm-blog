@@ -148,6 +148,12 @@ impl Desktop {
         if self.motion.panel > 0. && (open || self.menu == 0) {
             self.dashboard_surface(t, open);
         }
+        let bounds = if (self.menu == 0 || open) && self.focus.is_none() {
+            r(0., h - 112., w, 112.)
+        } else {
+            r(0., 0., w, h)
+        };
+        self.gpu_layer(N + 3, bounds);
         self.dock(t);
         if self.menu == 0 || open {
             return;

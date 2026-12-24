@@ -49,158 +49,101 @@ let cpu = canvas.getContext("2d", { alpha: false }),
   scheduled = false,
   last = os.active();
 
-// Wasm supplies premultiplied RGBA surfaces, damage and transforms. The
-// adapters only upload changed pixels and composite in the requested order.
-const shader = `
-struct Placement { rect: vec4f, opacity: f32 }
-@group(0) @binding(0) var image: texture_2d<f32>;
-@group(0) @binding(1) var linearSampler: sampler;
-@group(0) @binding(2) var<uniform> placement: Placement;
-struct Vertex { @builtin(position) position: vec4f, @location(0) uv: vec2f }
-@vertex fn vertex(@builtin(vertex_index) i:u32) -> Vertex {
-  let uv = vec2f(f32(i & 1u), f32(i >> 1u));
-  let p = placement.rect.xy + uv * placement.rect.zw;
-  return Vertex(vec4f(p.x*2.-1., 1.-p.y*2., 0., 1.), uv);
-}
-@fragment fn fragment(v:Vertex) -> @location(0) vec4f {
-  return textureSample(image,linearSampler,v.uv)*placement.opacity;
-}`;
-function compositor(device, ctx, format) {
-  const module = device.createShaderModule({ code: shader });
-  const blend = {
-    srcFactor: "one",
-    dstFactor: "one-minus-src-alpha",
-    operation: "add",
-  };
-  const pipeline = device.createRenderPipeline({
-    layout: "auto",
-    vertex: { module, entryPoint: "vertex" },
-    fragment: {
-      module,
-      entryPoint: "fragment",
-      targets: [{ format, blend: { color: blend, alpha: blend } }],
-    },
-    primitive: { topology: "triangle-strip" },
-  });
-  const sampler = device.createSampler({
-    minFilter: "linear",
-    magFilter: "linear",
-  });
-  const layers = [];
-  function trim(length) {
-    while (layers.length > length) {
-      const l = layers.pop();
-      l.texture.destroy();
-      l.params.destroy();
-    }
+// The guest owns the scene. Only new texture data and compact instance
+// records cross the worker boundary, never a full RGBA frame.
+let generation = -1,
+  inFlight = 0,
+  starting = true;
+function submit(width, height) {
+  const commands = os.gpu_commands(),
+    surfaces = os.gpu_layers();
+  const images = os.gpu_images();
+  const [ptr, side, start, end, version] = os.gpu_masks();
+  const bytes = new Uint8Array(memory.buffer);
+  const mask = bytes.slice(ptr + start * side, ptr + end * side);
+  const transfer = [commands.buffer, surfaces.buffer, mask.buffer];
+  const uploads = [];
+  for (let i = 0; i < images.length; i += 4) {
+    const [key, address, w, h] = images.subarray(i, i + 4);
+    const rgba = bytes.slice(address, address + w * h * 4);
+    uploads.push([key, w, h, rgba]);
+    transfer.push(rgba.buffer);
   }
-  return (w, h, items, damage, fresh) => {
-    trim(items.length);
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: ctx.getCurrentTexture().createView(),
-          loadOp: "clear",
-          storeOp: "store",
-          clearValue: { r: 0, g: 0, b: 0, a: 1 },
-        },
-      ],
-    });
-    pass.setPipeline(pipeline);
-    for (const [i, [width, height, x, y, scale, opacity]] of items.entries()) {
-      if (
-        layers[i] &&
-        (layers[i].width !== width || layers[i].height !== height)
-      )
-        trim(i);
-      const allocate = !layers[i];
-      if (allocate) {
-        const texture = device.createTexture({
-          size: [width, height],
-          format: "rgba8unorm",
-          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-        });
-        const params = device.createBuffer({
-          size: 32,
-          usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-        });
-        const group = device.createBindGroup({
-          layout: pipeline.getBindGroupLayout(0),
-          entries: [
-            { binding: 0, resource: texture.createView() },
-            { binding: 1, resource: sampler },
-            { binding: 2, resource: { buffer: params } },
-          ],
-        });
-        layers.push({ width, height, texture, params, group });
-      }
-      const { texture, params, group } = layers[i];
-      if (allocate || fresh || (i === 0 && damage)) {
-        const [left, top, dw, dh] =
-          allocate || i !== 0
-            ? [0, 0, width, height]
-            : damage || [0, 0, width, height];
-        const pixels = surfaceData(i, width, height);
-        device.queue.writeTexture(
-          { texture, origin: [left, top] },
-          pixels,
-          { offset: 4 * (top * width + left), bytesPerRow: 4 * width },
-          [dw, dh],
-        );
-      }
-      device.queue.writeBuffer(
-        params,
-        0,
-        new Float32Array([
-          x / w,
-          y / h,
-          (width * scale) / w,
-          (height * scale) / h,
-          opacity,
-        ]),
-      );
-      pass.setBindGroup(0, group);
-      pass.draw(4);
-    }
-    pass.end();
-    device.queue.submit([encoder.finish()]);
-  };
+  gpu.postMessage(
+    {
+      width,
+      height,
+      scale: width / os.logical_width(),
+      commands,
+      surfaces,
+      uploads,
+      masks: [side, start, end, version, mask],
+      reset: generation === -1,
+    },
+    transfer,
+  );
+  generation = 0;
+  inFlight++;
 }
-let generation = -1;
-async function connect() {
-  const adapter = await navigator.gpu?.requestAdapter();
-  if (!adapter) return;
-  const device = await adapter.requestDevice();
-  const next = canvas.cloneNode();
-  const ctx = next.getContext("webgpu");
-  if (!ctx) return;
-  device.pushErrorScope("validation");
-  const format = navigator.gpu.getPreferredCanvasFormat();
-  ctx.configure({ device, format, alphaMode: "opaque" });
-  const drawGPU = compositor(device, ctx, format);
-  if (await device.popErrorScope()) {
-    device.destroy();
+function begin() {
+  starting = false;
+  resize();
+  clock();
+  wake();
+}
+function connect() {
+  if (!navigator.gpu || !canvas.transferControlToOffscreen || !window.Worker) {
+    begin();
     return;
   }
-  gpu = drawGPU;
-  cached = [];
-  function fallback() {
-    if (gpu !== drawGPU) return;
+  let worker, timer;
+  function fallback(error) {
+    if (!starting && gpu !== worker) return;
+    console.warn("Using Canvas 2D", error);
+    clearTimeout(timer);
+    worker?.terminate();
+    if (starting) {
+      begin();
+      return;
+    }
     gpu = null;
-    const next = canvas.cloneNode();
-    canvas.replaceWith(next);
-    canvas = next;
+    inFlight = 0;
+    const replacement = canvas.cloneNode();
+    canvas.replaceWith(replacement);
+    canvas = replacement;
     cpu = canvas.getContext("2d", { alpha: false });
     generation = -1;
-    present();
+    os.gpu_mode(false);
+    wake();
   }
-  device.lost.then(fallback);
-  device.onuncapturederror = fallback;
-  canvas.replaceWith(next);
-  canvas = next;
-  generation = -1;
-  present();
+  try {
+    const next = canvas.cloneNode();
+    const target = next.transferControlToOffscreen();
+    worker = new Worker("/scene.js", { name: "Galpi WebGPU" });
+    worker.onerror = (e) => fallback(e.message);
+    worker.onmessage = ({ data }) => {
+      if (data.error) {
+        fallback(data.error);
+        return;
+      }
+      if (data.ready) {
+        clearTimeout(timer);
+        gpu = worker;
+        canvas.replaceWith(next);
+        canvas = next;
+        cpu = null;
+        os.gpu_mode(true);
+        begin();
+      } else if (data.done) {
+        inFlight--;
+        if (os.pending()) wake();
+      }
+    };
+    timer = setTimeout(() => fallback("GPU initialization timeout"), 3000);
+    worker.postMessage({ canvas: target }, [target]);
+  } catch (error) {
+    fallback(error);
+  }
 }
 function surfaceData(index, w, h) {
   const ptr = index === 0 ? os.pixels() : os.surface_pixels(index - 1);
@@ -244,19 +187,28 @@ function drawCPU(w, h, items, damage, fresh) {
 function present() {
   const w = os.width(),
     h = os.height();
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-    generation = -1;
+  if (gpu) {
+    submit(w, h);
+  } else {
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      generation = -1;
+    }
+    const meta = os.surfaces();
+    const items = [[w, h, 0, 0, 1, 1]];
+    for (let i = 0; i < meta.length; i += 6)
+      items.push(meta.subarray(i, i + 6));
+    const next = os.surface_generation();
+    const fresh = next !== generation;
+    const damage = fresh
+      ? [0, 0, w, h]
+      : items.length === 1
+        ? os.damage()
+        : null;
+    drawCPU(w, h, items, damage, fresh);
+    generation = next;
   }
-  const meta = os.surfaces();
-  const items = [[w, h, 0, 0, 1, 1]];
-  for (let i = 0; i < meta.length; i += 6) items.push(meta.subarray(i, i + 6));
-  const next = os.surface_generation();
-  const fresh = next !== generation;
-  const damage = fresh ? [0, 0, w, h] : items.length === 1 ? os.damage() : null;
-  (gpu || drawCPU)(w, h, items, damage, fresh);
-  generation = next;
   const description = os.description();
   if (canvas.getAttribute("aria-label") !== description)
     canvas.setAttribute("aria-label", description);
@@ -295,6 +247,7 @@ function controls() {
 }
 function draw(now) {
   scheduled = false;
+  if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
     present();
     controls();
@@ -313,6 +266,7 @@ function wake() {
 }
 let display;
 function resize(entry) {
+  if (starting) return;
   const ratio = devicePixelRatio;
   const rect = entry?.contentRect ?? root.getBoundingClientRect();
   const width = Math.round(rect.width * ratio);
@@ -427,8 +381,4 @@ watchDensity();
 setInterval(() => {
   if (!document.hidden && display?.ratio !== devicePixelRatio) resize();
 }, 1000);
-resize();
-clock();
-connect().catch(() => {
-  /* The canvas device remains available. */
-});
+connect();

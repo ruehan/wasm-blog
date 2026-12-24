@@ -11,28 +11,43 @@ struct Fold {
     width: f32,
 }
 
+pub fn photo(size: (u32, u32), variant: usize) -> Option<(tiny_skia::Pixmap, f32, f32, f32)> {
+    use tiny_skia::Pixmap;
+    if !(1..=3).contains(&variant) {
+        return None;
+    }
+    let variant = variant - 1;
+    let scene = Pixmap::decode_png(if variant == 0 {
+        include_bytes!("../assets/alpine.png")
+    } else if variant == 1 {
+        include_bytes!("../assets/opal.png")
+    } else {
+        include_bytes!("../assets/coast.png")
+    })
+    .unwrap();
+    let w = size.0 as f32;
+    let h = size.1 as f32;
+    let zoom = (w / scene.width() as f32).max(h / scene.height() as f32);
+    let x = if variant < 2 {
+        (zoom * scene.width() as f32 - w) * 0.58
+    } else {
+        (0.82 * scene.width() as f32 * zoom - 0.79 * w)
+            .clamp(0., (zoom * scene.width() as f32 - w).max(0.))
+    };
+    let y = (zoom * scene.height() as f32 - h) * 0.5;
+    Some((scene, zoom, x, y))
+}
+pub fn palette(variant: usize) -> [u32; 6] {
+    match variant {
+        0 => [0x276bad, 0x86def4, 0xe3ffff, 0x46bde4, 0x838dda, 0x173c7f],
+        5 => [0x813b86, 0xffb49a, 0xffedb4, 0xfb897f, 0xb44079, 0x351e59],
+        6 => [0x10505d, 0x4ac8b3, 0xe2ffb1, 0x42c8a1, 0x0b777a, 0x082c46],
+        _ => [0x292285, 0x55b8ff, 0xbafcff, 0x448aff, 0x6846e0, 0x121447],
+    }
+}
 pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
-    if (1..=3).contains(&variant) {
-        let variant = variant - 1;
-        use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
-        let scene = Pixmap::decode_png(if variant == 0 {
-            include_bytes!("../assets/alpine.png")
-        } else if variant == 1 {
-            include_bytes!("../assets/opal.png")
-        } else {
-            include_bytes!("../assets/coast.png")
-        })
-        .unwrap();
-        let w = surface.width() as f32;
-        let h = surface.height() as f32;
-        let zoom = (w / scene.width() as f32).max(h / scene.height() as f32);
-        let x = if variant < 2 {
-            (zoom * scene.width() as f32 - w) * 0.58
-        } else {
-            (0.82 * scene.width() as f32 * zoom - 0.79 * w)
-                .clamp(0., (zoom * scene.width() as f32 - w).max(0.))
-        };
-        let y = (zoom * scene.height() as f32 - h) * 0.5;
+    if let Some((scene, zoom, x, y)) = photo((surface.width(), surface.height()), variant) {
+        use tiny_skia::{FilterQuality, PixmapPaint, Transform};
         let paint = PixmapPaint {
             quality: FilterQuality::Bilinear,
             ..Default::default()
@@ -47,12 +62,7 @@ pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
         );
         return;
     }
-    let [sky, glow, ice, blue, violet, deep] = match variant {
-        0 => [0x276bad, 0x86def4, 0xe3ffff, 0x46bde4, 0x838dda, 0x173c7f],
-        5 => [0x813b86, 0xffb49a, 0xffedb4, 0xfb897f, 0xb44079, 0x351e59],
-        6 => [0x10505d, 0x4ac8b3, 0xe2ffb1, 0x42c8a1, 0x0b777a, 0x082c46],
-        _ => [0x292285, 0x55b8ff, 0xbafcff, 0x448aff, 0x6846e0, 0x121447],
-    };
+    let [sky, glow, ice, blue, violet, deep] = palette(variant);
     let w = surface.width() as usize;
     let h = surface.height() as f32;
     let columns: Vec<_> = (0..w)
