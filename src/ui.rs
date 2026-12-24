@@ -41,7 +41,7 @@ impl Desktop {
             name,
         });
     }
-    fn hot(&self, op: Op) -> bool {
+    pub(super) fn hot(&self, op: Op) -> bool {
         self.hover == Some(op) || self.focus == Some(op)
     }
     pub(super) fn draw(&mut self) {
@@ -60,16 +60,28 @@ impl Desktop {
             self.canvas.alpha(r(0., 0., w, h), 0., 0x070e2b, 138);
         }
         let t = Theme::new(self.dark);
-        if !self.wm.open(0) && !self.wm.open(1) {
-            self.canvas
-                .center(r(0., h / 2. - 22., w, 44.), "갈피 OS", 31., WHITE, true);
-        }
+
         for i in [1 - self.wm.front, self.wm.front] {
-            if self.wm.visible(i) {
+            let phase = self.reveal[i];
+            let progress = phase * phase * (3. - 2. * phase);
+            if progress == 1. {
                 self.window(i, t);
+            } else if progress > 0. {
+                // Composite the whole window so text and controls scale together.
+                let start = self.hits.len();
+                let layer = self.canvas.begin_layer();
+                self.window(i, t);
+                self.hits.truncate(start);
+                self.canvas.end_layer(
+                    layer,
+                    self.wm.windows[i].pos,
+                    dock_x(w, i + 1),
+                    h - 54.,
+                    progress,
+                );
             }
         }
-        if self.wm.split() {
+        if self.wm.split() && self.reveal == [1.; 2] {
             let a = self.wm.windows[FILES].pos;
             let g = r(a.right(), a.y, GAP, a.h);
             self.add(Some(FILES), g, Op::Split, "");
@@ -179,7 +191,15 @@ impl Desktop {
                 }
             }
         }
-        if i == FILES {
+        if self.kernel.failed[i] {
+            self.canvas.center(
+                a,
+                "앱 실행 오류 · 작업 관리자에서 다시 실행",
+                14.,
+                t.ink,
+                true,
+            );
+        } else if i == FILES {
             self.files(a, t);
         } else {
             self.article(a, t);
@@ -304,7 +324,9 @@ impl Desktop {
         let mut ty = y + 53.;
         let capacity = (((a.h - 141.) / row_height).floor() as usize).max(1);
         let pages = entries.len().div_ceil(capacity).max(1);
-        self.page = self.page.min(pages - 1);
+        if self.page >= pages {
+            self.dispatch(FILES, abi::LIMIT, (pages - 1) as i32);
+        }
         for &op in entries.iter().skip(self.page * capacity).take(capacity) {
             let row = r(x + 10., ty, a.w - 20., row_height - 3.);
             self.add(Some(FILES), row, op, "항목");
@@ -571,95 +593,235 @@ impl Desktop {
         }
     }
 
-    fn shell(&mut self, t: Theme) {
-        let (w, h) = (self.wm.w, self.wm.h);
+    fn frosted(&mut self, area: Rect, radius: f32) {
         let c = &mut self.canvas;
-        c.glass(r(0., 0., w, 36.), 0., 0x10182e, 211);
-        c.panel(r(16., 10., 16., 16.), 5., 0x559cff);
-        bookmark(c, 24., 18., WHITE, false);
-        c.text(r(41., 0., 65., 36.), "갈피 OS", 14., WHITE, true);
-        c.center(
-            r(w * 0.5 - 70., 0., 140., 36.),
-            &self.time,
-            if w < 370. { 11. } else { 13. },
-            WHITE,
+        c.shadow(area, radius);
+        c.alpha(area.inset(-1.), radius + 1., WHITE, 98);
+        c.glass(area, radius, 0x061c30, if self.dark { 217 } else { 193 });
+    }
+    fn process_panel(&mut self, t: Theme) {
+        let width = (self.wm.w - 24.).min(440.);
+        let area = r(
+            (self.wm.w - width) * 0.5,
+            (self.wm.h - 260.) * 0.5,
+            width,
+            260.,
+        );
+        self.add(None, area, Op::Menu(3), "");
+        let x = area.x + 20.;
+        let y = area.y;
+        let c = &mut self.canvas;
+        c.shadow(area, 20.);
+        c.glass(area, 20., t.bg, 242);
+        c.text(
+            r(x, y + 9., width - 80., 38.),
+            "작업 관리자",
+            18.,
+            t.ink,
             true,
         );
-        for (j, n) in [0., 1.].iter().enumerate() {
-            let x = w - 55.;
-            let y = 14. + *n * 8.;
-            c.line(&[(x - 8., y), (x + 8., y)], 1.6, WHITE);
-            c.circle(x + if j == 0 { 3. } else { -3. }, y, 2.8, WHITE);
-        }
-        stroke(c, w - 23., 18., &[(-4., -2.), (0., 2.), (4., -2.)], WHITE);
-        self.add(None, r(0., 0., 109., 36.), Op::Menu(1), "갈피 메뉴");
-        self.add(None, r(w - 81., 0., 81., 36.), Op::Menu(2), "빠른 설정");
-        let bar = r((w - 256.) / 2., h - 77., 256., 65.);
-        self.canvas.shadow(bar, DOCK_RADIUS);
-        self.canvas.glass(
-            bar,
-            DOCK_RADIUS,
-            if self.dark { 0x222837 } else { 0xf4f6ff },
-            215,
+        c.text(
+            r(x, y + 45., width - 32., 25.),
+            &format!("Galpi   /   Wasm    ·    문서 {}개", self.posts.len()),
+            13.,
+            t.muted,
+            false,
         );
-        let names = ["글 서랍 열기", "리더 열기", "자동 배치 전환", "설정"];
-        for (i, op) in [Op::Launch(0), Op::Launch(1), Op::Tile, Op::Menu(2)]
-            .into_iter()
-            .enumerate()
-        {
-            let x = bar.x + 38. + (i as f32) * 58. + if i > 1 { 6. } else { 0. };
+        let close = r(area.right() - 47., y + 10., 36., 36.);
+        c.center(close, "×", 20., t.ink, true);
+        self.add(None, close, Op::None, "작업 관리자 닫기");
+        for (id, name) in ["files.wasm", "reader.wasm"].iter().enumerate() {
+            let top = y + 80. + id as f32 * 80.;
+            let info = self.kernel.info(id);
+            let state = if self.kernel.failed[id] {
+                "오류"
+            } else if info.is_none() {
+                "종료됨"
+            } else if self.wm.visible(id) {
+                "실행 중"
+            } else {
+                "백그라운드"
+            };
+            let c = &mut self.canvas;
+            c.panel(r(x, top, width - 40., 1.), 0., t.line);
+            c.text(
+                r(x, top + 10., width - 100., 28.),
+                &format!("{name}  ·  {state}"),
+                14.,
+                t.ink,
+                true,
+            );
+            if let Some((pid, bytes, events)) = info {
+                c.text(
+                    r(x, top + 38., width - 94., 26.),
+                    &format!("PID {pid}   {} KiB   이벤트 {events}", bytes / 1024),
+                    12.,
+                    t.muted,
+                    false,
+                );
+            }
+            let action = r(area.right() - 74., top + 22., 56., 32.);
+            let title = if info.is_some() { "종료" } else { "실행" };
+            c.panel(action, 10., t.selected);
+            c.center(action, title, 13., t.accent, true);
+            self.add(
+                None,
+                action,
+                Op::Process(id),
+                match (id, info.is_some()) {
+                    (0, true) => "글 서랍 종료",
+                    (0, false) => "글 서랍 실행",
+                    (_, true) => "리더 종료",
+                    _ => "리더 실행",
+                },
+            );
+        }
+    }
+    fn shell(&mut self, t: Theme) {
+        let (w, h) = (self.wm.w, self.wm.h);
+        let left = r(13., 10., 107., 35.);
+        self.frosted(left, 17.5);
+        let c = &mut self.canvas;
+        for j in 0..3 {
+            let dx = 31. + j as f32 * 5.;
+            c.line(
+                &[(dx - 3., 33.), (dx + 2., 22.)],
+                3.2,
+                [0x92ede3, WHITE, 0xffb47f][j],
+            );
+        }
+        c.text(r(53., 10., 64., 35.), "Galpi", 16., WHITE, true);
+        self.add(None, left, Op::Menu(1), "갈피 메뉴");
+        let right = r(w - 126., 10., 113., 35.);
+        self.frosted(right, 17.5);
+        self.add(None, r(right.x, 10., 36., 35.), Op::Dark, "테마 전환");
+        self.add(
+            None,
+            r(right.x + 36., 10., 39., 35.),
+            Op::Wallpaper,
+            "배경 변경",
+        );
+        self.add(
+            None,
+            r(right.x + 75., 10., 38., 35.),
+            Op::Menu(2),
+            "빠른 설정",
+        );
+        let c = &mut self.canvas;
+        let sx = right.x + 20.;
+        c.circle(sx, 27., 4., 0xffd59e);
+        for i in 0..8 {
+            let a = i as f32 * std::f32::consts::FRAC_PI_4;
+            c.circle(sx + 7.5 * a.cos(), 27. + 7.5 * a.sin(), 1., 0xffd59e);
+        }
+        let px = right.x + 56.;
+        stroke(
+            c,
+            px,
+            27.,
+            &[
+                (-8., 6.),
+                (-8., -6.),
+                (8., -6.),
+                (8., 6.),
+                (-8., 6.),
+                (-2., 0.),
+                (1., 3.),
+                (4., 0.),
+                (8., 4.),
+            ],
+            WHITE,
+        );
+        c.circle(px + 3., 24., 1.3, WHITE);
+        for (j, n) in [0., 1.].iter().enumerate() {
+            let x = right.right() - 20.;
+            let y = 23.5 + *n * 8.;
+            c.line(&[(x - 7., y), (x + 7., y)], 1.6, WHITE);
+            c.circle(x + if j == 0 { 3. } else { -3. }, y, 2.7, WHITE);
+        }
+        if w > 420. {
+            let bar = r(w * 0.5 - 84., 10., 168., 35.);
+            self.frosted(bar, 17.5);
+            self.canvas.center(
+                bar,
+                &format!("{}   {}", self.date, self.time),
+                13.,
+                WHITE,
+                true,
+            );
+        }
+        let bw = w.min(334.) - 8.;
+        let bar = r((w - bw) * 0.5, h - 84., bw, 68.);
+        self.frosted(bar, DOCK_RADIUS);
+        let names = [
+            "시스템 정보",
+            "글 서랍 열기",
+            "리더 열기",
+            "저장한 글",
+            "설정",
+        ];
+
+        for (i, op) in DOCK.into_iter().enumerate() {
+            let x = dock_x(w, i);
             let y = bar.y + 30.;
             let hot = self.hot(op);
-            if hot {
-                self.canvas
-                    .alpha(r(x - 26., y - 25., 52., 52.), 15., WHITE, 95);
+            let lift = self.lift[i];
+            let left = if i > 0 { self.lift[i - 1] } else { 0. };
+            let right = self.lift.get(i + 1).copied().unwrap_or_default();
+            let near = left + right;
+            let animated = self.wm.motion;
+            let offset = if animated { (left - right) * 4. } else { 0. };
+            let rise = if animated { lift * 11. + near * 2. } else { 0. };
+            let size = if animated {
+                40. + lift * 13. + near * 3.
+            } else {
+                40.
+            };
+            if lift > 0. {
+                self.canvas.alpha(
+                    r(x - 25., y - 24., 50., 50.),
+                    15.,
+                    WHITE,
+                    (lift * 75.) as u8,
+                );
             }
-            self.canvas.icon(
-                i,
-                x,
-                y - if hot { 2. } else { 0. },
-                if hot { 43. } else { 39. },
-            );
-            if (i < 2 && self.wm.windows[i].state != State::Closed) || (i == 2 && self.wm.tiled) {
-                let len = if self.wm.front == i && self.wm.open(i) {
-                    12.
-                } else {
-                    5.
-                };
+            self.canvas
+                .icon([4, 0, 1, 5, 3][i], x + offset, y - rise, size);
+            let active = match i {
+                0 => self.menu == 3,
+                1 | 2 => self.wm.open(i - 1) && self.wm.front == i - 1,
+                3 => self.wm.visible(FILES) && self.filter,
+                _ => self.menu == 2,
+            };
+            if active || ((i == 1 || i == 2) && self.wm.open(i - 1)) {
+                let len = if active { 12. } else { 4. };
                 self.canvas.panel(
-                    r(x - len / 2., y + 24., len, 4.),
-                    2.,
-                    if i == 2 { t.accent } else { t.ink },
+                    r(x - len * 0.5, y + 26., len, 3.),
+                    1.5,
+                    if active { 0x8be7df } else { WHITE },
                 );
             }
             self.add(None, r(x - 28., bar.y, 56., bar.h), op, names[i]);
-            if hot && self.menu == 0 {
-                let tip = r((x - 61.).clamp(4., w - 126.), bar.y - 41., 122., 31.);
+            if hot && self.menu == 0 && !self.wm.mobile {
+                let tip = r((x - 61.).clamp(4., w - 126.), bar.y - 48., 122., 31.);
                 self.canvas.alpha(tip, 9., 0x151928, 234);
-                self.canvas.center(
-                    tip,
-                    if i == 2 && self.wm.tiled {
-                        "자유 배치"
-                    } else {
-                        names[i]
-                    },
-                    SMALL,
-                    WHITE,
-                    true,
-                );
+                self.canvas.center(tip, names[i], SMALL, WHITE, true);
             }
         }
-        self.canvas
-            .alpha(r(bar.x + 128., bar.y + 15., 1., 35.), 0., t.ink, 55);
         if self.menu != 0 {
             self.hits.clear();
             self.add(None, r(0., 0., w, h), Op::None, "");
+            if self.menu == 3 {
+                self.process_panel(t);
+                return;
+            }
             let pot = if self.menu == 1 {
                 vec![
                     (Op::Launch(0), "글 서랍", "Alt 1"),
                     (Op::Launch(1), "리더", "Alt 2"),
                     (Op::Desktop, "바탕화면 전환", "Alt D"),
                     (Op::Reset, "창 정돈", ""),
+                    (Op::Menu(3), "작업 관리자", ""),
                     (Op::Reboot, "다시 부팅", ""),
                 ]
             } else {
@@ -668,6 +830,11 @@ impl Desktop {
                         Op::Tile,
                         "자동 배치",
                         if self.wm.tiled { "켬" } else { "끔" },
+                    ),
+                    (
+                        Op::Wallpaper,
+                        "배경화면",
+                        crate::wallpaper::NAMES[self.wallpaper],
                     ),
                     (Op::Dark, "어두운 모드", if self.dark { "켬" } else { "끔" }),
                     (
@@ -680,7 +847,7 @@ impl Desktop {
             };
             let menu = r(
                 if self.menu == 1 { 10. } else { w - 241. },
-                43.,
+                54.,
                 231.,
                 pot.len() as f32 * 43. + 18.,
             );

@@ -100,6 +100,11 @@ pub enum Op {
     Desktop,
     Menu(u8),
     Dark,
+    Wallpaper,
+    Settings,
+    Process(usize),
+    Saved,
+
     Motion,
     Reset,
     Reboot,
@@ -167,9 +172,9 @@ impl Manager {
         };
         self.screen = r(
             m,
-            if self.mobile { 44. } else { 54. },
+            if self.mobile { 56. } else { 66. },
             w - 2. * m,
-            (h - if self.mobile { 130. } else { 152. }).max(250.),
+            (h - if self.mobile { 142. } else { 168. }).max(250.),
         );
         if self.windows[0].free.w == 0. {
             self.reset();
@@ -228,7 +233,7 @@ impl Manager {
         if !self.tiled {
             return self.windows[i].free;
         }
-        let h = d.h.min(660.);
+        let h = d.h.min(820.);
         let y = d.y + ((d.h - h) / 2.).round();
         if self.split() {
             let left = self.mid();
@@ -238,7 +243,7 @@ impl Manager {
                 r(d.x + left + GAP, y, d.w - left - GAP, h)
             }
         } else {
-            let w = d.w.min(if i == FILES { 600. } else { 960. });
+            let w = d.w.min(if i == FILES { 520. } else { 816. });
             r(d.x + (d.w - w) / 2., y, w, h)
         }
     }
@@ -270,7 +275,6 @@ impl Manager {
         a.state = if closed { State::Closed } else { State::Hidden };
         if closed {
             a.max = false;
-            a.pos = Rect::default();
         }
         if self.open(1 - i) {
             self.front = 1 - i;

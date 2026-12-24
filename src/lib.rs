@@ -1,9 +1,12 @@
+mod kernel;
+use kernel::{Effect, Kernel, abi};
 mod content;
 mod design;
 mod routes;
 use content::{Post, Style};
 mod graphics;
 mod ui;
+mod wallpaper;
 mod wm;
 use graphics::Canvas;
 use wasm_bindgen::prelude::*;
@@ -29,6 +32,11 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    lift: [f32; 5],
+    date: String,
+    kernel: Kernel,
+    reveal: [f32; 2],
+    wallpaper: usize,
     dark: bool,
     time: String,
     boot: bool,
@@ -56,7 +64,8 @@ impl Desktop {
         let selected = posts.iter().position(|p| p.url == path).unwrap_or_default();
         let mut wm = Manager::new();
         wm.motion = !reduced;
-        Self {
+        let mut desktop = Self {
+            kernel: Kernel::new(n, folders.len()),
             wm,
             canvas: Canvas::new(),
             hits: vec![],
@@ -75,6 +84,11 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: 0,
+            lift: [0.; 5],
+            date: String::new(),
+
+            reveal: [1.; 2],
+            wallpaper: 0,
             dark,
             time: String::new(),
             boot: true,
@@ -82,28 +96,63 @@ impl Desktop {
             animating: false,
             pressed: None,
             last: 0.,
-        }
+        };
+        desktop.boot_apps(selected);
+        desktop
     }
     pub fn resize(&mut self, w: f32, h: f32, dpr: f32) {
         let w = w.clamp(300., 3840.);
         let h = h.clamp(440., 2160.);
         let scale = dpr.clamp(1., 2.).min((3_000_000. / (w * h)).sqrt());
         self.wm.size(w, h);
-        self.canvas.resize(w, h, scale);
+        self.reveal = std::array::from_fn(|i| u8::from(self.wm.visible(i)) as f32);
+        self.canvas.resize(w, h, scale, self.wallpaper);
         self.dirty = true;
     }
-    pub fn clock(&mut self, month: u8, day: u8, hour: u8, minute: u8) {
-        self.time = format!("{month}월 {day}일   {hour:02}:{minute:02}");
+    pub fn clock(&mut self, month: u8, day: u8, hour: u8, minute: u8, weekday: usize) {
+        self.date = format!(
+            "{month}월 {day}일  {}",
+            [
+                "일요일",
+                "월요일",
+                "화요일",
+                "수요일",
+                "목요일",
+                "금요일",
+                "토요일"
+            ][weekday % 7]
+        );
+        self.time = format!("{hour:02}:{minute:02}");
         self.dirty = true;
     }
     pub fn frame(&mut self, ms: f64) -> bool {
         if !self.dirty && !self.animating {
             return false;
         }
-        let dt = (ms - self.last).clamp(1., 40.) as f32;
+        let dt = if self.animating {
+            (ms - self.last).clamp(1., 48.) as f32
+        } else {
+            16.
+        };
         self.last = ms;
         let step = 1. - (-dt / 44.).exp();
         self.animating = self.wm.tick(step);
+        let rate = if self.wm.motion { step } else { 1. };
+        for (i, op) in design::DOCK.iter().enumerate() {
+            let target = if self.menu == 0 && self.hot(*op) {
+                1.
+            } else {
+                0.
+            };
+            self.animating |= design::animate(&mut self.lift[i], target, rate);
+        }
+        for i in 0..2 {
+            self.animating |= design::transition(
+                &mut self.reveal[i],
+                self.wm.visible(i),
+                if self.wm.motion { dt } else { 200. },
+            );
+        }
         self.dirty = false;
         self.draw();
         if self.boot {
@@ -179,6 +228,9 @@ impl Desktop {
         };
         s.into()
     }
+    pub fn leave(&mut self) {
+        self.dirty |= self.hover.take().is_some();
+    }
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
@@ -245,8 +297,8 @@ impl Desktop {
                 self.swipe = None;
                 self.wm.end(true);
             }
-            ("1", true) => self.wm.show(FILES),
-            ("2", true) => self.wm.show(READER),
+            ("1", true) => self.launch(FILES),
+            ("2", true) => self.launch(READER),
             ("t" | "T", true) => self.wm.tile(),
             ("d" | "D", true) => self.wm.desktop(),
             ("m" | "M", true) if self.wm.open(f) => self.wm.hide(f, false),
@@ -287,17 +339,54 @@ impl Desktop {
 impl Desktop {
     fn scroll_by(&mut self, dy: f32) {
         if !self.posts.is_empty() && self.wm.visible(READER) {
-            self.scroll[self.selected] = (self.scroll[self.selected] + dy).clamp(0., self.limit);
+            self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
             self.dirty = true;
         }
     }
     fn at(&self, x: f32, y: f32) -> Option<Hit> {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
-    fn cycle(&mut self, d: i32) {
-        if !self.posts.is_empty() {
-            self.pick((self.selected as i32 + d).rem_euclid(self.posts.len() as i32) as usize)
+    fn boot_apps(&mut self, doc: usize) {
+        for id in [FILES, READER] {
+            self.kernel.stop(id);
         }
+        self.dispatch(FILES, abi::LIST, 0);
+        self.dispatch(READER, abi::OPEN, doc as i32);
+    }
+    fn dispatch(&mut self, id: usize, op: i32, value: i32) {
+        for effect in self.kernel.send(id, op, value) {
+            match effect {
+                Effect::Open(i) => {
+                    self.selected = i;
+                    self.wm.show(READER);
+                    self.menu = 0;
+                }
+                Effect::Bookmark(i) => self.marks[i] = !self.marks[i],
+                Effect::Scroll(i, delta) => {
+                    self.scroll[i] = (self.scroll[i] + delta).clamp(0., self.limit)
+                }
+                Effect::View(dir, marked) => {
+                    self.folder = dir;
+                    self.filter = marked;
+                }
+                Effect::Page(page) => self.page = page,
+            }
+        }
+    }
+    fn launch(&mut self, id: usize) {
+        if self.kernel.info(id).is_none() {
+            self.kernel.stop(id);
+            if id == FILES {
+                self.dispatch(FILES, abi::LIST, 0)
+            } else {
+                self.dispatch(READER, abi::OPEN, self.selected as i32)
+            }
+        }
+        self.wm.show(id)
+    }
+    fn cycle(&mut self, d: i32) {
+        self.launch(READER);
+        self.dispatch(READER, abi::CYCLE, d);
     }
     fn follow(&mut self, i: usize) {
         let Some(post) = self.posts.get(self.selected) else {
@@ -320,9 +409,7 @@ impl Desktop {
         }
     }
     fn pick(&mut self, i: usize) {
-        self.selected = i;
-        self.wm.show(READER);
-        self.menu = 0;
+        self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
         let f = b.win.unwrap_or(self.wm.front);
@@ -331,6 +418,24 @@ impl Desktop {
         }
         self.dirty = true;
         match b.op {
+            Op::Saved => {
+                self.launch(FILES);
+                self.dispatch(FILES, abi::LIST, 1);
+            }
+            Op::Process(id) => {
+                if self.kernel.info(id).is_some() {
+                    self.kernel.stop(id);
+                    self.wm.hide(id, true);
+                } else {
+                    self.launch(id);
+                }
+                self.menu = 3;
+                return;
+            }
+            Op::Settings => {
+                self.menu = 2;
+                return;
+            }
             Op::Menu(i) => {
                 self.menu = if self.menu == i { 0 } else { i };
                 return;
@@ -338,34 +443,36 @@ impl Desktop {
             Op::None | Op::Move | Op::Body | Op::Size(_) | Op::Split => {}
             Op::Min => self.wm.hide(f, false),
             Op::Max => self.wm.maximize(f),
-            Op::Close => self.wm.hide(f, true),
-            Op::Pick(i) => self.pick(i),
+            Op::Close => {
+                self.kernel.stop(f);
+                self.wm.hide(f, true);
+            }
+            Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Cycle(d) => self.cycle(d),
-            Op::Pin(i) => self.marks[i] = !self.marks[i],
-            Op::Filter => {
-                self.filter = !self.filter;
-                self.page = 0;
-            }
-            Op::Browse => {
-                self.folder = if self.folder.is_some() { None } else { Some(0) };
-                self.filter = false;
-                self.page = 0;
-            }
-            Op::Folder(i) => {
-                self.folder = Some(i);
-                self.page = 0;
-            }
+            Op::Pin(_) => self.dispatch(READER, abi::PIN, 0),
+            Op::Filter => self.dispatch(FILES, abi::FILTER, 0),
+            Op::Browse => self.dispatch(FILES, abi::BROWSE, 0),
+            Op::Folder(i) => self.dispatch(FILES, abi::FOLDER, i as i32),
             Op::Up => {
                 let name = self.folders[self.folder.unwrap_or_default()].trim_end_matches('/');
                 let parent = name.rfind('/').map(|idx| &name[..=idx]).unwrap_or("");
-                self.folder = self.folders.iter().position(|s| s == parent);
-                self.page = 0;
+                let index = self
+                    .folders
+                    .iter()
+                    .position(|s| s == parent)
+                    .unwrap_or_default();
+                self.dispatch(FILES, abi::FOLDER, index as i32);
             }
-            Op::Page(d) => self.page = self.page.saturating_add_signed(d as isize),
+            Op::Page(d) => self.dispatch(FILES, abi::PAGE, d),
             Op::Link(i) => self.follow(i),
-            Op::Launch(i) => self.wm.show(i),
+            Op::Launch(i) => self.launch(i),
             Op::Tile => self.wm.tile(),
             Op::Desktop => self.wm.desktop(),
+            Op::Wallpaper => {
+                self.wallpaper = (self.wallpaper + 1) % wallpaper::NAMES.len();
+                self.canvas.set_wallpaper(self.wallpaper);
+                return;
+            }
             Op::Dark => {
                 self.dark = !self.dark;
                 return;
@@ -374,15 +481,16 @@ impl Desktop {
                 self.wm.motion = !self.wm.motion;
                 return;
             }
-            Op::Reset => self.wm.reset(),
+            Op::Reset => {
+                self.wm.reset();
+                self.launch(FILES);
+                self.launch(READER);
+            }
             Op::Reboot => {
                 self.wm.reset();
+                self.boot_apps(0);
                 self.boot = true;
-                self.filter = false;
-                self.selected = 0;
                 self.scroll.fill(0.);
-                self.folder = None;
-                self.page = 0;
             }
         }
         self.menu = 0;

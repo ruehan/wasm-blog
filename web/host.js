@@ -157,6 +157,10 @@ root.onpointerup = (e) => {
   openLink();
   wake();
 };
+root.onpointerleave = () => {
+  os.leave();
+  wake();
+};
 root.onpointercancel = () => {
   os.pointer(3, 0, 0);
   wake();
@@ -179,7 +183,7 @@ window.onpopstate = () => {
 };
 function clock() {
   const d = new Date();
-  os.clock(d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes());
+  os.clock(d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getDay());
   wake();
   setTimeout(clock, 60010 - d.getSeconds() * 1000 - d.getMilliseconds());
 }

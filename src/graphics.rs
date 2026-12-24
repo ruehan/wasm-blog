@@ -9,6 +9,7 @@ pub struct Canvas {
     pub buf: Pixmap,
     pub scale: f32,
     wallpaper: Pixmap,
+    layer: Option<Pixmap>,
     fonts: FontSystem,
     cache: SwashCache,
 }
@@ -56,48 +57,50 @@ impl Canvas {
         Self {
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
+            layer: None,
             wallpaper: Pixmap::new(1, 1).unwrap(),
             fonts: FontSystem::new_with_locale_and_db("ko-KR".into(), db),
             cache: SwashCache::new(),
         }
     }
-    pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
+    pub fn resize(&mut self, w: f32, h: f32, scale: f32, variant: usize) {
+        self.layer = None;
         self.scale = scale;
         let (px, py) = ((w * scale).round() as u32, (h * scale).round() as u32);
         self.buf = Pixmap::new(px, py).unwrap();
-        // Cache the full-bleed wallpaper. Only the window layers change while dragging.
-        for (i, p) in self
-            .buf
-            .data_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
+        self.set_wallpaper(variant);
+    }
+    pub fn set_wallpaper(&mut self, variant: usize) {
+        if self.wallpaper.width() != self.buf.width()
+            || self.wallpaper.height() != self.buf.height()
         {
-            let x = (i as u32 % px) as f32 / px as f32;
-            let y = (i as u32 / px) as f32 / py as f32;
-            let a = y - 0.06 - 0.82 * (1. - x).powi(2);
-            let b = y - 0.88 + 0.61 * x;
-            let mut c = mix(0x3945a6, 0x93d6f2, x + 0.22 - y * 0.63);
-            c = mix(c, 0x93eee0, 0.7 - 2. * a.abs());
-            if a > 0. {
-                c = mix(0x4858c7, 0x47bfdb, x * 0.7 + a * 0.95);
-            }
-            if b > 0. {
-                c = mix(0x272c76, 0x7989fc, x * 0.64 + b * 1.2);
-            }
-            let d = y - 0.59 - 0.4 * x + 0.2 * x * x;
-            if d > 0. {
-                c = mix(0x8771e6, 0x202963, d * 2.4 + x * 0.25);
-            }
-            let e = y - 0.75 - 0.42 * (1. - x).powi(2);
-            if e > 0. {
-                c = mix(0x273378, 0x3e75d9, e * 3.6);
-            }
-            p[..3].copy_from_slice(&rgb(c));
-            p[3] = 255;
+            self.wallpaper = self.buf.clone();
         }
-        self.wallpaper = self.buf.clone();
+        crate::wallpaper::paint(&mut self.wallpaper, variant);
+    }
+    pub fn begin_layer(&mut self) -> Pixmap {
+        let layer = if let Some(mut cached) = self.layer.take() {
+            cached.data_mut().fill(0);
+            cached
+        } else {
+            Pixmap::new(self.buf.width(), self.buf.height()).unwrap()
+        };
+        std::mem::replace(&mut self.buf, layer)
+    }
+    pub fn end_layer(&mut self, background: Pixmap, area: Rect, x: f32, y: f32, progress: f32) {
+        let layer = std::mem::replace(&mut self.buf, background);
+        let scale = 0.14 + 0.86 * progress;
+        let dx = (1. - progress) * (x - 0.14 * (area.x + area.w * 0.5));
+        let dy = (1. - progress) * (y - 0.14 * (area.y + area.h * 0.5));
+        let transform = Transform::from_row(scale, 0., 0., scale, dx * self.scale, dy * self.scale);
+        let paint = tiny_skia::PixmapPaint {
+            opacity: progress.sqrt(),
+            quality: tiny_skia::FilterQuality::Bilinear,
+            ..Default::default()
+        };
+        self.buf
+            .draw_pixmap(0, 0, layer.as_ref(), &paint, transform, None);
+        self.layer = Some(layer);
     }
     pub fn clear(&mut self) {
         self.buf.data_mut().copy_from_slice(self.wallpaper.data());
@@ -229,9 +232,71 @@ impl Canvas {
     pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool, offset: f32) -> f32 {
         self.typeset(a, s, size, c, bold, false, true, offset)
     }
+    fn enamel(&mut self, a: Rect, radius: f32, top: u32, bottom: u32) {
+        use tiny_skia::{Color, GradientStop, LinearGradient, Point, SpreadMode};
+        let color = |value| {
+            let [r, g, b] = rgb(value);
+            Color::from_rgba8(r, g, b, 255)
+        };
+        let shader = LinearGradient::new(
+            Point::from_xy(a.x, a.y),
+            Point::from_xy(a.x + a.w * 0.4, a.bottom()),
+            vec![
+                GradientStop::new(0., color(top)),
+                GradientStop::new(1., color(bottom)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )
+        .unwrap();
+        let paint = Paint {
+            shader,
+            ..Default::default()
+        };
+        self.buf.fill_path(
+            &rounded(a, radius),
+            &paint,
+            FillRule::Winding,
+            self.transform(),
+            None,
+        );
+    }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
         let a = r(x - d / 2., y - d / 2., d, d);
+        if d > 30. && kind != 0 {
+            self.alpha(
+                r(a.x + 1., a.y + d * 0.07, d - 2., d * 0.98),
+                d * 0.26,
+                0x051433,
+                48,
+            );
+        }
         match kind {
+            4 => {
+                self.enamel(a, d * 0.28, 0x69e3d4, 0x078c9b);
+                for j in 0..3 {
+                    let dx = x + (j as f32 - 1.) * d * 0.18;
+                    self.line(
+                        &[
+                            (dx - d * 0.084, y + d * 0.185),
+                            (dx + d * 0.084, y - d * 0.185),
+                        ],
+                        d * 0.105,
+                        0xffffff,
+                    );
+                }
+            }
+            5 => {
+                self.enamel(a, d * 0.26, 0xffab80, 0xe74752);
+                let mut p = PathBuilder::new();
+                p.move_to(x - d * 0.18, y - d * 0.25);
+                p.line_to(x + d * 0.18, y - d * 0.25);
+                p.line_to(x + d * 0.18, y + d * 0.26);
+                p.line_to(x, y + d * 0.14);
+                p.line_to(x - d * 0.18, y + d * 0.26);
+                p.close();
+                self.fill(&p.finish().unwrap(), 0xffffff, 255);
+            }
             0 => {
                 self.panel(
                     r(a.x, a.y + d * 0.09, d * 0.49, d * 0.5),
@@ -244,7 +309,12 @@ impl Canvas {
                     2.,
                     0xfff6de,
                 );
-                self.panel(r(a.x, a.y + d * 0.37, d, d * 0.55), d * 0.1, 0xffc457);
+                self.enamel(
+                    r(a.x, a.y + d * 0.35, d, d * 0.6),
+                    d * 0.12,
+                    0xffdf81,
+                    0xff9d23,
+                );
                 self.panel(
                     r(x - d * 0.14, y + d * 0.04, d * 0.28, d * 0.06),
                     2.,
@@ -252,7 +322,7 @@ impl Canvas {
                 );
             }
             1 => {
-                self.panel(a, d * 0.24, 0x3176e2);
+                self.enamel(a, d * 0.25, 0x63caff, 0x1452dd);
                 for j in [-1., 1.] {
                     self.panel(
                         r(
@@ -268,11 +338,11 @@ impl Canvas {
                 self.panel(
                     r(x + d * 0.14, y - d * 0.24, d * 0.075, d * 0.2),
                     0.6,
-                    0xf38865,
+                    0xff744d,
                 );
             }
             2 => {
-                self.panel(a, d * 0.25, 0x6d58cf);
+                self.enamel(a, d * 0.25, 0xb599ff, 0x5332c2);
                 self.panel(
                     r(a.x + d * 0.17, a.y + d * 0.2, d * 0.245, d * 0.6),
                     d * 0.04,
@@ -285,7 +355,7 @@ impl Canvas {
                 );
             }
             _ => {
-                self.panel(a, d * 0.25, 0x63758b);
+                self.enamel(a, d * 0.25, 0x9cafc5, 0x3f5369);
                 for k in 0..8 {
                     let t = k as f32 * std::f32::consts::FRAC_PI_4;
                     self.circle(
@@ -296,7 +366,8 @@ impl Canvas {
                     );
                 }
                 self.circle(x, y, d * 0.25, 0xf0f5ff);
-                self.circle(x, y, d * 0.115, 0x63758b);
+                self.circle(x, y, d * 0.145, 0x485a76);
+                self.circle(x, y, d * 0.075, 0xb7c8dd);
             }
         }
     }

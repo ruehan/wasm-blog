@@ -1,0 +1,221 @@
+//! Event-driven Wasm processes. Guests receive no WASI, JS, or shared memory.
+#[path = "../apps/abi.rs"]
+pub mod abi;
+use crate::wm::{FILES, READER};
+use abi::*;
+use std::collections::VecDeque;
+use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
+
+const FILES_IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/files.wasm"));
+const READER_IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reader.wasm"));
+const QUANTUM: u64 = 20000;
+
+#[derive(Debug, PartialEq)]
+pub enum Effect {
+    Open(usize),
+    Bookmark(usize),
+    Scroll(usize, f32),
+    View(Option<usize>, bool),
+    Page(usize),
+}
+struct Context {
+    role: usize,
+    files: usize,
+    directories: usize,
+    effects: Vec<Effect>,
+    message: Option<i32>,
+}
+fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 {
+    let cx = caller.data_mut();
+    let valid = (a as usize) < cx.files;
+    let effect = match (cx.role, number) {
+        (_, COUNT) => return cx.files as i32,
+        (FILES, SEND) if a == OPEN && (b as usize) < cx.files => {
+            cx.message = Some(b);
+            return 0;
+        }
+        (FILES, VIEW) if a == -1 || (a as usize) < cx.directories => {
+            Effect::View(usize::try_from(a).ok(), b != 0)
+        }
+        (FILES, PAGE_NO) if a >= 0 => Effect::Page(a as usize),
+        (READER, READ) if valid => Effect::Open(a as usize),
+        (READER, MARK) if valid => Effect::Bookmark(a as usize),
+        (READER, POSITION) if valid && f32::from_bits(b as u32).is_finite() => {
+            Effect::Scroll(a as usize, f32::from_bits(b as u32))
+        }
+        _ => return -1,
+    };
+    if cx.effects.len() >= 8 {
+        return -1;
+    }
+    cx.effects.push(effect);
+    0
+}
+
+struct Process {
+    pid: u64,
+    store: Store<Context>,
+    instance: Instance,
+    entry: TypedFunc<(i32, i32), ()>,
+    events: u64,
+}
+pub struct Kernel {
+    engine: Engine,
+    modules: [Module; 2],
+    processes: [Option<Process>; 2],
+    next: u64,
+    files: usize,
+    dirs: usize,
+    queue: VecDeque<(usize, i32, i32)>,
+    pub failed: [bool; 2],
+}
+impl Kernel {
+    pub fn new(files: usize, dirs: usize) -> Self {
+        let mut config = Config::default();
+        config.consume_fuel(true);
+        let engine = Engine::new(&config);
+        let modules = [FILES_IMAGE, READER_IMAGE]
+            .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
+        Self {
+            engine,
+            modules,
+            processes: [None, None],
+            next: 1,
+            files,
+            dirs,
+            queue: VecDeque::new(),
+            failed: [false; 2],
+        }
+    }
+    pub fn stop(&mut self, id: usize) {
+        self.processes[id] = None;
+        self.queue.retain(|(target, _, _)| *target != id);
+        self.failed[id] = false;
+    }
+    pub fn info(&self, id: usize) -> Option<(u64, usize, u64)> {
+        let p = self.processes[id].as_ref()?;
+        let bytes = p
+            .instance
+            .get_memory(&p.store, "memory")?
+            .data_size(&p.store);
+        Some((p.pid, bytes, p.events))
+    }
+    fn spawn(&mut self, id: usize) -> Result<(), wasmi::Error> {
+        let mut store = Store::new(
+            &self.engine,
+            Context {
+                role: id,
+                files: self.files,
+                directories: self.dirs,
+                effects: vec![],
+                message: None,
+            },
+        );
+        store.set_fuel(QUANTUM)?;
+        let mut linker = Linker::new(&self.engine);
+        linker.func_wrap("galpi", "syscall", syscall)?;
+        let instance = linker
+            .instantiate(&mut store, &self.modules[id])?
+            .start(&mut store)?;
+        let entry = instance.get_typed_func(&store, "event")?;
+        let pid = self.next;
+        self.next += 1;
+        self.processes[id] = Some(Process {
+            pid,
+            store,
+            instance,
+            entry,
+            events: 0,
+        });
+        Ok(())
+    }
+    fn deliver(
+        &mut self,
+        id: usize,
+        op: i32,
+        arg: i32,
+        out: &mut Vec<Effect>,
+    ) -> Result<(), wasmi::Error> {
+        if self.processes[id].is_none() {
+            self.spawn(id)?;
+        }
+        let p = self.processes[id].as_mut().unwrap();
+        p.store.set_fuel(QUANTUM)?;
+        p.entry.call(&mut p.store, (op, arg))?;
+        p.events += 1;
+        let cx = p.store.data_mut();
+        // Commit effects only after normal return. A trap drops the whole process.
+        out.append(&mut cx.effects);
+        if let Some(doc) = cx.message.take() {
+            self.queue.push_back((READER, OPEN, doc));
+        }
+        Ok(())
+    }
+    pub fn send(&mut self, id: usize, op: i32, arg: i32) -> Vec<Effect> {
+        let mut effects = vec![];
+        self.queue.push_back((id, op, arg));
+        while let Some((target, cmd, value)) = self.queue.pop_front() {
+            if self.failed[target] {
+                continue;
+            }
+            if self.deliver(target, cmd, value, &mut effects).is_err() {
+                self.stop(target);
+                self.failed[target] = true;
+            }
+        }
+        effects
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ipc_and_lifetime() {
+        let mut k = Kernel::new(3, 2);
+        assert_eq!(k.send(FILES, OPEN, 2), [Effect::Open(2)]);
+        let pid = k.info(READER).unwrap().0;
+        assert_ne!(pid, k.info(FILES).unwrap().0);
+        assert_eq!(k.send(READER, CYCLE, 1), [Effect::Open(0)]);
+        assert!(k.send(FILES, OPEN, -1).is_empty());
+        assert_eq!(k.send(FILES, FILTER, 0)[0], Effect::View(None, true));
+        k.stop(FILES);
+        assert_eq!(k.info(FILES), None);
+        assert_eq!(k.send(FILES, BROWSE, 0)[0], Effect::View(Some(0), false));
+        assert_eq!(pid, k.info(READER).unwrap().0);
+    }
+
+    #[test]
+    fn fault_is_local_and_restart_allocates_a_new_process() {
+        let mut k = Kernel::new(2, 1);
+        k.send(FILES, OPEN, 1);
+        let pid = k.info(READER).unwrap().0;
+        let saved = k.modules[READER].clone();
+        k.stop(READER);
+        // A valid, empty Wasm module cannot satisfy the app entry ABI.
+        k.modules[READER] = Module::new(&k.engine, &b"\0asm\x01\0\0\0"[..]).unwrap();
+        assert!(k.send(FILES, OPEN, 0).is_empty());
+        assert_eq!(k.failed, [false, true]);
+        assert!(k.info(FILES).is_some());
+        k.stop(READER);
+        k.modules[READER] = saved;
+        assert_eq!(k.send(FILES, OPEN, 0), [Effect::Open(0)]);
+        assert!(k.info(READER).unwrap().0 > pid);
+    }
+    #[test]
+    fn isolated_state_and_document_handles() {
+        let mut k = Kernel::new(3, 2);
+        k.send(READER, OPEN, 2);
+        assert!(k.send(READER, OPEN, 3).is_empty());
+        assert_eq!(k.send(READER, PIN, 0), [Effect::Bookmark(2)]);
+        assert_eq!(
+            k.send(READER, SCROLL, 32f32.to_bits() as i32),
+            [Effect::Scroll(2, 32.)]
+        );
+        assert_eq!(
+            k.send(FILES, PAGE, 1),
+            [Effect::View(None, false), Effect::Page(1)]
+        );
+        assert_eq!(k.send(FILES, LIMIT, 0)[1], Effect::Page(0));
+        assert!(Kernel::new(0, 1).send(READER, CYCLE, 1).is_empty());
+    }
+}
