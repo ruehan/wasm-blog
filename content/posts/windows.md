@@ -1,4 +1,5 @@
 ---
+section: dev
 date: 2026-11-24
 tag: 제작기
 ---

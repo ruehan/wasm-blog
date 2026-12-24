@@ -1,3 +1,10 @@
+mod notes;
+#[derive(Default)]
+struct Notes {
+    index: bool,
+    saved: bool,
+    page: usize,
+}
 mod compositor;
 mod gpu;
 mod icons;
@@ -50,6 +57,7 @@ pub struct Desktop {
     scroll: Vec<f32>,
     limit: f32,
     swipe: Option<f32>,
+    notes: Notes,
     selected: usize,
     marks: Vec<bool>,
     filter: bool,
@@ -111,6 +119,7 @@ impl Desktop {
             controls: vec![],
             hover: None,
             focus: None,
+            notes: Notes::default(),
             selected,
             posts,
             folders,
@@ -164,7 +173,9 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
-        if path != "/" {
+        if path == "/dev/" {
+            desktop.launch(READER);
+        } else if path != "/" {
             desktop.pick(selected);
         }
         desktop
@@ -323,7 +334,9 @@ impl Desktop {
         self.canvas.size.1
     }
     pub fn active(&self) -> usize {
-        if self.wm.visible(READER) && !self.posts.is_empty() {
+        if self.wm.visible(READER) && self.notes.index {
+            self.posts.len() + 1
+        } else if self.wm.visible(READER) && !self.posts.is_empty() {
             self.selected + 1
         } else {
             0
@@ -344,7 +357,7 @@ impl Desktop {
                     "실행"
                 }
             ),
-            Op::Pick(i) | Op::Result(i) => self.posts[i].title.clone(),
+            Op::Note(i) | Op::Pick(i) | Op::Result(i) => self.posts[i].title.clone(),
             Op::Link(i) => self.posts[self.selected]
                 .blocks
                 .get(i)
@@ -598,6 +611,9 @@ impl Desktop {
         if self.active() == 0 {
             return "/".into();
         }
+        if self.notes.index {
+            return "/dev/".into();
+        }
         self.posts
             .get(self.selected)
             .map(|p| p.url.clone())
@@ -607,6 +623,11 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if path == "/dev/" {
+            self.show_notes();
+            self.invalidate();
+            return;
+        }
         if path == "/" {
             self.wm.hide(READER, false);
             self.invalidate();
@@ -623,6 +644,9 @@ impl Desktop {
 }
 impl Desktop {
     fn scroll_by(&mut self, dy: f32) {
+        if self.notes.index {
+            return;
+        }
         if !self.posts.is_empty() && self.wm.visible(READER) {
             self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
             self.invalidate();
@@ -698,6 +722,7 @@ impl Desktop {
                 }
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
+                    self.notes.index = false;
                     self.selected = i;
                     self.preview = i;
                     self.motion.fade = 1.;
@@ -727,7 +752,13 @@ impl Desktop {
             self.kernel.stop(id);
             match id {
                 FILES => self.dispatch(FILES, abi::FOLDER, 0),
-                READER => self.dispatch(READER, abi::OPEN, self.selected as i32),
+                READER => {
+                    self.notes = Notes {
+                        index: true,
+                        ..Default::default()
+                    };
+                    self.dispatch(READER, 0, 0);
+                }
                 TERM => {
                     self.terminal
                         .lines
@@ -739,7 +770,34 @@ impl Desktop {
         }
         self.wm.show(id)
     }
+    fn show_notes(&mut self) {
+        self.launch(READER);
+        self.notes.index = true;
+        self.menu = 0;
+    }
+    fn dev_posts(&self) -> Vec<usize> {
+        self.posts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (p.dev && (!self.notes.saved || self.marks[i])).then_some(i))
+            .collect()
+    }
     fn cycle(&mut self, d: i32) {
+        if self.notes.index {
+            return;
+        }
+        if self.posts.get(self.selected).is_some_and(|p| p.dev) {
+            // The saved tab filters the index only. Unpinning the current
+            // article must not break previous/next navigation.
+            let n = self.posts.len() as i32;
+            let next = (1..=n)
+                .map(|step| (self.selected as i32 + step * d).rem_euclid(n) as usize)
+                .find(|&i| self.posts[i].dev);
+            if let Some(i) = next {
+                self.pick(i);
+            }
+            return;
+        }
         self.launch(READER);
         self.dispatch(READER, abi::CYCLE, d);
     }
@@ -859,6 +917,13 @@ impl Desktop {
                 self.stop(f);
             }
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
+            Op::Notes => self.show_notes(),
+            Op::Note(i) => self.pick(i),
+            Op::NotePage(page) => self.notes.page = page,
+            Op::NoteSaved(saved) => {
+                self.notes.saved = saved;
+                self.notes.page = 0;
+            }
             Op::Cycle(d) => self.cycle(d),
             Op::Pin(_) => self.dispatch(READER, abi::PIN, 0),
             Op::Filter => self.dispatch(FILES, abi::FILTER, 0),

@@ -66,7 +66,7 @@ impl Desktop {
         )
     }
     pub(super) fn desktop_icons(&mut self) {
-        for (id, name) in ["홈 폴더", "문서 뷰어", "터미널"].into_iter().enumerate() {
+        for (id, name) in ["홈 폴더", "개발 노트", "터미널"].into_iter().enumerate() {
             let b = self.icon_area(id);
             self.canvas.icon(id, b.x + 47., b.y + 26., 45.);
             self.canvas
@@ -211,7 +211,7 @@ impl Desktop {
                 [
                     "대시보드",
                     "파일 열기",
-                    "문서 뷰어 열기",
+                    "개발 노트 열기",
                     "터미널 열기",
                     "작업 관리자 열기",
                     "시스템 설정 열기",
@@ -463,7 +463,7 @@ impl Desktop {
             (4, Op::Launch(PREFS), "설정"),
             (0, Op::Launch(FILES), "파일"),
             (7, Op::Search, "검색"),
-            (1, Op::Launch(READER), "뷰어"),
+            (1, Op::Launch(READER), "개발 노트"),
             (2, Op::Launch(TERM), "터미널"),
             (3, Op::Launch(MONITOR), "작업 관리"),
             (11, Op::Saved, "책갈피"),

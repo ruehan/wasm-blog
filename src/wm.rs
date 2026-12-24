@@ -6,7 +6,7 @@ pub const TERM: usize = 2;
 pub const MONITOR: usize = 3;
 pub const PREFS: usize = 4;
 pub const N: usize = 5;
-pub const APPS: [&str; N] = ["파일", "문서 뷰어", "터미널", "작업 관리자", "시스템 설정"];
+pub const APPS: [&str; N] = ["파일", "개발 노트", "터미널", "작업 관리자", "시스템 설정"];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
 pub struct Rect {
@@ -107,6 +107,10 @@ pub enum Op {
     Pin(usize),
     Filter,
     Cycle(i32),
+    Notes,
+    Note(usize),
+    NotePage(usize),
+    NoteSaved(bool),
     Launch(usize),
     Tile,
     Desktop,

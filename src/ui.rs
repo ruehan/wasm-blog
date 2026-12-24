@@ -230,7 +230,7 @@ impl Desktop {
             );
         }
         c.icon(i, x + 28., y + 26., 22.);
-        let title = if i == READER {
+        let title = if i == READER && !self.notes.index {
             self.posts
                 .get(self.selected)
                 .and_then(|p| p.path.rsplit('/').next())
@@ -250,7 +250,7 @@ impl Desktop {
                 Op::Close,
                 [
                     "파일 닫기",
-                    "뷰어 닫기",
+                    "개발 노트 닫기",
                     "터미널 닫기",
                     "작업 관리자 닫기",
                     "설정 닫기",
@@ -260,7 +260,7 @@ impl Desktop {
                 Op::Max,
                 [
                     "파일 최대화",
-                    "뷰어 최대화",
+                    "개발 노트 최대화",
                     "터미널 최대화",
                     "작업 관리자 최대화",
                     "설정 최대화",
@@ -270,7 +270,7 @@ impl Desktop {
                 Op::Min,
                 [
                     "파일 최소화",
-                    "뷰어 최소화",
+                    "개발 노트 최소화",
                     "터미널 최소화",
                     "작업 관리자 최소화",
                     "설정 최소화",
@@ -803,6 +803,9 @@ impl Desktop {
         }
     }
     fn article(&mut self, a: Rect, t: Theme) {
+        if self.notes.index {
+            return self.note_index(a, t);
+        }
         let i = self.selected;
         if self.posts.is_empty() {
             self.canvas
@@ -927,13 +930,15 @@ impl Desktop {
             c.panel(r(a.right() - 11., top + offset, 4., handle), 2., t.muted);
         }
         c.panel(r(x, footer, inner, 1.), 0., t.line);
-        c.center(
-            r(x, footer + 2., inner, 46.),
-            &format!("{}   /   {}", i + 1, self.posts.len()),
-            SMALL,
-            t.muted,
-            true,
-        );
+        let back = r(x + inner * 0.5 - 40., footer + 6., 80., 36.);
+        self.add(Some(READER), back, Op::Notes, "개발 글 목록");
+        let fill = if self.hot(Op::Notes) {
+            t.selected
+        } else {
+            t.head
+        };
+        self.canvas.panel(back, 12., fill);
+        self.canvas.center(back, "글 목록", SMALL, t.ink, true);
         for n in [-1, 1] {
             let prev = n < 0;
             let label = if prev { "이전 글" } else { "다음 글" };
@@ -1004,6 +1009,12 @@ impl Desktop {
             return format!("갈피 OS · 작업 공간 {}", self.wm.space + 1);
         }
         match self.wm.front {
+            READER if self.notes.index => self
+                .dev_posts()
+                .iter()
+                .map(|&i| self.posts[i].title.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
             READER => self
                 .posts
                 .get(self.selected)
