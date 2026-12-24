@@ -1,6 +1,6 @@
 pub const RADIUS: f32 = 11.;
 pub const WINDOW_RADIUS: f32 = 16.;
-pub const DOCK_RADIUS: f32 = 21.;
+pub const DOCK_RADIUS: f32 = 18.;
 pub const BLOCK_GAP: f32 = 12.;
 pub const SMALL: f32 = 13.;
 pub const WHITE: u32 = 0xffffff;
@@ -39,31 +39,39 @@ impl Theme {
             }
         } else {
             Self {
-                bg: 0xfffdf8,
-                head: 0xf7f3eb,
+                bg: 0xffffff,
+                head: 0xf3f6fb,
                 ink: 0x1c2230,
                 muted: 0x616b7d,
                 line: 0xe4e7ef,
                 hover: 0xe9edf5,
-                selected: 0xd6efec,
-                accent: 0x126d6e,
+                selected: 0xe0edff,
+                accent: 0x2164d0,
             }
         }
     }
 }
 
 use crate::wm::Op;
-pub const DOCK: [Op; 5] = [
-    Op::Menu(3),
-    Op::Launch(0),
-    Op::Launch(1),
-    Op::Saved,
-    Op::Settings,
+pub const DOCK: [Op; 6] = [
+    Op::Menu(1),
+    Op::Dock(0),
+    Op::Dock(1),
+    Op::Dock(2),
+    Op::Dock(3),
+    Op::Dock(4),
 ];
-pub fn dock_x(width: f32, i: usize) -> f32 {
-    width * 0.5 + (i as f32 - 2.) * (width / 5.55).min(62.)
+pub fn dock_x(w: f32, i: usize) -> f32 {
+    if w >= 670. {
+        if i == 0 {
+            47.
+        } else {
+            w * 0.5 + (i as f32 - 3.) * 61.
+        }
+    } else {
+        w * 0.5 + (i as f32 - 2.5) * (w / 6.65).min(60.)
+    }
 }
-
 pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {
     *value += (target - *value) * step;
     if (*value - target).abs() < 0.015 {

@@ -33,7 +33,7 @@ fn chevron(c: &mut Canvas, x: f32, y: f32, n: f32, col: u32) {
     stroke(c, x, y, &[(-2. * n, -5.), (3. * n, 0.), (-2. * n, 5.)], col);
 }
 impl Desktop {
-    fn add(&mut self, win: Option<usize>, a: Rect, op: Op, name: &'static str) {
+    pub(super) fn add(&mut self, win: Option<usize>, a: Rect, op: Op, name: &'static str) {
         self.hits.push(Hit {
             area: a,
             op,
@@ -61,7 +61,11 @@ impl Desktop {
         }
         let t = Theme::new(self.dark);
 
-        for i in [1 - self.wm.front, self.wm.front] {
+        self.shortcuts();
+        for i in self.wm.order {
+            if self.wm.windows[i].pos.w <= 0. {
+                continue;
+            }
             let phase = self.reveal[i];
             let progress = phase * phase * (3. - 2. * phase);
             if progress == 1. {
@@ -81,7 +85,7 @@ impl Desktop {
                 );
             }
         }
-        if self.wm.split() && self.reveal == [1.; 2] {
+        if self.wm.split() && self.reveal[..2] == [1.; 2] {
             let a = self.wm.windows[FILES].pos;
             let g = r(a.right(), a.y, GAP, a.h);
             self.add(Some(FILES), g, Op::Split, "");
@@ -125,22 +129,62 @@ impl Desktop {
             self.canvas.alpha(a.inset(-2.), 17., 0x192341, 65);
         }
         let c = &mut self.canvas;
-        c.panel(a, WINDOW_RADIUS, t.bg);
-        c.panel(header, WINDOW_RADIUS, t.head);
-        c.panel(r(x, y + 28., width, 22.), 0., t.head);
-        c.panel(r(x, y + 49., width, 1.), 0., t.line);
-        c.icon(i, x + 27., y + 25., 23.);
-        c.text(
-            r(x + 47., y, width - 141., 50.),
-            if i == 0 { "글 서랍" } else { "리더" },
-            15.,
+        c.alpha(a.inset(-1.), WINDOW_RADIUS + 1., WHITE, 175);
+        c.glass(
+            a,
+            WINDOW_RADIUS,
+            if self.dark { 0x121b29 } else { 0xf4f8ff },
+            if self.dark { 204 } else { 170 },
+        );
+        if i == READER {
+            c.panel(a, WINDOW_RADIUS, t.bg);
+        }
+        c.alpha(r(x + 12., y + 49., width - 24., 1.), 0., t.ink, 22);
+        c.center(
+            r(x + 77., y, width - 154., 50.),
+            if i == READER {
+                self.posts
+                    .get(self.selected)
+                    .and_then(|p| p.path.rsplit('/').next())
+                    .unwrap_or(APPS[i])
+            } else {
+                APPS[i]
+            },
+            14.,
             if active { t.ink } else { t.muted },
             true,
         );
         for (index, (op, name)) in [
-            (Op::Close, ["글 서랍 닫기", "리더 닫기"]),
-            (Op::Max, ["글 서랍 크기 전환", "리더 크기 전환"]),
-            (Op::Min, ["글 서랍 최소화", "리더 최소화"]),
+            (
+                Op::Close,
+                [
+                    "파일 닫기",
+                    "뷰어 닫기",
+                    "터미널 닫기",
+                    "작업 관리자 닫기",
+                    "설정 닫기",
+                ],
+            ),
+            (
+                Op::Max,
+                [
+                    "파일 최대화",
+                    "뷰어 최대화",
+                    "터미널 최대화",
+                    "작업 관리자 최대화",
+                    "설정 최대화",
+                ],
+            ),
+            (
+                Op::Min,
+                [
+                    "파일 최소화",
+                    "뷰어 최소화",
+                    "터미널 최소화",
+                    "작업 관리자 최소화",
+                    "설정 최소화",
+                ],
+            ),
         ]
         .iter()
         .enumerate()
@@ -148,13 +192,11 @@ impl Desktop {
             if self.wm.mobile && *op == Op::Max {
                 continue;
             }
-            let cx = a.right()
-                - 24.
-                - if self.wm.mobile && index == 2 {
-                    36.
-                } else {
-                    index as f32 * 32.
-                };
+            let cx = match index {
+                0 => a.x + 24.,
+                1 => a.right() - 24.,
+                _ => a.right() - if self.wm.mobile { 24. } else { 56. },
+            };
             let cy = y + 25.;
             self.add(Some(i), r(cx - 15., cy - 18., 30., 36.), *op, name[i]);
             let hot = self.hot(*op) && active;
@@ -199,10 +241,14 @@ impl Desktop {
                 t.ink,
                 true,
             );
-        } else if i == FILES {
-            self.files(a, t);
         } else {
-            self.article(a, t);
+            match i {
+                FILES => self.files(a, t),
+                READER => self.article(a, t),
+                TERM => self.console(a),
+                MONITOR => self.monitor(a, t),
+                _ => self.preferences(a, t),
+            }
         }
         if !self.wm.mobile && !self.wm.windows[i].max {
             let u = a.right();
@@ -246,7 +292,7 @@ impl Desktop {
         let mut label = if self.filter {
             "책갈피"
         } else {
-            "모든 글"
+            "모든 문서"
         }
         .to_string();
         let mut left = x + 20.;
@@ -320,75 +366,73 @@ impl Desktop {
                 false,
             );
         }
-        let row_height = ((a.h - 139.) / 3.).clamp(41., 79.);
-        let mut ty = y + 53.;
-        let capacity = (((a.h - 141.) / row_height).floor() as usize).max(1);
+        let grid = r(x + 10., y + 51., a.w - 20., a.h - 96. - 50.);
+        let cols = ((grid.w / 128.) as usize).clamp(1, 8);
+        let rows = ((grid.h / 114.) as usize).max(1);
+        let capacity = cols * rows;
         let pages = entries.len().div_ceil(capacity).max(1);
         if self.page >= pages {
             self.dispatch(FILES, abi::LIMIT, (pages - 1) as i32);
         }
-        for &op in entries.iter().skip(self.page * capacity).take(capacity) {
-            let row = r(x + 10., ty, a.w - 20., row_height - 3.);
-            self.add(Some(FILES), row, op, "항목");
+        let cw = grid.w / cols as f32;
+        let ch = (grid.h / rows as f32).min(127.);
+        for (slot, &op) in entries
+            .iter()
+            .skip(self.page * capacity)
+            .take(capacity)
+            .enumerate()
+        {
+            let cell = r(
+                grid.x + (slot % cols) as f32 * cw + 2.,
+                grid.y + (slot / cols) as f32 * ch,
+                cw - 4.,
+                ch - 3.,
+            );
+            self.add(Some(FILES), cell, op, "항목");
             let hot = self.hot(op);
             let c = &mut self.canvas;
-            let Op::Pick(i) = op else {
-                if let Op::Folder(idx) = op {
-                    if hot {
-                        c.panel(row, RADIUS, t.hover);
-                    }
-                    let cy = ty + row.h * 0.5;
-                    c.icon(0, row.x + 25., cy, 26.);
-                    c.text(
-                        r(row.x + 46., ty, row.w - 68., row.h),
-                        self.folders[idx]
-                            .trim_end_matches('/')
-                            .rsplit('/')
-                            .next()
-                            .unwrap(),
-                        15.,
-                        t.ink,
-                        true,
-                    );
-                    chevron(c, row.right() - 19., cy, 1., t.muted);
-                }
-                ty += row_height;
-                continue;
-            };
-            let selected = self.selected == i;
-            if selected || hot {
-                c.panel(row, RADIUS, if selected { t.selected } else { t.hover });
+            let selected = op == Op::Pick(self.selected) && self.wm.open(READER);
+            if hot || selected {
+                c.alpha(cell, 12., t.accent, if hot { 45 } else { 32 });
             }
-            let title_x = row.x + 12.;
-            let cy = ty + row.h / 2.;
-            let extra = row.h >= 53.;
-            c.text(
-                r(
-                    title_x,
-                    cy - if extra { 23. } else { 13. },
-                    row.w - 40.,
-                    26.,
+            let (icon, name, sub) = match op {
+                Op::Folder(idx) => (
+                    6,
+                    self.folders[idx]
+                        .trim_end_matches('/')
+                        .rsplit('/')
+                        .next()
+                        .unwrap(),
+                    "폴더",
                 ),
-                &self.posts[i].title,
-                if a.w > 300. { 15. } else { 14. },
-                if selected { t.accent } else { t.ink },
+                Op::Pick(idx) => (
+                    1,
+                    self.posts[idx].path.rsplit('/').next().unwrap(),
+                    self.posts[idx].title.as_str(),
+                ),
+                _ => continue,
+            };
+            let cx = cell.x + cell.w / 2.;
+            c.icon(icon, cx, cell.y + 34., 51.);
+            c.center(
+                r(cell.x + 3., cell.y + 62., cell.w - 6., 22.),
+                name,
+                14.,
+                t.ink,
                 true,
             );
-            if extra {
-                c.text(
-                    r(title_x, cy + 3., row.w - 32., 22.),
-                    &self.posts[i].meta,
-                    12.,
-                    if selected { t.accent } else { t.muted },
-                    false,
-                );
+            c.center(
+                r(cell.x + 3., cell.y + 84., cell.w - 6., 21.),
+                sub,
+                12.,
+                t.muted,
+                false,
+            );
+            if let Op::Pick(idx) = op
+                && self.marks[idx]
+            {
+                bookmark(c, cx + 24., cell.y + 17., t.accent, true);
             }
-            if self.marks[i] {
-                bookmark(c, row.right() - 19., cy, t.accent, true);
-            } else if selected {
-                chevron(c, row.right() - 19., cy, 1., t.accent);
-            }
-            ty += row_height;
         }
         let c = &mut self.canvas;
         c.panel(r(x + 16., a.bottom() - 38., a.w - 32., 1.), 0., t.line);
@@ -593,310 +637,168 @@ impl Desktop {
         }
     }
 
-    fn frosted(&mut self, area: Rect, radius: f32) {
+    pub(super) fn frosted(&mut self, area: Rect, radius: f32) {
         let c = &mut self.canvas;
         c.shadow(area, radius);
         c.alpha(area.inset(-1.), radius + 1., WHITE, 98);
-        c.glass(area, radius, 0x061c30, if self.dark { 217 } else { 193 });
-    }
-    fn process_panel(&mut self, t: Theme) {
-        let width = (self.wm.w - 24.).min(440.);
-        let area = r(
-            (self.wm.w - width) * 0.5,
-            (self.wm.h - 260.) * 0.5,
-            width,
-            260.,
+        c.glass(
+            area,
+            radius,
+            if self.dark { 0x182338 } else { 0xf7fbff },
+            if self.dark { 194 } else { 122 },
         );
-        self.add(None, area, Op::Menu(3), "");
-        let x = area.x + 20.;
-        let y = area.y;
+        c.alpha(
+            r(area.x + radius, area.y, area.w - radius * 2., 1.),
+            0.,
+            WHITE,
+            145,
+        );
+    }
+}
+impl Desktop {
+    fn console(&mut self, a: Rect) {
         let c = &mut self.canvas;
-        c.shadow(area, 20.);
-        c.glass(area, 20., t.bg, 242);
+        c.panel(r(a.x, a.y + 50., a.w, a.h - 50.), WINDOW_RADIUS, 0x101827);
+        c.panel(r(a.x, a.y + 50., a.w, 24.), 0., 0x101827);
+        let sh = &mut self.terminal;
+        let view = r(a.x + 17., a.y + 62., a.w - 34., a.h - 118.);
+        let text = sh.lines.join("\n");
+        let size = 14.;
+        let measure = c.body(view, &text, size, 0xd4e3f8, false, f32::MAX);
+        sh.limit = (measure - view.h).max(0.);
+        sh.offset = sh.offset.min(sh.limit);
+        c.body(view, &text, size, 0xd4e3f8, false, sh.limit - sh.offset);
+        let line = format!("{}{}▏", sh.prompt(), sh.line);
+        let count = (view.w / 10.) as usize;
+        let start = line.chars().count().saturating_sub(count);
         c.text(
-            r(x, y + 9., width - 80., 38.),
-            "작업 관리자",
-            18.,
-            t.ink,
+            r(view.x, a.bottom() - 47., view.w, 34.),
+            &line.chars().skip(start).collect::<String>(),
+            15.,
+            0x74e7c9,
             true,
         );
-        c.text(
-            r(x, y + 45., width - 32., 25.),
-            &format!("Galpi   /   Wasm    ·    문서 {}개", self.posts.len()),
-            13.,
-            t.muted,
-            false,
-        );
-        let close = r(area.right() - 47., y + 10., 36., 36.);
-        c.center(close, "×", 20., t.ink, true);
-        self.add(None, close, Op::None, "작업 관리자 닫기");
-        for (id, name) in ["files.wasm", "reader.wasm"].iter().enumerate() {
-            let top = y + 80. + id as f32 * 80.;
-            let info = self.kernel.info(id);
-            let state = if self.kernel.failed[id] {
+    }
+    fn preferences(&mut self, a: Rect, t: Theme) {
+        let height = ((a.h - 72.) / 4.).min(75.);
+        for (i, (name, op, state)) in [
+            ("다크 모드", Op::Dark, Some(self.dark)),
+            ("동작 효과", Op::Motion, Some(self.wm.motion)),
+            ("파일과 뷰어 자동 배치", Op::Tile, Some(self.wm.tiled)),
+            ("배경화면 변경", Op::Wallpaper, None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = r(
+                a.x + 14.,
+                a.y + 60. + i as f32 * height,
+                a.w - 28.,
+                height - 4.,
+            );
+            self.add(Some(PREFS), row, op, name);
+            let hot = self.hot(op);
+            let c = &mut self.canvas;
+            c.panel(row, 12., if hot { t.hover } else { t.head });
+            c.text(
+                r(row.x + 15., row.y, row.w - 83., row.h),
+                name,
+                14.,
+                t.ink,
+                true,
+            );
+            if let Some(enabled) = state {
+                c.toggle(row.right() - 36., row.y + row.h * 0.5, enabled);
+            } else {
+                c.center(
+                    r(row.right() - 70., row.y, 60., row.h),
+                    crate::wallpaper::NAMES[self.wallpaper],
+                    14.,
+                    t.accent,
+                    true,
+                );
+            }
+        }
+    }
+    fn monitor(&mut self, a: Rect, t: Theme) {
+        let height = ((a.h - 70.) / N as f32).min(80.);
+        for (i, &name) in APPS.iter().enumerate() {
+            let row = r(
+                a.x + 14.,
+                a.y + 57. + i as f32 * height,
+                a.w - 28.,
+                height - 1.,
+            );
+            let info = self.kernel.info(i);
+            let c = &mut self.canvas;
+            let y = row.y + row.h * 0.5;
+            c.icon(i, row.x + 18., y, 29.);
+            c.panel(r(row.x, row.bottom(), row.w, 1.), 0., t.line);
+            let state = if self.kernel.failed[i] {
                 "오류"
             } else if info.is_none() {
                 "종료됨"
-            } else if self.wm.visible(id) {
+            } else if self.wm.visible(i) {
                 "실행 중"
             } else {
                 "백그라운드"
             };
-            let c = &mut self.canvas;
-            c.panel(r(x, top, width - 40., 1.), 0., t.line);
             c.text(
-                r(x, top + 10., width - 100., 28.),
-                &format!("{name}  ·  {state}"),
-                14.,
+                r(row.x + 42., y - 21., row.w - 101., 23.),
+                &format!("{name}   ·   {state}"),
+                13.,
                 t.ink,
                 true,
             );
             if let Some((pid, bytes, events)) = info {
                 c.text(
-                    r(x, top + 38., width - 94., 26.),
+                    r(row.x + 42., y, row.w - 98., 20.),
                     &format!("PID {pid}   {} KiB   이벤트 {events}", bytes / 1024),
-                    12.,
+                    11.,
                     t.muted,
                     false,
                 );
             }
-            let action = r(area.right() - 74., top + 22., 56., 32.);
-            let title = if info.is_some() { "종료" } else { "실행" };
-            c.panel(action, 10., t.selected);
-            c.center(action, title, 13., t.accent, true);
-            self.add(
-                None,
+            let action = r(row.right() - 52., y - 15., 52., 30.);
+            c.panel(action, 9., t.selected);
+            c.center(
                 action,
-                Op::Process(id),
-                match (id, info.is_some()) {
-                    (0, true) => "글 서랍 종료",
-                    (0, false) => "글 서랍 실행",
-                    (_, true) => "리더 종료",
-                    _ => "리더 실행",
-                },
-            );
-        }
-    }
-    fn shell(&mut self, t: Theme) {
-        let (w, h) = (self.wm.w, self.wm.h);
-        let left = r(13., 10., 107., 35.);
-        self.frosted(left, 17.5);
-        let c = &mut self.canvas;
-        for j in 0..3 {
-            let dx = 31. + j as f32 * 5.;
-            c.line(
-                &[(dx - 3., 33.), (dx + 2., 22.)],
-                3.2,
-                [0x92ede3, WHITE, 0xffb47f][j],
-            );
-        }
-        c.text(r(53., 10., 64., 35.), "Galpi", 16., WHITE, true);
-        self.add(None, left, Op::Menu(1), "갈피 메뉴");
-        let right = r(w - 126., 10., 113., 35.);
-        self.frosted(right, 17.5);
-        self.add(None, r(right.x, 10., 36., 35.), Op::Dark, "테마 전환");
-        self.add(
-            None,
-            r(right.x + 36., 10., 39., 35.),
-            Op::Wallpaper,
-            "배경 변경",
-        );
-        self.add(
-            None,
-            r(right.x + 75., 10., 38., 35.),
-            Op::Menu(2),
-            "빠른 설정",
-        );
-        let c = &mut self.canvas;
-        let sx = right.x + 20.;
-        c.circle(sx, 27., 4., 0xffd59e);
-        for i in 0..8 {
-            let a = i as f32 * std::f32::consts::FRAC_PI_4;
-            c.circle(sx + 7.5 * a.cos(), 27. + 7.5 * a.sin(), 1., 0xffd59e);
-        }
-        let px = right.x + 56.;
-        stroke(
-            c,
-            px,
-            27.,
-            &[
-                (-8., 6.),
-                (-8., -6.),
-                (8., -6.),
-                (8., 6.),
-                (-8., 6.),
-                (-2., 0.),
-                (1., 3.),
-                (4., 0.),
-                (8., 4.),
-            ],
-            WHITE,
-        );
-        c.circle(px + 3., 24., 1.3, WHITE);
-        for (j, n) in [0., 1.].iter().enumerate() {
-            let x = right.right() - 20.;
-            let y = 23.5 + *n * 8.;
-            c.line(&[(x - 7., y), (x + 7., y)], 1.6, WHITE);
-            c.circle(x + if j == 0 { 3. } else { -3. }, y, 2.7, WHITE);
-        }
-        if w > 420. {
-            let bar = r(w * 0.5 - 84., 10., 168., 35.);
-            self.frosted(bar, 17.5);
-            self.canvas.center(
-                bar,
-                &format!("{}   {}", self.date, self.time),
+                if info.is_some() { "종료" } else { "실행" },
                 13.,
-                WHITE,
+                t.accent,
                 true,
             );
-        }
-        let bw = w.min(334.) - 8.;
-        let bar = r((w - bw) * 0.5, h - 84., bw, 68.);
-        self.frosted(bar, DOCK_RADIUS);
-        let names = [
-            "시스템 정보",
-            "글 서랍 열기",
-            "리더 열기",
-            "저장한 글",
-            "설정",
-        ];
-
-        for (i, op) in DOCK.into_iter().enumerate() {
-            let x = dock_x(w, i);
-            let y = bar.y + 30.;
-            let hot = self.hot(op);
-            let lift = self.lift[i];
-            let left = if i > 0 { self.lift[i - 1] } else { 0. };
-            let right = self.lift.get(i + 1).copied().unwrap_or_default();
-            let near = left + right;
-            let animated = self.wm.motion;
-            let offset = if animated { (left - right) * 4. } else { 0. };
-            let rise = if animated { lift * 11. + near * 2. } else { 0. };
-            let size = if animated {
-                40. + lift * 13. + near * 3.
-            } else {
-                40.
-            };
-            if lift > 0. {
-                self.canvas.alpha(
-                    r(x - 25., y - 24., 50., 50.),
-                    15.,
-                    WHITE,
-                    (lift * 75.) as u8,
-                );
-            }
-            self.canvas
-                .icon([4, 0, 1, 5, 3][i], x + offset, y - rise, size);
-            let active = match i {
-                0 => self.menu == 3,
-                1 | 2 => self.wm.open(i - 1) && self.wm.front == i - 1,
-                3 => self.wm.visible(FILES) && self.filter,
-                _ => self.menu == 2,
-            };
-            if active || ((i == 1 || i == 2) && self.wm.open(i - 1)) {
-                let len = if active { 12. } else { 4. };
-                self.canvas.panel(
-                    r(x - len * 0.5, y + 26., len, 3.),
-                    1.5,
-                    if active { 0x8be7df } else { WHITE },
-                );
-            }
-            self.add(None, r(x - 28., bar.y, 56., bar.h), op, names[i]);
-            if hot && self.menu == 0 && !self.wm.mobile {
-                let tip = r((x - 61.).clamp(4., w - 126.), bar.y - 48., 122., 31.);
-                self.canvas.alpha(tip, 9., 0x151928, 234);
-                self.canvas.center(tip, names[i], SMALL, WHITE, true);
-            }
-        }
-        if self.menu != 0 {
-            self.hits.clear();
-            self.add(None, r(0., 0., w, h), Op::None, "");
-            if self.menu == 3 {
-                self.process_panel(t);
-                return;
-            }
-            let pot = if self.menu == 1 {
-                vec![
-                    (Op::Launch(0), "글 서랍", "Alt 1"),
-                    (Op::Launch(1), "리더", "Alt 2"),
-                    (Op::Desktop, "바탕화면 전환", "Alt D"),
-                    (Op::Reset, "창 정돈", ""),
-                    (Op::Menu(3), "작업 관리자", ""),
-                    (Op::Reboot, "다시 부팅", ""),
-                ]
-            } else {
-                vec![
-                    (
-                        Op::Tile,
-                        "자동 배치",
-                        if self.wm.tiled { "켬" } else { "끔" },
-                    ),
-                    (
-                        Op::Wallpaper,
-                        "배경화면",
-                        crate::wallpaper::NAMES[self.wallpaper],
-                    ),
-                    (Op::Dark, "어두운 모드", if self.dark { "켬" } else { "끔" }),
-                    (
-                        Op::Motion,
-                        "창 애니메이션",
-                        if self.wm.motion { "켬" } else { "끔" },
-                    ),
-                    (Op::Reset, "창 정돈", ""),
-                ]
-            };
-            let menu = r(
-                if self.menu == 1 { 10. } else { w - 241. },
-                54.,
-                231.,
-                pot.len() as f32 * 43. + 18.,
-            );
-            self.canvas.shadow(menu, WINDOW_RADIUS);
-            self.canvas.glass(menu, WINDOW_RADIUS, t.bg, 223);
-            for (idx, (op, name, key)) in pot.into_iter().enumerate() {
-                let row = r(
-                    menu.x + 9.,
-                    menu.y + 9. + idx as f32 * 43.,
-                    menu.w - 18.,
-                    42.,
-                );
-                if self.hot(op) {
-                    self.canvas.panel(row, 10., t.hover);
-                }
-                self.canvas.text(
-                    r(row.x + 12., row.y, row.w - 65., row.h),
-                    name,
-                    14.,
-                    t.ink,
-                    true,
-                );
-                self.canvas.center(
-                    r(row.right() - 60., row.y, 56., row.h),
-                    key,
-                    12.,
-                    t.accent,
-                    true,
-                );
-                self.add(None, row, op, name);
-            }
+            self.add(Some(MONITOR), action, Op::Process(i), "프로세스");
         }
     }
-}
-
-impl Desktop {
     pub(super) fn readable(&self) -> String {
-        if self.wm.visible(READER) {
-            let Some(post) = self.posts.get(self.selected) else {
-                return "아직 글이 없습니다".into();
-            };
-            std::iter::once(post.title.as_str())
-                .chain(post.blocks.iter().map(|b| b.text.as_str()))
+        if self.menu == 1 {
+            return "애플리케이션".into();
+        }
+        if !self.wm.open(self.wm.front) {
+            return format!("갈피 OS · 작업 공간 {}", self.wm.space + 1);
+        }
+        match self.wm.front {
+            READER => self
+                .posts
+                .get(self.selected)
+                .map(|p| p.source.clone())
+                .unwrap_or_else(|| "문서 없음".into()),
+            TERM => format!(
+                "{}\n{}{}",
+                self.terminal.lines.join("\n"),
+                self.terminal.prompt(),
+                self.terminal.line
+            ),
+            MONITOR => (0..N)
+                .filter_map(|i| {
+                    self.kernel
+                        .info(i)
+                        .map(|(pid, _, _)| format!("{} PID {pid}", APPS[i]))
+                })
                 .collect::<Vec<_>>()
-                .join("\n")
-        } else if self.wm.visible(FILES) {
-            "글 서랍".into()
-        } else {
-            "갈피 OS".into()
+                .join("\n"),
+            id => APPS[id].into(),
         }
     }
 }

@@ -1,6 +1,6 @@
 use crate::graphics::mix;
 
-pub const NAMES: [&str; 4] = ["등대", "물결", "노을", "솔빛"];
+pub const NAMES: [&str; 5] = ["오팔", "등대", "물결", "노을", "솔빛"];
 
 // Column geometry is reused across all scanlines. Each fold has a lit edge,
 // a diffuse reflection and a darker underside.
@@ -12,14 +12,23 @@ struct Fold {
 }
 
 pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
-    if variant == 0 {
+    if variant < 2 {
         use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
-        let scene = Pixmap::decode_png(include_bytes!("../assets/coast.png")).unwrap();
+        let scene = Pixmap::decode_png(if variant == 0 {
+            include_bytes!("../assets/opal.png")
+        } else {
+            include_bytes!("../assets/coast.png")
+        })
+        .unwrap();
         let w = surface.width() as f32;
         let h = surface.height() as f32;
         let zoom = (w / scene.width() as f32).max(h / scene.height() as f32);
-        let x = (0.82 * scene.width() as f32 * zoom - 0.79 * w)
-            .clamp(0., (zoom * scene.width() as f32 - w).max(0.));
+        let x = if variant == 0 {
+            (zoom * scene.width() as f32 - w) * 0.58
+        } else {
+            (0.82 * scene.width() as f32 * zoom - 0.79 * w)
+                .clamp(0., (zoom * scene.width() as f32 - w).max(0.))
+        };
         let y = (zoom * scene.height() as f32 - h) * 0.5;
         let paint = PixmapPaint {
             quality: FilterQuality::Bilinear,
@@ -35,7 +44,7 @@ pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
         );
         return;
     }
-    let [sky, glow, ice, blue, violet, deep] = match variant {
+    let [sky, glow, ice, blue, violet, deep] = match variant - 1 {
         2 => [0x813b86, 0xffb49a, 0xffedb4, 0xfb897f, 0xb44079, 0x351e59],
         3 => [0x10505d, 0x4ac8b3, 0xe2ffb1, 0x42c8a1, 0x0b777a, 0x082c46],
         _ => [0x292285, 0x55b8ff, 0xbafcff, 0x448aff, 0x6846e0, 0x121447],

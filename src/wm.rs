@@ -1,6 +1,11 @@
 //! Window policy lives here. Coordinates are in logical pixels.
 pub const FILES: usize = 0;
 pub const READER: usize = 1;
+pub const TERM: usize = 2;
+pub const MONITOR: usize = 3;
+pub const PREFS: usize = 4;
+pub const N: usize = 5;
+pub const APPS: [&str; N] = ["파일", "문서 뷰어", "터미널", "작업 관리자", "시스템 설정"];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
 pub struct Rect {
@@ -66,14 +71,16 @@ pub struct Window {
     pub free: Rect,
     pub state: State,
     pub max: bool,
+    pub space: usize,
 }
 impl Window {
     fn new() -> Self {
         Self {
             pos: Rect::default(),
             free: Rect::default(),
-            state: State::Open,
+            state: State::Closed,
             max: false,
+            space: 0,
         }
     }
 }
@@ -101,9 +108,12 @@ pub enum Op {
     Menu(u8),
     Dark,
     Wallpaper,
-    Settings,
+    DeskIcon(usize),
+    Space(usize),
+    Dock(usize),
+    Align,
+    Documents,
     Process(usize),
-    Saved,
 
     Motion,
     Reset,
@@ -127,7 +137,7 @@ struct Drag {
     id: usize,
     x: f32,
     y: f32,
-    before: [Window; 2],
+    before: [Window; N],
     tiled: bool,
     ratio: f32,
 }
@@ -135,14 +145,16 @@ pub struct Manager {
     pub w: f32,
     pub h: f32,
     pub screen: Rect,
-    pub windows: [Window; 2],
+    pub windows: [Window; N],
     pub front: usize,
+    pub space: usize,
+    pub order: [usize; N],
     pub tiled: bool,
     pub ratio: f32,
     pub mobile: bool,
     pub motion: bool,
     drag: Option<Drag>,
-    parked: [bool; 2],
+    parked: [bool; N],
 }
 impl Manager {
     pub fn new() -> Self {
@@ -150,14 +162,16 @@ impl Manager {
             w: 0.,
             h: 0.,
             screen: Rect::default(),
-            windows: [Window::new(); 2],
+            windows: [Window::new(); N],
             front: READER,
+            space: 0,
+            order: [0, 1, 2, 3, 4],
             tiled: true,
             ratio: 0.35,
             mobile: false,
             motion: true,
             drag: None,
-            parked: [false; 2],
+            parked: [false; N],
         }
     }
     pub fn size(&mut self, w: f32, h: f32) {
@@ -165,91 +179,82 @@ impl Manager {
         self.w = w;
         self.h = h;
         self.mobile = w < 672.;
-        let m = if self.mobile {
-            6.
-        } else {
-            (w * 0.035).min(66.)
-        };
-        self.screen = r(
-            m,
-            if self.mobile { 56. } else { 66. },
-            w - 2. * m,
-            (h - if self.mobile { 142. } else { 168. }).max(250.),
-        );
-        if self.windows[0].free.w == 0. {
-            self.reset();
-        }
-        for i in 0..2 {
-            self.windows[i].free = self.windows[i].free.fit(self.screen, min_width(i));
-            if !self.visible(i) {
+        let m = if self.mobile { 5. } else { 16. };
+        self.screen = r(m, 44., w - 2. * m, h - 136.);
+        for i in 0..N {
+            let desk = self.screen;
+            let a = &mut self.windows[i];
+            a.free = if a.free.w == 0. {
+                let width = [760_f32, 800., 700., 550., 520.][i].min(desk.w);
+                let height = [520_f32, 700., 410., 425., 418.][i].min(desk.h);
+                let offset = [-55., 40., 0., 72., -20.][i];
+                r(
+                    (w - width) * 0.5 + offset,
+                    desk.y + (desk.h - height) * 0.5 + offset * 0.36,
+                    width,
+                    height,
+                )
+            } else {
+                a.free
+            }
+            .fit(desk, min_width(i));
+            if !self.open(i) {
                 self.windows[i].pos = Rect::default();
             }
         }
         self.tick(1.);
     }
     pub fn reset(&mut self) {
-        let d = self.screen;
         self.tiled = true;
-        self.ratio = 0.35;
-        self.windows = [Window::new(); 2];
-        self.front = READER;
-        self.windows[0].free = r(
-            d.x + d.w * 0.03,
-            d.y + d.h * 0.06,
-            (d.w * 0.36).min(450.),
-            (d.h * 0.80).min(520.),
-        )
-        .fit(d, 250.);
-        self.windows[1].free = r(
-            d.x + d.w * 0.34,
-            d.y + d.h * 0.1,
-            (d.w * 0.63).min(840.),
-            (d.h * 0.86).min(680.),
-        )
-        .fit(d, 360.);
+        self.ratio = 0.4;
+        for window in &mut self.windows {
+            window.max = false;
+            window.free = Rect::default();
+        }
+        self.size(self.w, self.h);
     }
     pub fn open(&self, i: usize) -> bool {
-        self.windows[i].state == State::Open
+        self.windows[i].state == State::Open && self.windows[i].space == self.space
     }
     pub fn visible(&self, i: usize) -> bool {
         self.open(i) && (!self.mobile || i == self.front)
     }
+    fn focus_last(&mut self) {
+        if let Some(i) = self.order.into_iter().rev().find(|&i| self.open(i)) {
+            self.front = i
+        }
+    }
+    pub fn switch(&mut self, n: usize) {
+        self.drag = None;
+        self.space = n;
+        self.focus_last();
+    }
     pub fn split(&self) -> bool {
         self.tiled
             && !self.mobile
-            && self.open(0)
-            && self.open(1)
-            && !self.windows.iter().any(|a| a.max && a.state == State::Open)
-    }
-    fn mid(&self) -> f32 {
-        let n = self.screen.w - GAP;
-        (n * self.ratio).clamp(250., (n - 360.).max(250.)).round()
+            && self.open(FILES)
+            && self.open(READER)
+            && !self.windows[FILES].max
+            && !self.windows[READER].max
     }
     fn target(&self, i: usize) -> Rect {
-        let d = self.screen;
+        let desk = self.screen;
         if self.mobile || self.windows[i].max {
-            return d;
+            return desk;
         }
-        if !self.tiled {
-            return self.windows[i].free;
-        }
-        let h = d.h.min(820.);
-        let y = d.y + ((d.h - h) / 2.).round();
-        if self.split() {
-            let left = self.mid();
+        if self.split() && i <= READER {
+            let span = desk.w - GAP;
+            let left = (span * self.ratio).clamp(250., span - 360.).round();
             if i == FILES {
-                r(d.x, y, left, h)
-            } else {
-                r(d.x + left + GAP, y, d.w - left - GAP, h)
+                return r(desk.x, desk.y, left, desk.h);
             }
-        } else {
-            let w = d.w.min(if i == FILES { 520. } else { 816. });
-            r(d.x + (d.w - w) / 2., y, w, h)
+            return r(desk.x + left + GAP, desk.y, span - left, desk.h);
         }
+        self.windows[i].free
     }
     pub fn tick(&mut self, f: f32) -> bool {
         let mut more = false;
-        for i in 0..2 {
+        for i in 0..N {
             if !self.visible(i) {
                 continue;
             }
@@ -264,40 +269,42 @@ impl Manager {
         more
     }
     pub fn show(&mut self, i: usize) {
-        if self.tiled && i != self.front {
+        if self.tiled && i <= READER && self.open(1 - i) {
             self.windows[1 - i].max = false;
         }
+        let at = self.order.iter().position(|id| *id == i).unwrap();
+        self.order[at..].rotate_left(1);
+        self.windows[i].space = self.space;
         self.windows[i].state = State::Open;
+        self.parked[i] = false;
         self.front = i;
     }
     pub fn hide(&mut self, i: usize, closed: bool) {
-        let a = &mut self.windows[i];
-        a.state = if closed { State::Closed } else { State::Hidden };
+        let win = &mut self.windows[i];
+        win.state = if closed { State::Closed } else { State::Hidden };
         if closed {
-            a.max = false;
+            win.max = false;
         }
-        if self.open(1 - i) {
-            self.front = 1 - i;
-        }
+        self.parked[i] = false;
+        self.focus_last();
     }
     pub fn desktop(&mut self) {
-        if self.open(0) || self.open(1) {
-            self.parked = [self.open(0), self.open(1)];
-            for win in &mut self.windows {
-                if win.state == State::Open {
-                    win.state = State::Hidden;
-                }
+        let hide = (0..N).any(|i| self.open(i));
+        for i in 0..N {
+            if self.windows[i].space != self.space {
+                continue;
             }
-        } else {
-            for i in 0..2 {
-                if self.parked[i] && self.windows[i].state == State::Hidden {
-                    self.windows[i].state = State::Open;
+            if hide {
+                self.parked[i] = self.open(i);
+                if self.parked[i] {
+                    self.windows[i].state = State::Hidden;
                 }
-            }
-            if !self.open(self.front) {
-                self.show(if self.open(0) { 0 } else { 1 });
+            } else if self.parked[i] {
+                self.windows[i].state = State::Open;
+                self.parked[i] = false;
             }
         }
+        self.focus_last();
     }
     pub fn tile(&mut self) {
         self.tiled = !self.tiled;
@@ -337,8 +344,8 @@ impl Manager {
             let span = self.screen.w - GAP;
             self.ratio = ((d.before[FILES].pos.w + dx) / span).clamp(250. / span, 1. - 360. / span);
         } else {
-            if self.tiled {
-                for win in &mut self.windows {
+            if self.split() && i <= READER {
+                for win in &mut self.windows[..2] {
                     win.free = win.pos;
                 }
                 self.tiled = false;
@@ -398,8 +405,27 @@ fn min_width(i: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_boot_and_workspaces() {
+        let mut m = Manager::new();
+        m.size(900., 640.);
+        assert!(!(0..N).any(|id| m.open(id)));
+        m.show(TERM);
+        m.switch(1);
+        m.show(PREFS);
+        assert!(!m.visible(TERM));
+        m.desktop();
+        m.switch(0);
+        assert_eq!(m.front, TERM);
+        m.switch(1);
+        m.desktop();
+        assert!(m.visible(PREFS));
+        assert!(!m.visible(TERM));
+    }
     fn manager() -> Manager {
         let mut m = Manager::new();
+        m.show(FILES);
+        m.show(READER);
         m.size(1200., 800.);
         m
     }
@@ -412,7 +438,7 @@ mod tests {
                 m.begin(FILES, Op::Split, 0., 0.);
                 m.update(dx, 0.);
                 m.end(false);
-                let [a, b] = m.windows.map(|win| win.pos);
+                let [a, b, ..] = m.windows.map(|win| win.pos);
                 assert!(a.w >= 249.9 && b.w >= 359.4);
                 assert!((a.right() + GAP - b.x).abs() < 0.01);
                 assert!((b.right() - m.screen.right()).abs() < 0.01);

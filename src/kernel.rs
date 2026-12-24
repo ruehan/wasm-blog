@@ -1,7 +1,7 @@
 //! Event-driven Wasm processes. Guests receive no WASI, JS, or shared memory.
 #[path = "../apps/abi.rs"]
 pub mod abi;
-use crate::wm::{FILES, READER};
+use crate::wm::{FILES, MONITOR, N, PREFS, READER, TERM};
 use abi::*;
 use std::collections::VecDeque;
 use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
@@ -17,6 +17,9 @@ pub enum Effect {
     Scroll(usize, f32),
     View(Option<usize>, bool),
     Page(usize),
+    Command(i32),
+    Control(usize),
+    Configure(i32),
 }
 struct Context {
     role: usize,
@@ -29,8 +32,11 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
     let cx = caller.data_mut();
     let valid = (a as usize) < cx.files;
     let effect = match (cx.role, number) {
+        (TERM, COMMAND) => Effect::Command(a),
+        (MONITOR, CONTROL) if (0..N as i32).contains(&a) => Effect::Control(a as usize),
+        (PREFS, CONFIGURE) if (0..4).contains(&a) => Effect::Configure(a),
         (_, COUNT) => return cx.files as i32,
-        (FILES, SEND) if a == OPEN && (b as usize) < cx.files => {
+        (FILES | TERM, SEND) if a == OPEN && (b as usize) < cx.files => {
             cx.message = Some(b);
             return 0;
         }
@@ -61,30 +67,36 @@ struct Process {
 }
 pub struct Kernel {
     engine: Engine,
-    modules: [Module; 2],
-    processes: [Option<Process>; 2],
+    modules: [Module; N],
+    processes: [Option<Process>; N],
     next: u64,
     files: usize,
     dirs: usize,
     queue: VecDeque<(usize, i32, i32)>,
-    pub failed: [bool; 2],
+    pub failed: [bool; N],
 }
 impl Kernel {
     pub fn new(files: usize, dirs: usize) -> Self {
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
-        let modules = [FILES_IMAGE, READER_IMAGE]
-            .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
+        let modules = [
+            FILES_IMAGE,
+            READER_IMAGE,
+            include_bytes!(concat!(env!("OUT_DIR"), "/terminal.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/monitor.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/settings.wasm")),
+        ]
+        .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {
             engine,
             modules,
-            processes: [None, None],
+            processes: std::array::from_fn(|_| None),
             next: 1,
             files,
             dirs,
             queue: VecDeque::new(),
-            failed: [false; 2],
+            failed: [false; N],
         }
     }
     pub fn stop(&mut self, id: usize) {
@@ -170,6 +182,19 @@ impl Kernel {
 mod tests {
     use super::*;
     #[test]
+    fn desktop_services() {
+        let mut k = Kernel::new(2, 1);
+        for b in b"open" {
+            k.send(TERM, INPUT, *b as i32);
+        }
+        assert_eq!(k.send(TERM, EXEC, 0), [Effect::Command(5)]);
+        assert_eq!(k.send(TERM, OPEN, 1), [Effect::Open(1)]);
+        assert_eq!(k.send(PREFS, CONFIGURE, 2), [Effect::Configure(2)]);
+        assert_eq!(k.send(MONITOR, CONTROL, 0), [Effect::Control(0)]);
+        assert!(k.send(TERM, CONTROL, 0).is_empty());
+        assert!(k.send(MONITOR, CONTROL, 9).is_empty());
+    }
+    #[test]
     fn ipc_and_lifetime() {
         let mut k = Kernel::new(3, 2);
         assert_eq!(k.send(FILES, OPEN, 2), [Effect::Open(2)]);
@@ -194,7 +219,7 @@ mod tests {
         // A valid, empty Wasm module cannot satisfy the app entry ABI.
         k.modules[READER] = Module::new(&k.engine, &b"\0asm\x01\0\0\0"[..]).unwrap();
         assert!(k.send(FILES, OPEN, 0).is_empty());
-        assert_eq!(k.failed, [false, true]);
+        assert_eq!(k.failed, [false, true, false, false, false]);
         assert!(k.info(FILES).is_some());
         k.stop(READER);
         k.modules[READER] = saved;

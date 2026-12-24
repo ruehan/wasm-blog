@@ -13,7 +13,6 @@ const overlay = root.querySelector("div");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const os = new Desktop(
   location.pathname, new Uint8Array(volume),
-  matchMedia("(prefers-color-scheme: dark)").matches,
   reduced.matches,
 );
 let cpu = canvas.getContext("2d", { alpha: false }),
@@ -138,6 +137,11 @@ function openLink() {
   const url = os.take_link();
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
+root.oncontextmenu = (e) => {
+  e.preventDefault();
+  os.context_menu(...point(e));
+  wake();
+};
 root.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   root.setPointerCapture(e.pointerId);

@@ -5,6 +5,7 @@ use tiny_skia::Pixmap;
 
 pub struct Post {
     pub path: String,
+    pub source: String,
     pub url: String,
     pub title: String,
     pub meta: String,
@@ -131,6 +132,7 @@ pub fn mount(data: &[u8]) -> Vec<Post> {
         posts.push((
             date.to_owned(),
             Post {
+                source: raw.clone(),
                 path: path.into(),
                 url,
                 title,

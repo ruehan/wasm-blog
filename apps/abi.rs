@@ -16,3 +16,12 @@ pub const MARK: i32 = 23;
 pub const POSITION: i32 = 24;
 pub const VIEW: i32 = 25;
 pub const PAGE_NO: i32 = 26;
+
+pub const EXEC: i32 = 30;
+pub const INPUT: i32 = 31;
+pub const CONFIGURE: i32 = 32;
+pub const CONTROL: i32 = 33;
+pub const COMMAND: i32 = 34;
+pub const COMMANDS: [&str; 12] = [
+    "help", "pwd", "ls", "cd", "cat", "open", "ps", "clear", "exit", "uname", "date", "echo",
+];

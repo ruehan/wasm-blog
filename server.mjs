@@ -31,7 +31,11 @@ function snapshot() {
       }
     }
   }
-  visit(root, "");
+  try {
+    visit(root, "");
+  } catch (error) {
+    if (error.code !== "ENOENT" || error.syscall !== "scandir" || chunks.length) throw error;
+  }
   return Buffer.concat(chunks);
 }
 

@@ -9,6 +9,7 @@ pub struct Canvas {
     pub buf: Pixmap,
     pub scale: f32,
     wallpaper: Pixmap,
+    icons: [Pixmap; 6],
     layer: Option<Pixmap>,
     fonts: FontSystem,
     cache: SwashCache,
@@ -48,6 +49,42 @@ fn rounded(a: Rect, rad: f32) -> Path {
     p.close();
     p.finish().unwrap()
 }
+// The six cells share one transparent texture. Box-filter the atlas once at boot.
+fn load_icons() -> [Pixmap; 6] {
+    let sheet = Pixmap::decode_png(include_bytes!("../assets/apps.png")).unwrap();
+    let centers = [
+        (282, 276),
+        (767, 270),
+        (1256, 274),
+        (282, 751),
+        (764, 750),
+        (1254, 752),
+    ];
+    centers.map(|(cx, cy)| {
+        let mut icon = Pixmap::new(112, 112).unwrap();
+        for (i, pixel) in icon
+            .data_mut()
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            let x = cx - 224 + i % 112 * 4;
+            let y = cy - 224 + i / 112 * 4;
+            let mut sum = [0u32; 4];
+            for k in 0..16 {
+                let idx = ((y + k / 4) * sheet.width() as usize + x + k % 4) * 4;
+                for (channel, n) in sum.iter_mut().enumerate() {
+                    *n += sheet.data()[idx + channel] as u32;
+                }
+            }
+            for k in 0..4 {
+                pixel[k] = (sum[k] / 16) as u8;
+            }
+        }
+        icon
+    })
+}
 impl Canvas {
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
@@ -58,6 +95,7 @@ impl Canvas {
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
             layer: None,
+            icons: load_icons(),
             wallpaper: Pixmap::new(1, 1).unwrap(),
             fonts: FontSystem::new_with_locale_and_db("ko-KR".into(), db),
             cache: SwashCache::new(),
@@ -129,9 +167,18 @@ impl Canvas {
             let d = k as f32 * 2.;
             let mut b = a.inset(-d);
             b.y += d * 0.45;
-            self.alpha(b, rad + d, 0x0a1337, if k < 4 { 12 } else { 5 });
+            // Keep the underlying image intact inside translucent windows.
+            let mut ring = PathBuilder::new();
+            ring.push_path(&rounded(b, rad + d));
+            ring.push_path(&rounded(a, rad));
+            self.buf.fill_path(
+                &ring.finish().unwrap(),
+                &paint(0x13264d, if k < 4 { 10 } else { 4 }),
+                FillRule::EvenOdd,
+                self.transform(),
+                None,
+            );
         }
-        self.alpha(a.inset(-1.), rad + 1., 0x0b1233, 58);
     }
     pub fn line(&mut self, pts: &[(f32, f32)], width: f32, c: u32) {
         let mut p = PathBuilder::new();
@@ -261,113 +308,51 @@ impl Canvas {
             None,
         );
     }
+    pub fn toggle(&mut self, x: f32, y: f32, on: bool) {
+        self.panel(
+            r(x - 17., y - 10., 34., 20.),
+            10.,
+            if on { 0x248aff } else { 0x778296 },
+        );
+        self.circle(x + if on { 7. } else { -7. }, y, 7., 0xffffff);
+    }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
-        let a = r(x - d / 2., y - d / 2., d, d);
-        if d > 30. && kind != 0 {
-            self.alpha(
-                r(a.x + 1., a.y + d * 0.07, d - 2., d * 0.98),
-                d * 0.26,
-                0x051433,
-                48,
-            );
+        let a = r(x - d * 0.5, y - d * 0.5, d, d);
+        let white = 0xffffff;
+
+        let rect = |u: f32, v: f32, w: f32, h: f32| r(x + d * u, y + d * v, d * w, d * h);
+        if kind <= 6 {
+            let icon = &self.icons[kind.min(5)];
+            let scale = d * self.scale / icon.width() as f32;
+            let tr = Transform::from_row(scale, 0., 0., scale, a.x * self.scale, a.y * self.scale);
+            let paint = tiny_skia::PixmapPaint {
+                quality: tiny_skia::FilterQuality::Bilinear,
+                ..Default::default()
+            };
+            self.buf.draw_pixmap(0, 0, icon.as_ref(), &paint, tr, None);
+            return;
         }
+        self.enamel(a, d * 0.32, 0x61ccff, 0x1c62f1);
         match kind {
-            4 => {
-                self.enamel(a, d * 0.28, 0x69e3d4, 0x078c9b);
-                for j in 0..3 {
-                    let dx = x + (j as f32 - 1.) * d * 0.18;
-                    self.line(
-                        &[
-                            (dx - d * 0.084, y + d * 0.185),
-                            (dx + d * 0.084, y - d * 0.185),
-                        ],
-                        d * 0.105,
-                        0xffffff,
-                    );
+            7 => {
+                for j in -1..=1 {
+                    for k in -1..=1 {
+                        self.panel(
+                            rect(
+                                j as f32 * 0.22 - 0.071,
+                                k as f32 * 0.22 - 0.071,
+                                0.142,
+                                0.142,
+                            ),
+                            d * 0.042,
+                            white,
+                        );
+                    }
                 }
-            }
-            5 => {
-                self.enamel(a, d * 0.26, 0xffab80, 0xe74752);
-                let mut p = PathBuilder::new();
-                p.move_to(x - d * 0.18, y - d * 0.25);
-                p.line_to(x + d * 0.18, y - d * 0.25);
-                p.line_to(x + d * 0.18, y + d * 0.26);
-                p.line_to(x, y + d * 0.14);
-                p.line_to(x - d * 0.18, y + d * 0.26);
-                p.close();
-                self.fill(&p.finish().unwrap(), 0xffffff, 255);
-            }
-            0 => {
-                self.panel(
-                    r(a.x, a.y + d * 0.09, d * 0.49, d * 0.5),
-                    d * 0.11,
-                    0xe4862a,
-                );
-                self.panel(r(a.x, a.y + d * 0.2, d, d * 0.68), d * 0.11, 0xf19935);
-                self.panel(
-                    r(a.x + d * 0.08, a.y + d * 0.29, d * 0.84, d * 0.48),
-                    2.,
-                    0xfff6de,
-                );
-                self.enamel(
-                    r(a.x, a.y + d * 0.35, d, d * 0.6),
-                    d * 0.12,
-                    0xffdf81,
-                    0xff9d23,
-                );
-                self.panel(
-                    r(x - d * 0.14, y + d * 0.04, d * 0.28, d * 0.06),
-                    2.,
-                    0xfff0c5,
-                );
-            }
-            1 => {
-                self.enamel(a, d * 0.25, 0x63caff, 0x1452dd);
-                for j in [-1., 1.] {
-                    self.panel(
-                        r(
-                            x + j * d * 0.163 - d * 0.14,
-                            y - d * 0.23,
-                            d * 0.28,
-                            d * 0.48,
-                        ),
-                        d * 0.045,
-                        0xfbfaff,
-                    );
-                }
-                self.panel(
-                    r(x + d * 0.14, y - d * 0.24, d * 0.075, d * 0.2),
-                    0.6,
-                    0xff744d,
-                );
-            }
-            2 => {
-                self.enamel(a, d * 0.25, 0xb599ff, 0x5332c2);
-                self.panel(
-                    r(a.x + d * 0.17, a.y + d * 0.2, d * 0.245, d * 0.6),
-                    d * 0.04,
-                    0xf1ecff,
-                );
-                self.panel(
-                    r(a.x + d * 0.49, a.y + d * 0.2, d * 0.34, d * 0.6),
-                    d * 0.04,
-                    0xf1ecff,
-                );
             }
             _ => {
-                self.enamel(a, d * 0.25, 0x9cafc5, 0x3f5369);
-                for k in 0..8 {
-                    let t = k as f32 * std::f32::consts::FRAC_PI_4;
-                    self.circle(
-                        x + d * 0.26 * t.cos(),
-                        y + d * 0.26 * t.sin(),
-                        d * 0.075,
-                        0xf0f5ff,
-                    );
-                }
-                self.circle(x, y, d * 0.25, 0xf0f5ff);
-                self.circle(x, y, d * 0.145, 0x485a76);
-                self.circle(x, y, d * 0.075, 0xb7c8dd);
+                self.panel(rect(-0.32, -0.255, 0.64, 0.435), d * 0.05, white);
+                self.panel(rect(-0.16, 0.23, 0.32, 0.06), 1., white);
             }
         }
     }
