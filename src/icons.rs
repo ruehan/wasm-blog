@@ -22,12 +22,13 @@ impl Canvas {
         let pt = |a: f32, b: f32| (x + u * a, y + u * b);
         let rect = |a: f32, b: f32, w: f32, h: f32| r(x + u * a, y + u * b, w * u, h * u);
         let (top, base) = match kind {
-            0 | 6 => (0xffca58, 0xee8427),
+            0 => (0xffca58, 0xee8427),
             1 | 10 => (0x61c6ff, 0x3059ce),
             2 => (0x384b68, 0x0e192f),
             3 => (0x3ddbbb, 0x007b88),
             4 => (0x91abc5, 0x455979),
             5 => (0xffab72, 0xd33969),
+            6 => (0xb37bff, 0x5526a9),
             7 => (0x46d8f7, 0x006ac6),
             8 => (0x39c6bd, 0x2159ae),
             9 => (0xaf91ff, 0x5944cd),
@@ -39,7 +40,7 @@ impl Canvas {
         self.alpha(rect(-20., -18.5, 40., 40.), radius, 0x132347, 45);
         self.enamel(a, radius, top, base);
         match kind {
-            0 | 6 => {
+            0 => {
                 self.panel(rect(-13., -10., 11., 7.), 2.7 * u, 0xfff5cf);
                 self.panel(rect(-13., -7., 26., 17.), 3. * u, 0xffe09a);
                 self.panel(rect(-10., -5., 20., 10.), 1.4 * u, 0xe7ad54);
@@ -92,6 +93,17 @@ impl Canvas {
                 self.circle(x + 6. * u, y - 4. * u, 3. * u, 0xffad45);
                 self.line(&[pt(-10., 6.), pt(-4., -1.), pt(3., 7.)], 3.5 * u, 0xdc4169);
                 self.line(&[pt(1., 6.), pt(5., 2.), pt(10., 7.)], 3. * u, 0xff8657);
+            }
+            6 => {
+                self.line(
+                    &[pt(-5., 8.), pt(-5., -7.), pt(10., -10.), pt(10., 5.)],
+                    3. * u,
+                    WHITE,
+                );
+                self.line(&[pt(-5., -5.), pt(10., -8.)], 3. * u, WHITE);
+                for (a, b) in [(-8., 8.), (7., 5.)] {
+                    self.circle(x + a * u, y + b * u, 4.4 * u, WHITE);
+                }
             }
             7 => {
                 self.line(&[pt(4., 4.), pt(11., 11.)], 4.2 * u, WHITE);

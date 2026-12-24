@@ -1,0 +1,916 @@
+use super::*;
+use Action::*;
+use design::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Open(usize),
+    New,
+    Back,
+    Edit,
+    Export,
+    Save,
+    Cancel,
+    Title,
+    Add(bool),
+    Change(usize),
+    Move(usize, i32),
+    Remove(usize),
+    Field(bool),
+    Apply,
+    Discard,
+    Track(usize),
+    Page(usize),
+    Clear,
+}
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Mix {
+    title: String,
+    blocks: Vec<Entry>,
+}
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Entry {
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    youtube: Option<String>,
+}
+impl Mix {
+    fn songs(&self) -> usize {
+        self.blocks.iter().filter(|e| e.youtube.is_some()).count()
+    }
+    fn valid(&self) -> bool {
+        !self.title.trim().is_empty()
+            && self.songs() > 0
+            && self.blocks.iter().all(|b| {
+                !b.text.trim().is_empty() && b.youtube.as_deref().is_none_or(|s| video(s).is_some())
+            })
+    }
+}
+// Only emit a canonical URL constructed from a validated video ID.
+fn video(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    let s = s
+        .strip_prefix("https://")
+        .or_else(|| s.strip_prefix("http://"))
+        .unwrap_or(s);
+    let (host, path) = s.split_once('/')?;
+    let path = path.split('#').next()?;
+    let id = match host {
+        "youtu.be" => path.split('?').next()?,
+        "youtube.com" | "www.youtube.com" | "music.youtube.com" | "m.youtube.com" => {
+            if let Some(q) = path.strip_prefix("watch?") {
+                q.split('&').find_map(|pair| pair.strip_prefix("v="))?
+            } else {
+                let (kind, id) = path.split_once('/')?;
+                if !matches!(kind, "embed" | "shorts" | "live") {
+                    return None;
+                }
+                id.split('?').next()?
+            }
+        }
+        _ => return None,
+    };
+    (id.len() == 11
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+    .then(|| format!("https://www.youtube.com/watch?v={id}"))
+}
+struct Form {
+    // None edits the collection title. A block at len() is a new entry.
+    index: Option<usize>,
+    entry: Entry,
+    url: bool,
+    cursor: usize,
+}
+impl Form {
+    fn field(&mut self) -> &mut String {
+        if self.url {
+            self.entry.youtube.as_mut().unwrap()
+        } else {
+            &mut self.entry.text
+        }
+    }
+    fn focus(&mut self, url: bool) {
+        self.url = url;
+        self.cursor = self.field().len();
+    }
+}
+#[derive(Default)]
+pub(super) struct Music {
+    mixes: Vec<Mix>,
+    published: usize,
+    selected: Option<usize>,
+    draft: Option<Mix>,
+    form: Option<Form>,
+    error: &'static str,
+    page: usize,
+    per: usize,
+    scroll: f32,
+    limit: f32,
+    export: String,
+}
+#[cfg(target_arch = "wasm32")]
+const KEY: &str = "galpi:music:v1";
+impl Music {
+    pub fn mount(data: &[u8]) -> Self {
+        let mut mixes: Vec<Mix> = routes::files(data)
+            .filter(|(path, _)| path.starts_with("music/") && path.ends_with(".json"))
+            .filter_map(|(_, bytes)| serde_json::from_slice(bytes).ok())
+            .filter(Mix::valid)
+            .collect();
+        let published = mixes.len();
+        #[cfg(target_arch = "wasm32")]
+        if let Ok(Some(json)) = storage::load(KEY)
+            && let Ok(local) = serde_json::from_str::<Vec<Mix>>(&json)
+        {
+            mixes.extend(local.into_iter().filter(Mix::valid));
+        }
+        mixes.shrink_to_fit();
+        Self {
+            mixes,
+            published,
+            ..Self::default()
+        }
+    }
+    pub fn navigate(&mut self, idx: Option<usize>) {
+        self.selected = idx.filter(|i| *i < self.mixes.len());
+        self.scroll = 0.;
+        self.page = 0;
+        self.error = "";
+        self.form = None;
+        self.draft = None;
+    }
+    pub fn label(&self, a: Action, fallback: &str) -> String {
+        match a {
+            Open(i) => self.mixes[i].title.clone(),
+            Track(i) => format!(
+                "YouTube에서 열기 {}",
+                self.mixes[self.selected.unwrap()].blocks[i].text
+            ),
+            Change(i) => format!("항목 {} 편집", i + 1),
+            Move(i, d) => format!("항목 {} {}", i + 1, if d < 0 { "위로" } else { "아래로" }),
+            Remove(i) => format!("항목 {} 삭제", i + 1),
+            _ => fallback.to_owned(),
+        }
+    }
+    pub fn description(&self) -> String {
+        if let Some(d) = &self.draft {
+            return format!("큐레이션 편집 · {}", d.title);
+        }
+        if let Some(i) = self.selected {
+            let m = &self.mixes[i];
+            return std::iter::once(m.title.as_str())
+                .chain(m.blocks.iter().map(|b| b.text.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        self.mixes
+            .iter()
+            .map(|m| m.title.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    fn apply(&mut self) {
+        let f = self.form.as_mut().unwrap();
+        if f.entry.text.trim().is_empty() {
+            self.error = "내용을 입력하세요";
+            return;
+        }
+        if let Some(url) = &mut f.entry.youtube {
+            let Some(link) = video(url) else {
+                self.error = "유튜브 영상 주소를 확인하세요";
+                return;
+            };
+            *url = link;
+        }
+        let form = self.form.take().unwrap();
+        let m = self.draft.as_mut().unwrap();
+        if let Some(i) = form.index {
+            if i == m.blocks.len() {
+                m.blocks.push(form.entry)
+            } else {
+                m.blocks[i] = form.entry;
+            }
+            self.page = i / self.per.max(1);
+        } else {
+            m.title = form.entry.text;
+        }
+    }
+    fn save(&mut self) {
+        let draft = self.draft.as_ref().unwrap();
+        if !draft.valid() {
+            self.error = "제목과 곡을 하나 이상 추가하세요";
+            return;
+        }
+        let id = self
+            .selected
+            .filter(|i| *i >= self.published)
+            .unwrap_or(self.mixes.len());
+        let mut local = self.mixes[self.published..].to_vec();
+        if id == self.mixes.len() {
+            local.push(draft.clone());
+        } else {
+            local[id - self.published] = draft.clone();
+        }
+        #[cfg(target_arch = "wasm32")]
+        if storage::save(KEY, &serde_json::to_string(&local).unwrap()).is_err() {
+            self.error = "브라우저 저장소를 확인하세요";
+            return;
+        }
+        self.mixes.truncate(self.published);
+        self.mixes.extend(local);
+        self.navigate(Some(id));
+    }
+}
+#[wasm_bindgen]
+impl Desktop {
+    pub fn music_editing(&self) -> bool {
+        self.music_input()
+    }
+    pub fn take_mix_export(&mut self) -> String {
+        std::mem::take(&mut self.music.export)
+    }
+}
+impl Desktop {
+    pub(super) fn music_action(&mut self, a: Action) {
+        let m = &mut self.music;
+        m.error = "";
+        match a {
+            Open(i) => self.dispatch(MUSIC, abi::OPEN, i as i32),
+            Back => self.dispatch(MUSIC, abi::BACK, 0),
+            New => {
+                m.page = 0;
+                m.draft = Some(Mix::default());
+                self.music_action(Title);
+            }
+            Edit => {
+                m.page = 0;
+                m.draft = Some(m.mixes[m.selected.unwrap()].clone());
+            }
+            Export => {
+                m.export = serde_json::to_string_pretty(&m.mixes[m.selected.unwrap()]).unwrap()
+            }
+            Cancel => {
+                m.draft = None;
+                m.page = 0;
+            }
+            Save => m.save(),
+            Page(p) => m.page = p,
+            Track(i) => {
+                if let Some(link) = m.mixes[m.selected.unwrap()].blocks[i]
+                    .youtube
+                    .as_deref()
+                    .and_then(video)
+                {
+                    self.link = link;
+                }
+            }
+            Title | Add(_) | Change(_) => {
+                let d = m.draft.as_ref().unwrap();
+                let (index, entry) = match a {
+                    Title => (
+                        None,
+                        Entry {
+                            text: d.title.clone(),
+                            youtube: None,
+                        },
+                    ),
+                    Change(i) => (Some(i), d.blocks[i].clone()),
+                    _ => (
+                        Some(d.blocks.len()),
+                        Entry {
+                            text: String::new(),
+                            youtube: (a == Add(true)).then(String::new),
+                        },
+                    ),
+                };
+                m.form = Some(Form {
+                    index,
+                    cursor: entry.text.len(),
+                    entry,
+                    url: false,
+                });
+            }
+            Move(i, d) => {
+                let j = (i as i32 + d) as usize;
+                m.draft.as_mut().unwrap().blocks.swap(i, j);
+                m.page = j / m.per.max(1);
+            }
+            Remove(i) => {
+                m.draft.as_mut().unwrap().blocks.remove(i);
+            }
+            Apply => m.apply(),
+            Discard => m.form = None,
+            Field(url) => m.form.as_mut().unwrap().focus(url),
+            Clear => {
+                let f = m.form.as_mut().unwrap();
+                f.field().clear();
+                f.cursor = 0;
+            }
+        }
+    }
+    pub(super) fn music_input(&self) -> bool {
+        self.music.form.is_some()
+            && self.wm.front == MUSIC
+            && self.wm.visible(MUSIC)
+            && self.menu == 0
+    }
+    pub(super) fn music_cursor(&mut self, area: Rect, x: f32, y: f32) {
+        let f = self.music.form.as_mut().unwrap();
+        let body = area.inset(9.);
+        let cursor = f.cursor;
+        let text = f.field();
+        let mut prefix = text[..cursor].to_string();
+        prefix.push('|');
+        let offset = (self.canvas.body(body, &prefix, 14., 0, false, f32::MAX) - body.h).max(0.);
+        f.cursor = self.canvas.body_hit(body, text, 14., x, y + offset);
+    }
+    pub(super) fn music_scroll(&mut self, dy: f32) {
+        let m = &mut self.music;
+        if m.selected.is_some() && m.draft.is_none() {
+            m.scroll = (m.scroll + dy).clamp(0., m.limit);
+            self.invalidate();
+        }
+    }
+    pub(super) fn music_key(&mut self, key: &str) -> bool {
+        if let Some(f) = self.music.form.as_mut() {
+            let at = f.cursor;
+            let multi = f.index.is_some() && f.entry.youtube.is_none();
+            let song = f.entry.youtube.is_some();
+            let text = f.field();
+            let prev = || text[..at].char_indices().next_back().map_or(0, |(i, _)| i);
+            let next = || {
+                text[at..]
+                    .chars()
+                    .next()
+                    .map_or(at, |ch| at + ch.len_utf8())
+            };
+            self.music.error = "";
+            match key {
+                "Escape" => self.music_action(Discard),
+                "Enter" if !multi => {
+                    if f.entry.youtube.is_some() && !f.url {
+                        f.focus(true)
+                    } else {
+                        self.music_action(Apply)
+                    }
+                }
+                "Tab" if song => f.focus(!f.url),
+                "Home" => f.cursor = 0,
+                "End" => f.cursor = text.len(),
+                "ArrowLeft" => f.cursor = prev(),
+                "ArrowRight" => f.cursor = next(),
+                "Backspace" => {
+                    let p = prev();
+                    text.replace_range(p..at, "");
+                    f.cursor = p;
+                }
+                "Delete" => {
+                    let p = next();
+                    text.replace_range(at..p, "");
+                }
+                _ if key.chars().count() == 1 || key == "Enter" => {
+                    let s = if key == "Enter" { "\n" } else { key };
+                    if (multi || !s.contains(['\n', '\r']))
+                        && text.len() < if multi { 65536 } else { 1024 }
+                    {
+                        text.insert_str(at, s);
+                        f.cursor += s.len();
+                    }
+                }
+                _ => return false,
+            }
+            return true;
+        }
+        match key {
+            "Escape" if self.music.draft.is_some() => self.music_action(Cancel),
+            "Escape" if self.music.selected.is_some() => self.music_action(Back),
+            "ArrowDown" => self.music_scroll(48.),
+            "ArrowUp" => self.music_scroll(-48.),
+            _ => return false,
+        }
+        true
+    }
+}
+
+fn sleeve(c: &mut Canvas, b: Rect, id: usize) {
+    let (top, bottom, ink) = [
+        (0xffc67e, 0xd45b61, 0xffdeb0),
+        (0x8b91fe, 0x322375, 0xff8db2),
+        (0x5ecabb, 0x145361, 0xf5da8e),
+    ][id % 3];
+    c.enamel(b, 15., top, bottom);
+    let x = b.x + b.w * 0.5;
+    let y = b.y + b.h * 0.5;
+    let r = b.h.min(b.w) * 0.415;
+    for (z, color) in [
+        (1., 0x131424),
+        (0.95, 0x303042),
+        (0.93, 0x181925),
+        (0.8, 0x29293d),
+        (0.79, 0x171723),
+        (0.65, 0x303043),
+        (0.63, 0x171723),
+        (0.42, ink),
+        (0.065, 0x151528),
+    ] {
+        c.circle(x, y, r * z, color);
+    }
+}
+impl Desktop {
+    fn mix_button(&mut self, b: Rect, action: Action, label: &'static str, t: Theme) {
+        let op = Op::Mix(action);
+        let accent = matches!(action, New | Apply | Save | Add(true));
+        let fill = if self.hot(op) {
+            t.selected
+        } else if accent {
+            t.accent
+        } else {
+            t.head
+        };
+        self.canvas.panel(b, 10., fill);
+        let fg = if self.hot(op) || !accent {
+            t.ink
+        } else if self.dark {
+            t.bg
+        } else {
+            WHITE
+        };
+        self.canvas.center(b, label, 13., fg, true);
+        self.add(Some(MUSIC), b, op, label);
+    }
+    pub(super) fn music_window(&mut self, a: Rect, t: Theme) {
+        let pad = if a.w >= 580. { 30. } else { 13. };
+        let top = if a.h < 410. { 54. } else { 72. };
+        let b = r(
+            a.x + pad,
+            a.y + top,
+            a.w - 2. * pad,
+            a.h - top - if a.h < 410. { 8. } else { 20. },
+        );
+        self.canvas
+            .alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 200);
+        if self.music.form.is_some() {
+            self.music_form(b, t);
+        } else if self.music.draft.is_some() {
+            self.music_editor(b, t);
+        } else if let Some(i) = self.music.selected {
+            self.music_read(b, i, t);
+        } else {
+            self.music_list(b, t);
+        }
+    }
+    fn mix_pages(&mut self, b: Rect, n: usize, per: usize, t: Theme) -> usize {
+        self.music.per = per;
+        let pages = n.div_ceil(per).max(1);
+        let page = self.music.page.min(pages - 1);
+        self.music.page = page;
+        if pages > 1 {
+            self.canvas
+                .center(b, &format!("{} / {}", page + 1, pages), 13., t.muted, true);
+            for (p, x, name) in [
+                (page.wrapping_sub(1), b.x, "이전"),
+                (page + 1, b.right() - 56., "다음"),
+            ] {
+                if p < pages {
+                    self.mix_button(r(x, b.y, 56., b.h), Page(p), name, t);
+                }
+            }
+        }
+        page * per
+    }
+    fn music_list(&mut self, b: Rect, t: Theme) {
+        self.canvas.text(
+            r(b.x, b.y, b.w - 98., 40.),
+            "음악 큐레이션",
+            if b.w < 420. { 19. } else { 25. },
+            t.ink,
+            true,
+        );
+        self.mix_button(r(b.right() - 98., b.y, 98., 38.), New, "+ 새로 쓰기", t);
+        let n = self.music.mixes.len();
+        let compact = b.h < 340. || b.w < 490.;
+        let cols = if compact { 1 } else { (b.w / 250.) as usize }
+            .clamp(1, 3)
+            .min(n.max(1));
+        let gap = 18.;
+        let w = (b.w + gap) / cols as f32 - gap;
+        let h = if compact {
+            104.
+        } else {
+            (w * 0.65 + 86.).min(b.h - 94.).min(320.)
+        };
+        let per = cols * (((b.h - 90.) / h) as usize).max(1);
+        let start = self.mix_pages(r(b.x, b.bottom() - 35., b.w, 35.), n, per, t);
+        for i in start..n.min(start + per) {
+            let j = i - start;
+            let a = r(
+                b.x + (j % cols) as f32 * (w + gap),
+                b.y + 54. + (j / cols) as f32 * h,
+                w,
+                h - 13.,
+            );
+            let op = Op::Mix(Open(i));
+            if self.hot(op) {
+                self.canvas.panel(a.inset(-5.), 15., t.hover);
+            }
+            let cover = if compact {
+                r(a.x, a.y, 84., 84.)
+            } else {
+                r(a.x, a.y, a.w, a.h - 64.)
+            };
+            sleeve(&mut self.canvas, cover, i);
+            let (x, y) = if compact {
+                (a.x + 99., a.y + 10.)
+            } else {
+                (a.x + 2., cover.bottom() + 7.)
+            };
+            let m = &self.music.mixes[i];
+            self.canvas.title_line(
+                r(x, y, a.right() - x, 29.),
+                &m.title,
+                if compact { 16. } else { 19. },
+                t.ink,
+                true,
+            );
+            let sub = format!(
+                "{}곡    ·    {}",
+                m.songs(),
+                if i < self.music.published {
+                    "공개"
+                } else {
+                    "이 브라우저"
+                }
+            );
+            self.canvas
+                .text(r(x, y + 30., a.right() - x, 23.), &sub, 13., t.muted, false);
+            self.add(Some(MUSIC), a, op, "큐레이션 열기");
+        }
+        if n == 0 {
+            self.canvas
+                .center(b, "첫 큐레이션을 만들어보세요", 14., t.muted, false);
+        }
+    }
+    fn music_read(&mut self, b: Rect, i: usize, t: Theme) {
+        self.mix_button(r(b.x, b.y, 55., 36.), Back, "목록", t);
+        self.mix_button(r(b.right() - 161., b.y, 86., 36.), Export, "내보내기", t);
+        self.mix_button(
+            r(b.right() - 69., b.y, 69., 36.),
+            Edit,
+            if i < self.music.published {
+                "복사 편집"
+            } else {
+                "편집"
+            },
+            t,
+        );
+        let m = &self.music.mixes[i];
+        let wide = b.w >= 660. && b.h >= 390.;
+        let side = (b.w * 0.29).min(242.);
+        let cover = if wide {
+            r(b.x, b.y + 69., side, side)
+        } else {
+            r(b.x, b.y + 47., 44., 44.)
+        };
+        let c = &mut self.canvas;
+        sleeve(c, cover, i);
+        let meta = format!("YouTube   ·   {}곡", m.songs());
+        if wide {
+            c.title_line(
+                r(b.x, cover.bottom() + 13., side, 34.),
+                &m.title,
+                20.,
+                t.ink,
+                true,
+            );
+            c.text(
+                r(b.x, cover.bottom() + 48., side, 24.),
+                &meta,
+                13.,
+                t.muted,
+                false,
+            );
+        } else {
+            c.title_line(
+                r(b.x + 55., cover.y, b.w - 55., 25.),
+                &m.title,
+                17.,
+                t.ink,
+                true,
+            );
+            c.text(
+                r(b.x + 55., cover.y + 25., b.w - 55., 19.),
+                &meta,
+                12.,
+                t.muted,
+                false,
+            );
+        }
+        let x = if wide { cover.right() + 34. } else { b.x };
+        let top = b.y + if wide { 67. } else { 101. };
+        let view = r(x, top, b.right() - x - 8., b.bottom() - top);
+        let mut used = 0.;
+        let mut number = 0;
+        for (j, entry) in m.blocks.iter().enumerate() {
+            let offset = self.music.scroll - used;
+            if entry.youtube.is_some() {
+                number += 1;
+                let y = top - offset;
+                let end = (y + 62.).min(view.bottom());
+                let start = y.max(top);
+                let op = Op::Mix(Track(j));
+                if end > start + 2. {
+                    let card = r(x, start, view.w, end - start);
+                    c.panel(
+                        card,
+                        12.,
+                        if self.hover == Some(op) || self.focus == Some(op) {
+                            t.selected
+                        } else {
+                            t.head
+                        },
+                    );
+                    if y >= top - 2. && end - y >= 52. {
+                        let disk = r(x + 10., y + 10., 42., 42.);
+                        sleeve(c, disk, i);
+                        c.title_line(
+                            r(x + 62., y + 7., view.w - 102., 26.),
+                            &entry.text,
+                            14.,
+                            t.ink,
+                            true,
+                        );
+                        c.text(
+                            r(x + 62., y + 33., view.w - 102., 21.),
+                            &format!("{number:02}   ·   YouTube"),
+                            12.,
+                            t.muted,
+                            false,
+                        );
+                        let u = card.right() - 24.;
+                        c.line(
+                            &[(u - 5., y + 36.), (u + 5., y + 26.), (u - 4., y + 26.)],
+                            1.7,
+                            t.accent,
+                        );
+                        c.line(&[(u + 5., y + 26.), (u + 5., y + 35.)], 1.7, t.accent);
+                    }
+                    self.hits.push(Hit {
+                        area: card,
+                        op,
+                        win: Some(MUSIC),
+                        name: "YouTube",
+                    });
+                }
+                used += 62.;
+            } else {
+                used += c.body(
+                    view,
+                    &entry.text,
+                    if view.w < 400. { 15. } else { 16. },
+                    t.ink,
+                    false,
+                    offset,
+                );
+            }
+            used += 18.;
+        }
+        self.music.limit = (used - view.h).max(0.);
+        if self.music.scroll > self.music.limit {
+            self.music.scroll = self.music.limit;
+            self.dirty = true;
+        }
+        if self.music.limit > 0. {
+            let z = view.h / used;
+            c.panel(
+                r(b.right() - 3., top + self.music.scroll * z, 3., view.h * z),
+                1.5,
+                t.muted,
+            );
+        }
+    }
+    fn music_editor(&mut self, b: Rect, t: Theme) {
+        let h = if b.h < 300. { 31. } else { 38. };
+        self.mix_button(r(b.x, b.y, 48., h), Cancel, "취소", t);
+        self.mix_button(r(b.right() - 51., b.y, 51., h), Save, "저장", t);
+        let title = r(b.x + 54., b.y, b.w - 111., h);
+        let d = self.music.draft.as_ref().unwrap();
+        let n = d.blocks.len();
+        self.canvas.panel(title, 9., t.head);
+        self.canvas.title_line(
+            title.inset(5.),
+            if d.title.is_empty() {
+                "제목 입력"
+            } else {
+                &d.title
+            },
+            15.,
+            t.ink,
+            true,
+        );
+        self.add(Some(MUSIC), title, Op::Mix(Title), "제목 편집");
+        let bar = b.bottom() - h;
+        let mid = b.x + b.w * 0.5;
+        self.mix_button(r(b.x, bar, b.w * 0.5 - 4., h), Add(false), "+ 글 추가", t);
+        self.mix_button(
+            r(mid + 4., bar, b.w * 0.5 - 4., h),
+            Add(true),
+            "+ 곡 추가",
+            t,
+        );
+        let top = b.y + h + 7.;
+        let room = bar - top - 8.;
+        let per = (((room - 36.) / 51.) as usize).max(1);
+        let start = self.mix_pages(r(b.x, bar - 42., b.w, 34.), n, per, t);
+        if n == 0 {
+            self.canvas.center(
+                r(b.x, top, b.w, room - 30.),
+                "글과 곡을 원하는 순서로 추가하세요",
+                13.,
+                t.muted,
+                false,
+            );
+        }
+        let row = ((room - 36.) / per as f32).min(66.);
+        for i in start..(start + per).min(n) {
+            let y = top + (i - start) as f32 * row;
+            let e = &self.music.draft.as_ref().unwrap().blocks[i];
+            let cell = r(b.x, y, b.w - 119., row - 4.);
+            let op = Op::Mix(Change(i));
+            if self.hot(op) {
+                self.canvas.panel(cell, 9., t.hover);
+            }
+            self.canvas.center(
+                r(b.x, y, 30., cell.h),
+                if e.youtube.is_some() { "곡" } else { "글" },
+                13.,
+                t.accent,
+                true,
+            );
+            self.canvas.title_line(
+                r(b.x + 33., y, cell.w - 35., cell.h),
+                e.text.lines().next().unwrap_or(""),
+                14.,
+                t.ink,
+                false,
+            );
+            self.add(Some(MUSIC), cell, op, "편집");
+            let y = y + (cell.h - 34.) / 2.;
+            if i > 0 {
+                self.mix_button(r(b.right() - 116., y, 36., 34.), Move(i, -1), "위", t);
+            }
+            if i + 1 < n {
+                self.mix_button(r(b.right() - 76., y, 36., 34.), Move(i, 1), "아래", t);
+            }
+            self.mix_button(r(b.right() - 36., y, 36., 34.), Remove(i), "삭제", t);
+        }
+        if !self.music.error.is_empty() {
+            let msg = r(b.x, bar - 40., b.w, 32.);
+            self.canvas.panel(msg, 9., t.bg);
+            self.canvas.center(msg, self.music.error, 13., t.ink, true);
+        }
+    }
+    fn music_form(&mut self, b: Rect, t: Theme) {
+        let f = self.music.form.as_ref().unwrap();
+        let song = f.entry.youtube.is_some();
+        let heading = if f.index.is_none() {
+            "큐레이션 제목"
+        } else if song {
+            "YouTube 곡"
+        } else {
+            "글 쓰기"
+        };
+        let w = b.w.min(580.);
+        let h = b.h.min(if song {
+            266.
+        } else if f.index.is_none() {
+            208.
+        } else {
+            460.
+        });
+        let x = b.x + (b.w - w) / 2.;
+        let y = b.y + (b.h - h) / 2.;
+        let bottom = y + h;
+        self.canvas.text(r(x, y, w, 30.), heading, 18., t.ink, true);
+        let ht = if song {
+            ((h - 108.) / 2.).min(62.)
+        } else {
+            h - 99.
+        };
+        for url in [false, true] {
+            if url && !song {
+                break;
+            }
+            let f = self.music.form.as_ref().unwrap();
+            let text = if url {
+                f.entry.youtube.as_deref().unwrap()
+            } else {
+                &f.entry.text
+            };
+            let label = if url {
+                "유튜브 주소"
+            } else if song {
+                "아티스트와 곡명"
+            } else {
+                "내용 입력"
+            };
+            let area = r(x, y + 36. + if url { ht + 8. } else { 0. }, w, ht);
+            let active = f.url == url;
+            let mut shown = if text.is_empty() {
+                label.to_string()
+            } else {
+                text.to_owned()
+            };
+            if active {
+                shown.insert(f.cursor, '|');
+            }
+            self.canvas
+                .panel(area, 11., if active { t.accent } else { t.line });
+            self.canvas.panel(area.inset(1.), 10., t.bg);
+            let body = area.inset(9.);
+            let height = if active {
+                self.canvas
+                    .body(body, &shown[..f.cursor + 1], 14., t.ink, false, f32::MAX)
+            } else {
+                0.
+            };
+            self.canvas.body(
+                body,
+                &shown,
+                14.,
+                if text.is_empty() { t.muted } else { t.ink },
+                false,
+                (height - body.h).max(0.),
+            );
+            self.add(Some(MUSIC), area, Op::Mix(Field(url)), label);
+        }
+        self.canvas.text(
+            r(x, bottom - 62., w, 22.),
+            self.music.error,
+            12.,
+            t.ink,
+            true,
+        );
+        self.mix_button(r(x, bottom - 38., 64., 38.), Clear, "지우기", t);
+        self.mix_button(r(x + w - 140., bottom - 38., 64., 38.), Discard, "취소", t);
+        self.mix_button(r(x + w - 70., bottom - 38., 70., 38.), Apply, "완료", t);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn youtube_only() {
+        for s in [
+            "https://youtu.be/Ab_cd-01234?si=demo",
+            "https://music.youtube.com/watch?list=demo&v=Ab_cd-01234",
+            "https://www.youtube.com/shorts/Ab_cd-01234",
+        ] {
+            assert_eq!(
+                video(s).as_deref(),
+                Some("https://www.youtube.com/watch?v=Ab_cd-01234")
+            );
+        }
+        for s in [
+            "javascript:alert(1)",
+            "https://youtube.com.evil/watch?v=Ab_cd-01234",
+            "https://youtu.be/123",
+            "https://youtu.be/Ab_cd-0123/",
+        ] {
+            assert!(video(s).is_none());
+        }
+    }
+    #[test]
+    fn local_copy_round_trip() {
+        let mut data = vec![];
+        for s in [
+            "music/night.json",
+            include_str!("../content/music/night.json"),
+        ] {
+            data.extend((s.len() as u32).to_le_bytes());
+            data.extend(s.as_bytes());
+        }
+        let mut os = Desktop::new("/music/", &data, true);
+        os.music_action(Open(0));
+        os.music_action(Edit);
+        os.music_action(Add(false));
+        for ch in ["가", "Enter", "다", "ArrowLeft", "나"] {
+            os.music_key(ch);
+        }
+        os.music_action(Apply);
+        os.music_action(Move(5, -1));
+        os.music_action(Remove(5));
+        os.music_action(Save);
+        assert_eq!(os.music.selected, Some(1));
+        os.music_action(Export);
+        let copy: Mix = serde_json::from_str(&os.take_mix_export()).unwrap();
+        assert!(copy.valid());
+        assert_eq!(copy.blocks[4].text, "가\n나다");
+        assert_ne!(copy.blocks[4].text, os.music.mixes[0].blocks[4].text);
+        os.music_action(Back);
+        assert!(os.music.selected.is_none());
+    }
+}

@@ -1,5 +1,7 @@
 mod gallery;
+mod music;
 mod notes;
+mod storage;
 #[derive(Default)]
 struct Notes {
     index: bool,
@@ -66,6 +68,7 @@ pub struct Desktop {
     scroll: Vec<f32>,
     limit: f32,
     swipe: Option<(usize, f32)>,
+    music: music::Music,
     gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
@@ -131,6 +134,7 @@ impl Desktop {
             focus: None,
             notes: Notes::default(),
             gallery: gallery::Gallery::mount(data),
+            music: music::Music::mount(data),
             selected,
             posts,
             folders,
@@ -184,7 +188,9 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
-        if path == "/gallery/" {
+        if path == "/music/" {
+            desktop.launch(MUSIC);
+        } else if path == "/gallery/" {
             desktop.launch(GALLERY);
         } else if path == "/dev/" {
             desktop.launch(READER);
@@ -347,6 +353,11 @@ impl Desktop {
         self.canvas.size.1
     }
     pub fn active(&self) -> usize {
+        if self.wm.visible(MUSIC)
+            && (self.wm.front == MUSIC || !(self.wm.visible(READER) || self.wm.visible(GALLERY)))
+        {
+            return self.posts.len() + 3;
+        }
         if self.wm.visible(GALLERY) && (self.wm.front == GALLERY || !self.wm.visible(READER)) {
             return self.posts.len() + 2;
         }
@@ -364,6 +375,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Mix(action) => self.music.label(action, hit.name),
             Op::Album(i) => self.gallery.albums[i].title.clone(),
             Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
@@ -465,9 +477,11 @@ impl Desktop {
                 self.pressed = op;
                 self.swipe = hit
                     .filter(|b| {
-                        b.op == Op::Body
-                            && (b.win == Some(READER)
-                                || (b.win == Some(GALLERY) && self.gallery.info))
+                        (b.win == Some(MUSIC)
+                            && matches!(b.op, Op::Body | Op::Mix(music::Action::Track(_))))
+                            || b.op == Op::Body
+                                && (b.win == Some(READER)
+                                    || (b.win == Some(GALLERY) && self.gallery.info))
                     })
                     .and_then(|b| b.win.map(|win| (win, y)));
                 self.focus = None;
@@ -492,7 +506,13 @@ impl Desktop {
                         self.invalidate();
                     }
                 } else if let Some((win, previous)) = self.swipe {
-                    if win == GALLERY {
+                    if win == MUSIC {
+                        if !self.moved && (previous - y).abs() < 4. {
+                            return;
+                        }
+                        self.music_scroll(previous - y);
+                        self.moved = true;
+                    } else if win == GALLERY {
                         self.gallery_scroll(previous - y);
                     } else {
                         self.scroll_by(previous - y);
@@ -520,6 +540,7 @@ impl Desktop {
                     return;
                 }
                 if self.moved {
+                    self.swipe = None;
                     self.pressed = None;
                     self.moved = false;
                     return;
@@ -530,6 +551,9 @@ impl Desktop {
                 } else if self.pressed == op {
                     if let Some(b) = hit {
                         self.run(b);
+                        if matches!(b.op, Op::Mix(music::Action::Field(_))) {
+                            self.music_cursor(b.area, x, y);
+                        }
                     } else {
                         self.menu = 0;
                     }
@@ -559,7 +583,8 @@ impl Desktop {
         }
     }
     pub fn accepts_text(&self) -> bool {
-        self.gallery_input()
+        self.music_input()
+            || self.gallery_input()
             || self.note_input()
             || self.menu == 1
             || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
@@ -568,6 +593,10 @@ impl Desktop {
         let f = self.wm.front;
         if alt {
             self.menu = 0;
+        }
+        if !alt && self.menu == 0 && f == MUSIC && self.wm.visible(f) && self.music_key(key) {
+            self.invalidate();
+            return true;
         }
         if !alt && self.menu == 0 && f == GALLERY && self.wm.visible(f) && self.gallery_key(key) {
             self.invalidate();
@@ -638,6 +667,7 @@ impl Desktop {
             ("4", true) => self.launch(MONITOR),
             ("5", true) => self.launch(PREFS),
             ("6", true) => self.launch(GALLERY),
+            ("7", true) => self.launch(MUSIC),
             ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
             ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
@@ -666,6 +696,9 @@ impl Desktop {
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
         let win = self.at(x, y).and_then(|b| b.win);
+        if win == Some(MUSIC) {
+            self.music_scroll(dy);
+        }
         if win == Some(GALLERY) {
             self.gallery_scroll(dy);
         }
@@ -678,6 +711,9 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.active() == self.posts.len() + 3 {
+            return "/music/".into();
+        }
         if self.active() == self.posts.len() + 2 {
             return "/gallery/".into();
         }
@@ -696,6 +732,15 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if path == "/music/" {
+            self.launch(MUSIC);
+            self.menu = 0;
+            self.invalidate();
+            return;
+        }
+        if self.wm.visible(MUSIC) {
+            self.wm.hide(MUSIC, false);
+        }
         if path == "/gallery/" {
             self.launch(GALLERY);
             self.menu = 0;
@@ -763,7 +808,7 @@ impl Desktop {
     fn matches(&self) -> Vec<Op> {
         let term = self.query.to_lowercase();
         let aliases = [
-            "files", "reader", "terminal", "monitor", "settings", "gallery",
+            "files", "reader", "terminal", "monitor", "settings", "gallery", "music",
         ];
         let mut results = Vec::new();
         for (index, name) in APPS.iter().enumerate() {
@@ -808,6 +853,7 @@ impl Desktop {
                         self.launch(app)
                     }
                 }
+                Effect::Mix(i) => self.music.navigate(i),
                 Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
@@ -1038,6 +1084,7 @@ impl Desktop {
             }
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Notes => self.show_notes(),
+            Op::Mix(action) => self.music_action(action),
             Op::Album(i) => self.dispatch(GALLERY, abi::FOLDER, i as i32),
             Op::Photo(i) => self.dispatch(GALLERY, abi::OPEN, i as i32),
             Op::GalleryBack => self.dispatch(GALLERY, abi::BACK, 0),

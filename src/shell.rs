@@ -47,12 +47,12 @@ impl Desktop {
                 t.ink,
                 true,
             );
-            let slot = (content - 22.) / 3.;
+            let slot = (content - 22.) / 4.;
             for (idx, &name) in APPS.iter().enumerate() {
                 let op = Op::Launch(idx);
                 let area = r(
-                    x + 11. + slot * (idx % 3) as f32,
-                    a.y + 39. + (idx / 3) as f32 * 87.,
+                    x + 11. + slot * (idx % 4) as f32,
+                    a.y + 39. + (idx / 4) as f32 * 87.,
                     slot,
                     84.,
                 );
@@ -65,6 +65,7 @@ impl Desktop {
                     .center(r(area.x, area.y + 55., slot, 25.), name, 13., t.ink, false);
                 self.add(None, area, op, name);
             }
+            let slot = (content - 22.) / 3.;
             let recent_y = a.y + 217.;
             if height > 330. && !self.posts.is_empty() {
                 self.canvas

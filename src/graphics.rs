@@ -363,6 +363,26 @@ impl Canvas {
     pub fn center(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
         self.typeset(a, s, size, c, bold, true, false, 0.);
     }
+    pub fn body_hit(&mut self, area: Rect, text: &str, size: f32, x: f32, y: f32) -> usize {
+        let z = self.scale;
+        let mut b = Buffer::new(&mut self.fonts, Metrics::new(size * z, size * 1.7 * z));
+        b.set_size(&mut self.fonts, Some(area.w * z), None);
+        b.set_text(
+            &mut self.fonts,
+            text,
+            &Attrs::new().family(Family::SansSerif),
+            Shaping::Advanced,
+        );
+        let Some(cursor) = b.hit((x - area.x).max(0.) * z, (y - area.y).max(0.) * z) else {
+            return text.len();
+        };
+        let prefix: usize = text
+            .split_inclusive('\n')
+            .take(cursor.line)
+            .map(str::len)
+            .sum();
+        (prefix + cursor.index).min(text.len())
+    }
     pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool, offset: f32) -> f32 {
         self.typeset(a, s, size, c, bold, false, true, offset)
     }

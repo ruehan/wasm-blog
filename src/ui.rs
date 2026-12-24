@@ -255,6 +255,7 @@ impl Desktop {
                     "작업 관리자 닫기",
                     "설정 닫기",
                     "갤러리 닫기",
+                    "음악 큐레이션 닫기",
                 ],
             ),
             (
@@ -266,6 +267,7 @@ impl Desktop {
                     "작업 관리자 최대화",
                     "설정 최대화",
                     "갤러리 최대화",
+                    "음악 큐레이션 최대화",
                 ],
             ),
             (
@@ -277,6 +279,7 @@ impl Desktop {
                     "작업 관리자 최소화",
                     "설정 최소화",
                     "갤러리 최소화",
+                    "음악 큐레이션 최소화",
                 ],
             ),
         ]
@@ -350,6 +353,7 @@ impl Desktop {
                 READER => self.article(a, t),
                 TERM => self.console(a),
                 GALLERY => self.gallery_window(a, t),
+                MUSIC => self.music_window(a, t),
                 _ => self.settings_window(i, frame, t),
             }
         }
@@ -506,7 +510,7 @@ impl Desktop {
                     } else if self.hover == Some(Op::Folder(id)) {
                         self.canvas.alpha(row, 8., t.ink, 15);
                     }
-                    self.canvas.icon(6, row.x + 19., row.y + 17., 19.);
+                    self.canvas.icon(0, row.x + 19., row.y + 17., 19.);
                     self.canvas.text(
                         r(row.x + 38., row.y, row.w - 42., 34.),
                         path.trim_end_matches('/'),
@@ -680,7 +684,7 @@ impl Desktop {
             }
             let (icon, name, sub) = match op {
                 Op::Folder(idx) => (
-                    6,
+                    0,
                     self.folders[idx]
                         .trim_end_matches('/')
                         .rsplit('/')
@@ -1142,6 +1146,7 @@ impl Desktop {
                 .get(self.selected)
                 .map(|p| p.source.clone())
                 .unwrap_or_else(|| "문서 없음".into()),
+            MUSIC => self.music.description(),
             TERM => format!(
                 "{}\n{}{}",
                 self.terminal.lines.join("\n"),

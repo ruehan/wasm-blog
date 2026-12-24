@@ -4,15 +4,6 @@ use exif::{In, Tag};
 use std::{borrow::Cow, cell::OnceCell, collections::BTreeMap, io::Cursor};
 use tiny_skia::{IntSize, Pixmap};
 
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(catch,js_namespace=localStorage,js_name=getItem)]
-    fn read_caption(key: &str) -> Result<Option<String>, JsValue>;
-    #[wasm_bindgen(catch,js_namespace=localStorage,js_name=setItem)]
-    fn store_caption(key: &str, value: &str) -> Result<(), JsValue>;
-}
-
 struct Caption {
     #[cfg(target_arch = "wasm32")]
     key: String,
@@ -23,7 +14,7 @@ impl Caption {
         #[cfg(target_arch = "wasm32")]
         let key = format!("galpi:caption:{}", _key);
         #[cfg(target_arch = "wasm32")]
-        let local = read_caption(&key).ok().flatten();
+        let local = storage::load(&key).ok().flatten();
         #[cfg(target_arch = "wasm32")]
         let text = local.as_deref().unwrap_or(text);
         Self {
@@ -209,7 +200,7 @@ impl Gallery {
     pub fn save(&mut self) {
         if let Some(text) = self.draft.take() {
             #[cfg(target_arch = "wasm32")]
-            if store_caption(&self.caption().key, &text).is_err() {
+            if storage::save(&self.caption().key, &text).is_err() {
                 self.failed = true;
                 self.draft = Some(text);
                 return;

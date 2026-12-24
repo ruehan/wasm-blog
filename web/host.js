@@ -18,6 +18,15 @@ input.setAttribute("aria-label", "텍스트 입력");
 input.style.cssText =
   "position:fixed;left:0;top:0;width:1px;opacity:0;pointer-events:none;font-size:16px";
 root.append(input);
+input.onpaste = (e) => {
+  if (!os.music_editing()) return;
+  e.preventDefault();
+  for (const ch of e.clipboardData
+    .getData("text/plain")
+    .replace(/\r\n?/g, "\n"))
+    os.key(ch, false);
+  wake();
+};
 input.oninput = (event) => {
   if (event.isComposing) return;
   for (const ch of input.value) os.key(ch, false);
@@ -307,6 +316,17 @@ root.onwheel = (e) => {
   wake();
 };
 function openLink() {
+  const mix = os.take_mix_export();
+  if (mix) {
+    const file = URL.createObjectURL(
+      new Blob([mix], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = file;
+    a.download = "curation.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(file), 1000);
+  }
   const url = os.take_link();
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }

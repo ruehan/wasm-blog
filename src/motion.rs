@@ -8,7 +8,7 @@ pub(super) struct Motion {
     pub panel: f32,
     pub list: bool,
     pub space: f32,
-    pub apps: [f32; 9],
+    pub apps: [f32; 10],
     pub previous: usize,
     pub direction: f32,
     pub fade: f32,

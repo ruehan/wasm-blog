@@ -27,7 +27,8 @@ function snapshot() {
       if (entry.isDirectory()) visit(new URL(file.href + "/"), path + "/");
       else if (
         entry.isFile() &&
-        (/\.(md|png)$/.test(path) ||
+        (/^music\/[^/]+\.json$/.test(path) ||
+          /\.(md|png)$/.test(path) ||
           /^gallery\/.+\.(txt|jpe?g|png)$/i.test(path))
       ) {
         append(Buffer.from(path));
