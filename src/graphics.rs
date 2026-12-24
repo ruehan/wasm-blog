@@ -95,14 +95,17 @@ impl Canvas {
         self.backdrop = Some(std::mem::replace(&mut self.buf, layer));
     }
     pub fn end_layer(&mut self, area: Rect, x: f32, y: f32, progress: f32) {
-        let background = self.backdrop.take().expect("begin_layer before end_layer");
-        let layer = std::mem::replace(&mut self.buf, background);
         let scale = 0.14 + 0.86 * progress;
         let dx = (1. - progress) * (x - 0.14 * (area.x + area.w * 0.5));
         let dy = (1. - progress) * (y - 0.14 * (area.y + area.h * 0.5));
+        self.composite(scale, dx, dy, progress.sqrt());
+    }
+    pub fn composite(&mut self, scale: f32, dx: f32, dy: f32, opacity: f32) {
+        let background = self.backdrop.take().expect("begin_layer before composite");
+        let layer = std::mem::replace(&mut self.buf, background);
         let transform = Transform::from_row(scale, 0., 0., scale, dx * self.scale, dy * self.scale);
         let paint = tiny_skia::PixmapPaint {
-            opacity: progress.sqrt(),
+            opacity,
             quality: tiny_skia::FilterQuality::Bilinear,
             ..Default::default()
         };
@@ -386,6 +389,16 @@ impl Canvas {
 
 impl Canvas {
     pub fn picture(&mut self, source: &Pixmap, area: Rect, clip: Rect, radius: f32) {
+        self.blend_picture(source, area, clip, radius, 1.);
+    }
+    pub fn blend_picture(
+        &mut self,
+        source: &Pixmap,
+        area: Rect,
+        clip: Rect,
+        radius: f32,
+        opacity: f32,
+    ) {
         use tiny_skia::{FilterQuality, Pattern, SpreadMode};
         let transform = Transform::from_row(
             area.w / source.width() as f32,
@@ -400,7 +413,7 @@ impl Canvas {
                 source.as_ref(),
                 SpreadMode::Pad,
                 FilterQuality::Bilinear,
-                1.,
+                opacity,
                 transform,
             ),
             ..Default::default()

@@ -160,7 +160,23 @@ impl Desktop {
                 Op::Search => self.menu == 1,
                 _ => matches!(self.menu, 5 | 6),
             };
+            let lift = self.lift[i];
+            let down = self.pressed == Some(op);
+            let size = if down {
+                size * 0.91
+            } else {
+                size * (1. + 0.15 * lift)
+            };
+            let y = if down { y + 1. } else { y - lift * 7. };
             let b = r(x - size / 2., y - size / 2., size, size);
+            if lift > 0.02 {
+                self.canvas.alpha(
+                    r(x - size * 0.4, y + size * 0.45, size * 0.8, 7.),
+                    3.5,
+                    0x1e4565,
+                    (lift * 50.) as u8,
+                );
+            }
             if i == 0 {
                 card(&mut self.canvas, b, t);
                 for n in [-5., 0., 5.] {
@@ -168,12 +184,27 @@ impl Desktop {
                         .line(&[(x - 8., y + n), (x + 8., y + n)], 1.6, t.ink);
                 }
             } else {
-                self.canvas
-                    .icon([8, 0, 1, 2, 3, 4, 7][i], x, y - self.lift[i] * 2., size);
+                self.canvas.icon([8, 0, 1, 2, 3, 4, 7][i], x, y, size);
             }
-            if active || self.hot(op) {
+            if active || self.hot_at(op, a) {
                 self.canvas
                     .alpha(b, 10., ACCENTS[self.accent], if active { 55 } else { 26 });
+            }
+            if !down && self.hot_at(op, a) && (!self.wm.motion || lift > 0.91) {
+                let label = match op {
+                    Op::Dock(id) => APPS[id],
+                    Op::Search => "검색",
+                    _ => "대시보드",
+                };
+                let width = label.chars().count() as f32 * 12. + 22.;
+                let tooltip = r(
+                    (x - width / 2.).clamp(4., w - width - 4.),
+                    h - 99.,
+                    width,
+                    26.,
+                );
+                self.canvas.alpha(tooltip, 9., 0x11273c, 221);
+                self.canvas.center(tooltip, label, 12., WHITE, false);
             }
             if let Op::Dock(n) = op
                 && self.kernel.info(n).is_some()
@@ -226,12 +257,17 @@ impl Desktop {
         if w >= 340. {
             let bar = r(x + w * 0.5 - 72., a.y + 10., 144., 35.);
             self.canvas.alpha(bar, 17.5, t.ink, 23);
+            self.canvas.alpha(
+                r(bar.x + 48. * self.motion.space, bar.y, 48., 35.).inset(2.5),
+                15.,
+                t.bg,
+                215,
+            );
             for i in 0..3 {
                 let cell = r(bar.x + i as f32 * 48., bar.y, 48., 35.);
                 let active = i == self.wm.space;
-                if active || self.hot(Op::Space(i)) {
-                    self.canvas
-                        .alpha(cell.inset(2.5), 15., t.bg, if active { 215 } else { 87 });
+                if !active && self.hot(Op::Space(i)) {
+                    self.canvas.alpha(cell.inset(2.5), 15., t.bg, 87);
                 }
                 self.canvas.center(
                     cell,
@@ -317,6 +353,21 @@ impl Desktop {
                     false,
                 );
             }
+            let pulse = self
+                .motion
+                .bookmark
+                .filter(|(idx, _)| *idx == i)
+                .map_or(0., |(_, phase)| (phase * std::f32::consts::PI).sin());
+            if pulse > 0. {
+                c.alpha(
+                    r(cx - 12., cy - 12., 24., 24.),
+                    12.,
+                    t.accent,
+                    (pulse * 56.) as u8,
+                );
+            }
+
+            let cy = cy - 4. * pulse;
             c.line(
                 &[
                     (cx - 5., cy + 7.),
@@ -346,7 +397,7 @@ impl Desktop {
     fn app_panel(&mut self, a: Rect, t: Theme) {
         card(&mut self.canvas, a, t);
         title(&mut self.canvas, a, t, "앱");
-        let list = self.menu == 6;
+        let list = self.motion.list;
         for i in 0..2 {
             let b = r(a.right() - 135. + i as f32 * 61., a.y + 10., 57., 27.);
             let name = ["고정됨", "앱 목록"][i];
@@ -402,8 +453,24 @@ impl Desktop {
             } else {
                 name
             };
-            if self.hot(op) {
-                self.canvas.alpha(b, 9., t.selected, 145);
+            let hot = self.hot_at(op, b);
+            let target = if hot && self.wm.motion { 1. } else { 0. };
+            self.animating |= animate(&mut self.motion.apps[i], target, self.motion.rate);
+            let hover = self.motion.apps[i];
+            let down = self.pressed == Some(op);
+            if hot || down || hover > 0. {
+                self.canvas.alpha(
+                    b.inset(2.),
+                    11.,
+                    t.selected,
+                    if down {
+                        225
+                    } else if self.wm.motion {
+                        (hover * 158.) as u8
+                    } else {
+                        145
+                    },
+                );
             }
             if list {
                 self.canvas
@@ -413,8 +480,14 @@ impl Desktop {
             } else {
                 let size = (dx - 13.).min(48.).min(dy - 25.).max(13.);
                 let offset = (dy - size - 22.).max(0.) * 0.5;
-                self.canvas
-                    .icon(id, b.x + dx / 2., b.y + offset + size / 2. + 1., size);
+                let zoom = if down { 0.88 } else { 1. + hover * 0.085 };
+                let rise = if down { -1. } else { hover * 3. };
+                self.canvas.icon(
+                    id,
+                    b.x + dx / 2.,
+                    b.y + offset + size / 2. + 1. - rise,
+                    size * zoom,
+                );
                 self.canvas.center(
                     r(b.x, b.y + offset + size + 5., dx, 17.),
                     name,
@@ -448,12 +521,45 @@ impl Desktop {
         );
         self.add(None, b, Op::Calendar, "오늘 날짜");
         let b = r(a.x, a.y + dy + 12., a.w, a.h - dy - 12.);
-        let img = self
-            .posts
-            .get(self.preview)
-            .and_then(picture)
-            .unwrap_or(&self.photos[0]);
-        cover(&mut self.canvas, img, b, 12.);
+        let fade = self.motion.fade;
+        let mix = fade * fade * (3. - 2. * fade);
+        let offset = self.motion.offset;
+        for (id, shift, opacity) in [
+            (
+                self.motion.previous,
+                -self.motion.direction * mix * 34. + offset,
+                1.,
+            ),
+            (
+                self.preview,
+                self.motion.direction * (1. - mix) * 34. + offset,
+                mix,
+            ),
+        ]
+        .into_iter()
+        .skip(usize::from(fade >= 1.))
+        {
+            let img = self
+                .posts
+                .get(id)
+                .and_then(picture)
+                .unwrap_or(&self.photos[0]);
+            let zoom =
+                ((b.w + 2. * shift.abs()) / img.width() as f32).max(b.h / img.height() as f32);
+            let (iw, ih) = (img.width() as f32 * zoom, img.height() as f32 * zoom);
+            self.canvas.blend_picture(
+                img,
+                r(
+                    b.x + (b.w - iw) * 0.5 + shift,
+                    b.y + (b.h - ih) * 0.5,
+                    iw,
+                    ih,
+                ),
+                b,
+                12.,
+                opacity,
+            );
+        }
         self.canvas.alpha(b, 12., 0x0d2238, 22);
         let controls = r(b.x + 6., b.bottom() - 42., b.w - 12., 36.);
         self.canvas.glass(controls, 10., 0x102138, 135);
@@ -467,6 +573,15 @@ impl Desktop {
         self.add(None, b, Op::Resume, "문서 열기");
         for i in 0..2 {
             let cell = r(b.right() - 86. + i as f32 * 40., b.bottom() - 45., 40., 42.);
+            let op = Op::Preview(if i == 0 { -1 } else { 1 });
+            if self.hot(op) || self.pressed == Some(op) {
+                self.canvas.alpha(
+                    cell.inset(5.),
+                    8.,
+                    WHITE,
+                    if self.pressed == Some(op) { 85 } else { 43 },
+                );
+            }
             self.canvas
                 .center(cell, if i == 0 { "‹" } else { "›" }, 21., WHITE, true);
             self.add(
@@ -503,13 +618,33 @@ impl Desktop {
                 if on { t.selected } else { t.bg },
                 if on { 220 } else { 141 },
             );
+            if self.hot(op) || self.pressed == Some(op) {
+                self.canvas.alpha(
+                    cell.inset(2.),
+                    9.,
+                    t.accent,
+                    if self.pressed == Some(op) { 72 } else { 29 },
+                );
+            }
             self.canvas.center(cell, name, 11.5, t.ink, false);
             self.add(None, cell, op, name);
         }
         let b = r(a.x, b.bottom() + 12., a.w, a.h - b.h - 12.);
         card(&mut self.canvas, b, t);
         title(&mut self.canvas, b, t, "Wasm 시스템");
-        let (kb, events) = self.samples.back().copied().unwrap_or_default();
+        let sample = self
+            .motion
+            .pointer
+            .filter(|&(x, y)| b.has(x, y) && y > b.y + 36.)
+            .map(|(x, _)| {
+                let fraction = ((x - b.x - 14.) / (b.w - 28.)).clamp(0., 1.);
+                (fraction * self.samples.len().saturating_sub(1) as f32).round() as usize
+            });
+        let (kb, events) = sample
+            .and_then(|idx| self.samples.get(idx))
+            .or_else(|| self.samples.back())
+            .copied()
+            .unwrap_or_default();
         let dy = (b.h - 40.) / 2.;
         for (i, (name, value, color)) in [
             (
@@ -572,8 +707,12 @@ impl Desktop {
                 c.fill(&path, color, 43);
             }
             c.line(&trace, 1.8, color);
-            let (x, y) = trace[trace.len() - 1];
-            c.circle(x, y, 2.4, color);
+            let (x, y) = trace[sample.unwrap_or(trace.len() - 1)];
+            if sample.is_some() {
+                c.alpha(r(x - 0.6, graph.y + 3., 1.2, graph.h - 6.), 0., color, 96);
+                c.circle(x, y, 4.5, WHITE);
+            }
+            c.circle(x, y, if sample.is_some() { 3.2 } else { 2.4 }, color);
         }
         self.add(None, b, Op::Launch(MONITOR), "프로세스 보기");
     }

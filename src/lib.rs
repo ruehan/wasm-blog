@@ -1,4 +1,5 @@
 mod kernel;
+mod motion;
 mod settings;
 mod shell;
 mod terminal;
@@ -42,6 +43,7 @@ pub struct Desktop {
     palette: usize,
     accent: usize,
     shortcuts: bool,
+    motion: motion::Motion,
     lift: [f32; design::DOCK.len()],
     terminal: terminal::Terminal,
     context: (f32, f32),
@@ -111,6 +113,11 @@ impl Desktop {
             palette: 0,
             accent: 3,
             shortcuts: false,
+            motion: motion::Motion {
+                fade: 1.,
+                space: 1.,
+                ..Default::default()
+            },
             lift: [0.; design::DOCK.len()],
             terminal: Default::default(),
             context: (0., 0.),
@@ -150,6 +157,7 @@ impl Desktop {
         let w = w.clamp(300., 3840.);
         let h = h.clamp(440., 2160.);
         let scale = dpr.clamp(1., 2.).min((3_000_000. / (w * h)).sqrt());
+        self.motion.drag = None;
         self.wm.size(w, h);
         self.reveal = std::array::from_fn(|i| u8::from(self.wm.visible(i)) as f32);
         self.canvas.resize(w, h, scale, self.wallpaper);
@@ -192,8 +200,19 @@ impl Desktop {
         let step = 1. - (-dt / 44.).exp();
         self.animating = self.wm.tick(step);
         let rate = if self.wm.motion { step } else { 1. };
+        self.tick_shell(dt, rate);
         for (i, op) in design::DOCK.iter().enumerate() {
-            let target = if matches!(self.menu, 0 | 5 | 6) && self.hot(*op) {
+            let target = if self.wm.motion
+                && matches!(self.menu, 0 | 5 | 6)
+                && self.hot_at(
+                    *op,
+                    r(
+                        design::dock_x(self.wm.w, i) - design::dock_step(self.wm.w) * 0.5,
+                        self.wm.h - 67.,
+                        design::dock_step(self.wm.w),
+                        64.,
+                    ),
+                ) {
                 1.
             } else {
                 0.
@@ -316,6 +335,7 @@ impl Desktop {
         s.into()
     }
     pub fn leave(&mut self) {
+        self.motion.pointer = None;
         self.dirty |= self.hover.take().is_some();
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
@@ -326,6 +346,10 @@ impl Desktop {
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
+        self.motion.pointer = Some((x, y));
+        if phase == 1 && op == Some(Op::Launch(MONITOR)) && matches!(self.menu, 5 | 6) {
+            self.dirty = true;
+        }
         match phase {
             0 => {
                 self.icon_drag = None;
@@ -340,6 +364,9 @@ impl Desktop {
                     self.icon_drag = Some((id, x - area.x, y - area.y));
                     self.selection = Some(id);
                 }
+                self.motion.drag = hit
+                    .filter(|h| h.op == Op::Resume && h.area.h > 65.)
+                    .map(|_| (x, y));
                 self.pressed = op;
                 self.swipe = hit
                     .filter(|b| b.win == Some(READER) && b.op == Op::Body)
@@ -353,7 +380,12 @@ impl Desktop {
                 self.dirty = true;
             }
             1 => {
-                if let Some((id, dx, dy)) = self.icon_drag {
+                if let Some((sx, sy)) = self.motion.drag {
+                    if self.wm.motion && (x - sx).abs() > (y - sy).abs() {
+                        self.motion.offset = ((x - sx) * 0.4).clamp(-32., 32.);
+                        self.dirty = true;
+                    }
+                } else if let Some((id, dx, dy)) = self.icon_drag {
                     let a = self.icon_area(id);
                     if self.moved || (x - dx - a.x).abs() + (y - dy - a.y).abs() > 5. {
                         self.moved = true;
@@ -373,6 +405,11 @@ impl Desktop {
             }
             2 => {
                 self.icon_drag = None;
+                if self.finish_swipe(x, y) {
+                    self.pressed = None;
+                    self.dirty = true;
+                    return;
+                }
                 if self.moved {
                     self.pressed = None;
                     self.moved = false;
@@ -394,6 +431,7 @@ impl Desktop {
             }
             3 => {
                 self.icon_drag = None;
+                self.motion.drag = None;
                 self.wm.end(true);
                 self.pressed = None;
                 self.swipe = None;
@@ -450,12 +488,15 @@ impl Desktop {
             }
             ("Enter", false) if self.selection.is_some() => self.shortcut(self.selection.unwrap()),
             ("3", true) => self.launch(TERM),
+            ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
+            ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
             ("ArrowLeft", true) => self.wm.switch((self.wm.space + 2) % 3),
             ("Escape", _) => {
                 self.menu = 0;
                 self.pressed = None;
                 self.swipe = None;
+                self.motion.drag = None;
                 self.wm.end(true);
             }
             ("1", true) => self.launch(FILES),
@@ -589,6 +630,7 @@ impl Desktop {
                 Effect::Open(i) => {
                     self.selected = i;
                     self.preview = i;
+                    self.motion.fade = 1.;
                     self.wm.show(READER);
                     self.menu = 0;
                 }
@@ -685,18 +727,14 @@ impl Desktop {
             }
             Op::Save(i) => {
                 self.marks[i] = !self.marks[i];
+                self.motion.bookmark = Some((i, 0.));
                 return;
             }
             Op::Saved => {
                 self.launch(FILES);
                 self.dispatch(FILES, abi::LIST, 1);
             }
-            Op::Preview(d) => {
-                if !self.posts.is_empty() {
-                    self.preview =
-                        (self.preview as i32 + d).rem_euclid(self.posts.len() as i32) as usize;
-                }
-            }
+            Op::Preview(d) => self.turn_preview(d),
             Op::Resume => {
                 if self.posts.is_empty() {
                     self.documents()

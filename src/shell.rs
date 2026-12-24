@@ -144,12 +144,32 @@ impl Desktop {
             self.hits.clear();
             self.add(None, r(0., 0., w, h), Op::None, "");
         }
-        self.dock(t);
-        if self.menu == 0 {
-            return;
-        }
-        if matches!(self.menu, 5 | 6) {
+        let open = matches!(self.menu, 5 | 6);
+        if self.motion.panel > 0. && (open || self.menu == 0) {
+            let phase = self.motion.panel;
+            let start = self.hits.len();
+            if phase < 1. {
+                self.canvas.begin_layer();
+            }
             self.dashboard(t);
+            if phase < 1. {
+                let ease = phase * phase * (3. - 2. * phase);
+                let scale = 0.92 + 0.08 * ease;
+                let dx = (1. - scale) * w * 0.5;
+                let dy = (1. - scale) * (h - 76.) + 32. * (1. - ease);
+                self.canvas.composite(scale, dx, dy, ease);
+                if open {
+                    for hit in &mut self.hits[start..] {
+                        let a = hit.area;
+                        hit.area = r(dx + a.x * scale, dy + a.y * scale, a.w * scale, a.h * scale);
+                    }
+                } else {
+                    self.hits.truncate(start);
+                }
+            }
+        }
+        self.dock(t);
+        if self.menu == 0 || open {
             return;
         }
         if self.menu == 1 {
