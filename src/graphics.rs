@@ -81,7 +81,7 @@ impl Canvas {
         if self.wallpaper.width() != self.buf.width()
             || self.wallpaper.height() != self.buf.height()
         {
-            self.wallpaper = self.buf.clone();
+            self.wallpaper = Pixmap::new(self.buf.width(), self.buf.height()).unwrap();
         }
         crate::wallpaper::paint(&mut self.wallpaper, variant);
     }

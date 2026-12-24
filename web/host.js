@@ -311,9 +311,35 @@ function wake() {
     requestAnimationFrame(draw);
   }
 }
-function resize() {
-  os.resize(root.clientWidth, root.clientHeight, devicePixelRatio);
+let display;
+function resize(entry) {
+  const ratio = devicePixelRatio;
+  const rect = entry?.contentRect ?? root.getBoundingClientRect();
+  const width = Math.round(rect.width * ratio);
+  const height = Math.round(rect.height * ratio);
+  if (!width || !height) return;
+  if (
+    display?.width === width &&
+    display.height === height &&
+    display.ratio === ratio
+  )
+    return;
+  display = { width, height, ratio };
+  generation = -1;
+  os.resize(width / ratio, height / ratio, ratio);
   wake();
+}
+// Changing monitors or browser zoom can change DPR without a CSS resize.
+function watchDensity() {
+  const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+  query.addEventListener(
+    "change",
+    () => {
+      watchDensity();
+      resize();
+    },
+    { once: true },
+  );
 }
 function point(e) {
   const box = root.getBoundingClientRect();
@@ -393,8 +419,14 @@ function clock() {
   wake();
   setTimeout(clock, 60010 - d.getSeconds() * 1000 - d.getMilliseconds());
 }
-new ResizeObserver(resize).observe(root);
-window.onresize = resize;
+const observer = new ResizeObserver(([entry]) => resize(entry));
+observer.observe(root);
+watchDensity();
+// Some hosts change DPR without delivering resize or media query events.
+// Read only the ratio while idle, avoiding a layout read or a redraw.
+setInterval(() => {
+  if (!document.hidden && display?.ratio !== devicePixelRatio) resize();
+}, 1000);
 resize();
 clock();
 connect().catch(() => {

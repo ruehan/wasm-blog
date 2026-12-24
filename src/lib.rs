@@ -18,6 +18,16 @@ use graphics::Canvas;
 use wasm_bindgen::prelude::*;
 use wm::*;
 
+// Fit the minimum workspace on narrow viewports without stretching the
+// framebuffer. The product of each logical dimension and scale stays native.
+fn display_size(w: f32, h: f32, dpr: f32) -> Option<(f32, f32, f32)> {
+    if [w, h, dpr].iter().any(|n| !n.is_finite() || *n <= 0.) {
+        return None;
+    }
+    let fit = (w / 300.).min(h / 440.).min(1.);
+    Some((w / fit, h / fit, dpr * fit))
+}
+
 #[wasm_bindgen]
 pub struct Desktop {
     wm: Manager,
@@ -157,11 +167,11 @@ impl Desktop {
         desktop
     }
     pub fn resize(&mut self, w: f32, h: f32, dpr: f32) {
-        let w = w.clamp(300., 3840.);
-        let h = h.clamp(440., 2160.);
-        let scale = dpr.clamp(1., 2.).min((3_000_000. / (w * h)).sqrt());
-        self.scene.stable = false;
-        self.scene.panel = None;
+        let Some((w, h, scale)) = display_size(w, h, dpr) else {
+            return;
+        };
+        // Discard size-dependent snapshots before allocating the new buffers.
+        self.scene = compositor::Scene::default();
         self.motion.drag = None;
         self.wm.size(w, h);
         self.reveal = std::array::from_fn(|i| u8::from(self.wm.visible(i)) as f32);
@@ -896,5 +906,27 @@ impl Desktop {
 impl Desktop {
     pub fn description(&self) -> String {
         self.readable()
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::display_size;
+
+    #[test]
+    fn native_pixel_size_survives_layout_scaling() {
+        for (w, h, dpr) in [
+            (2560., 1440., 2.),
+            (5120., 2880., 1.),
+            (390., 844., 3.),
+            (1366., 768., 1.25),
+            (844., 390., 3.),
+            (240., 510., 2.),
+        ] {
+            let (lw, lh, z) = display_size(w, h, dpr).unwrap();
+            assert_eq!((lw * z).round(), (w * dpr).round());
+            assert_eq!((lh * z).round(), (h * dpr).round());
+        }
+        assert!(display_size(0., 900., 2.).is_none());
     }
 }
