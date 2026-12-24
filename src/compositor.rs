@@ -250,11 +250,12 @@ impl Desktop {
         }
         let app_hit = |op: Option<Op>| {
             op.is_some_and(|o| {
-                self.scene.apps.as_ref().is_some_and(|patch| {
-                    self.hits
-                        .iter()
-                        .any(|h| h.op == o && patch.area.has(h.area.x + 1., h.area.y + 1.))
-                })
+                !matches!(o, Op::DashboardTab(_))
+                    && self.scene.apps.as_ref().is_some_and(|patch| {
+                        self.hits
+                            .iter()
+                            .any(|h| h.op == o && patch.area.has(h.area.x + 1., h.area.y + 1.))
+                    })
             })
         };
         let dock_hit = |op: Option<Op>| op.is_some_and(|o| design::DOCK.contains(&o));

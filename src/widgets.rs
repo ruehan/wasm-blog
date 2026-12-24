@@ -55,18 +55,6 @@ pub(super) fn dashboard_bounds(w: f32, h: f32) -> Rect {
     let height = height.min(h - 95.);
     r((w - width) / 2., h - 78. - height, width, height)
 }
-fn ribbon(c: &mut Canvas, x: f32, y: f32, size: f32, color: u32) {
-    let mut path = tiny_skia::PathBuilder::new();
-    let w = size * 0.36;
-    let h = size * 0.5;
-    path.move_to(x - w, y - h);
-    path.line_to(x + w, y - h);
-    path.line_to(x + w, y + h);
-    path.line_to(x, y + h * 0.48);
-    path.line_to(x - w, y + h);
-    path.close();
-    c.fill(&path.finish().unwrap(), color, 255);
-}
 impl Desktop {
     pub(super) fn icon_area(&self, id: usize) -> Rect {
         let (x, y) = self.icons[id].unwrap_or((15., 18. + id as f32 * 94.));
@@ -134,7 +122,7 @@ impl Desktop {
                     t.accent,
                     true,
                 );
-                self.canvas.text(
+                self.canvas.title_line(
                     r(b.x + 4., y - 1., b.w - 6., size / 2.),
                     text,
                     12.,
@@ -182,15 +170,17 @@ impl Desktop {
                     (lift * 50.) as u8,
                 );
             }
-            if i == 0 {
-                self.canvas.enamel(b, size * 0.31, 0x44cbc9, 0x2463b6);
-                ribbon(&mut self.canvas, x, y, size * 0.51, WHITE);
-            } else {
-                self.canvas.icon([8, 0, 1, 2, 3, 4, 7][i], x, y, size);
-            }
+            self.canvas.icon([8, 0, 1, 2, 3, 4, 7][i], x, y, size);
             if active || self.hot_at(op, a) {
-                self.canvas
-                    .alpha(b, 10., ACCENTS[self.accent], if active { 55 } else { 26 });
+                self.canvas.alpha(
+                    b,
+                    size * 0.26,
+                    if down { t.ink } else { WHITE },
+                    if down { 45 } else { 24 },
+                );
+            }
+            if active {
+                self.canvas.panel(r(x - 7., h - 9., 14., 3.), 1.5, t.accent);
             }
             if !down && self.hot_at(op, a) && (!self.wm.motion || lift > 0.91) {
                 let label = match op {
@@ -209,9 +199,10 @@ impl Desktop {
                 self.canvas.center(tooltip, label, 12., WHITE, false);
             }
             if let Op::Dock(n) = op
+                && !active
                 && self.kernel.info(n).is_some()
             {
-                self.canvas.panel(r(x - 5., h - 9., 10., 3.), 1.5, t.accent);
+                self.canvas.circle(x, h - 7.5, 1.8, t.muted);
             }
             self.add(
                 None,
@@ -238,7 +229,7 @@ impl Desktop {
         let y = a.y + 53.;
         let w = a.w - 2. * pad;
         let h = a.bottom() - y - pad;
-        ribbon(&mut self.canvas, x + 8., a.y + 29., 19., t.accent);
+        icons::ribbon(&mut self.canvas, x + 8., a.y + 29., 19., t.accent);
         self.canvas.text(
             r(x + 24., a.y + 9., w - 105., 40.),
             "갈피",
@@ -250,20 +241,30 @@ impl Desktop {
             .into_iter()
             .enumerate()
         {
-            let cx = a.right() - pad - 8. - i as f32 * 44.;
+            let cx = a.right() - pad - 14. - i as f32 * 40.;
             let cy = a.y + 29.;
-            let b = r(cx - 21., cy - 21., 42., 42.);
-            if self.hot(op) {
-                self.canvas.alpha(b, 12., t.ink, 14);
+            let b = r(cx - 20., cy - 20., 40., 40.);
+            let hot = self.hot_at(op, b);
+            let close = i == 0;
+            let ink = if close && hot { WHITE } else { t.ink };
+            self.canvas.alpha(
+                b.inset(6.),
+                15.,
+                if close && hot { 0xd74858 } else { t.bg },
+                if hot { 227 } else { 95 },
+            );
+            if close {
+                for dy in [-5., 5.] {
+                    self.canvas
+                        .line(&[(cx - 5., cy - dy), (cx + 5., cy + dy)], 1.6, ink);
+                }
+            } else {
+                self.canvas.quick_symbol(op, cx, cy, ink);
             }
-            let c = &mut self.canvas;
-            let d = if i == 0 { 5.5 } else { 0. };
-            c.line(&[(cx - 6., cy - d), (cx + 6., cy + d)], 1.6, t.ink);
-            c.line(&[(cx + d, cy - 6.), (cx - d, cy + 6.)], 1.6, t.ink);
             self.add(None, b, op, name);
         }
         if w >= 340. {
-            let bar = r(x + w * 0.5 - 72., a.y + 10., 144., 35.);
+            let bar = r(x + w * 0.5 - 72., a.y + 11., 144., 35.);
             self.canvas.alpha(bar, 17.5, t.ink, 23);
             self.canvas.alpha(
                 r(bar.x + 48. * self.motion.space, bar.y, 48., 35.).inset(2.5),
@@ -334,11 +335,15 @@ impl Desktop {
         for i in 0..n {
             let p = &self.posts[i];
             let b = r(a.x + 8., a.y + 41. + i as f32 * dy, a.w - 16., dy);
-            let z = (dy - 10.).min(41.);
+            let z = (dy - 12.).min(46.);
             let cx = b.right() - 14.;
             let cy = b.y + dy * 0.5;
             if self.hot(Op::Result(i)) {
                 self.canvas.alpha(b, 8., t.selected, 145);
+            }
+            if self.hot(Op::Save(i)) {
+                self.canvas
+                    .alpha(r(cx - 14., cy - 14., 28., 28.), 14., t.accent, 38);
             }
             let c = &mut self.canvas;
             if let Some(img) = picture(p) {
@@ -346,18 +351,18 @@ impl Desktop {
             }
             let tx = b.x + z + 11.;
             let tw = cx - tx - 12.;
-            c.text(
+            c.title_line(
                 r(tx, cy - if dy > 50. { 20. } else { 12. }, tw, 24.),
                 &p.title,
-                12.,
+                if a.w >= 234. { 13.5 } else { 12. },
                 t.ink,
-                false,
+                true,
             );
             if dy > 50. {
                 c.text(
                     r(tx, cy + 2., tw, 18.),
                     p.meta.split('·').next_back().unwrap_or("").trim(),
-                    10.5,
+                    11.5,
                     t.muted,
                     false,
                 );
@@ -392,14 +397,30 @@ impl Desktop {
             if self.marks[i] {
                 c.panel(r(cx - 5., cy - 6., 10., 10.), 1., t.accent);
             }
-            c.alpha(r(b.x + 4., b.bottom() - 1., b.w - 8., 1.), 0., t.ink, 18);
+            if i + 1 < n {
+                c.alpha(
+                    r(tx, b.bottom() - 0.5, b.right() - tx - 5., 1.),
+                    0.,
+                    t.ink,
+                    20,
+                );
+            }
             self.add(None, r(b.x, b.y, b.w - 32., dy), Op::Result(i), "글 열기");
             self.add(None, r(cx - 18., b.y, 38., dy), Op::Save(i), "책갈피");
         }
         if bottom > 10. {
             let b = r(a.x + 12., a.bottom() - 43., a.w - 24., 32.);
             card(&mut self.canvas, b, t);
-            self.canvas.center(b, "모든 문서 보기", 12., t.ink, false);
+            if self.hot(Op::Documents) {
+                self.canvas.alpha(b, 10., t.accent, 32);
+            }
+            self.canvas.center(b, "모든 문서 보기", 12., t.accent, true);
+            let (x, y) = (b.right() - 16., b.y + b.h / 2.);
+            self.canvas.line(
+                &[(x - 2., y - 4.), (x + 2., y), (x - 2., y + 4.)],
+                1.5,
+                t.accent,
+            );
             self.add(None, b, Op::Documents, "모든 문서 보기");
         }
     }
@@ -407,15 +428,26 @@ impl Desktop {
         card(&mut self.canvas, a, t);
         title(&mut self.canvas, a, t, "앱");
         let list = self.motion.list;
+        let tabs = r(a.right() - 134., a.y + 8., 122., 30.);
+        self.canvas.alpha(tabs, 15., t.ink, 22);
         for i in 0..2 {
-            let b = r(a.right() - 135. + i as f32 * 61., a.y + 10., 57., 27.);
+            let b = r(tabs.x + 2. + i as f32 * 59., tabs.y + 2., 59., 26.);
             let name = ["고정됨", "앱 목록"][i];
-            self.canvas
-                .panel(b, 6., if (i == 1) == list { t.selected } else { t.head });
-            self.canvas.center(b, name, 11., t.ink, false);
+            let selected = (i == 1) == list;
+            if selected || self.hot(Op::DashboardTab(5 + i as u8)) {
+                self.canvas
+                    .alpha(b, 13., t.bg, if selected { 245 } else { 104 });
+            }
+            self.canvas.center(
+                b,
+                name,
+                11.5,
+                if selected { t.accent } else { t.ink },
+                selected,
+            );
             self.add(
                 None,
-                r(b.x - 2., b.y - 7., b.w + 4., 41.),
+                r(b.x, b.y - 7., b.w, 41.),
                 Op::DashboardTab(5 + i as u8),
                 name,
             );
@@ -507,7 +539,7 @@ impl Desktop {
                 self.canvas.center(
                     r(b.x, b.y + offset + size + 5., dx, 17.),
                     name,
-                    11.,
+                    if dx > 68. { 12. } else { 10.5 },
                     t.ink,
                     false,
                 );
@@ -517,19 +549,23 @@ impl Desktop {
     }
 
     fn photo_panel(&mut self, a: Rect) {
-        let dy = (a.h * 0.32).clamp(78., 116.);
+        let dy = (a.h * 0.32).clamp(86., 116.);
         let b = r(a.x, a.y, a.w, dy);
         cover(&mut self.canvas, &self.photos[2], b, 12.);
         self.canvas.alpha(b, 12., 0xcbf4ff, 106);
+        let cy = b.y + dy * 0.5;
+        let size = (dy * 0.56).min(59.);
+        self.canvas
+            .dial(b.right() - size * 0.5 - 15., cy, self.minutes, size);
         self.canvas.text(
-            r(b.x + 14., b.y + 6., b.w - 26., dy * 0.55),
+            r(b.x + 15., cy - 30., b.w - size - 32., 35.),
             &self.time,
-            21.,
-            0x172f3d,
-            false,
+            27.,
+            0x142e47,
+            true,
         );
         self.canvas.text(
-            r(b.x + 14., b.y + dy * 0.5, b.w - 25., dy * 0.45),
+            r(b.x + 16., cy + 6., b.w - size - 31., 21.),
             &self.date,
             12.,
             0x172f3d,
@@ -577,12 +613,16 @@ impl Desktop {
             );
         }
         self.canvas.alpha(b, 12., 0x0d2238, 22);
-        let controls = r(b.x + 6., b.bottom() - 42., b.w - 12., 36.);
-        self.canvas.glass(controls, 10., 0x102138, 135);
-        self.canvas.text(
+        let controls = r(b.x + 6., b.bottom() - 43., b.w - 12., 38.);
+        self.canvas.glass(controls, 10., 0x102138, 179);
+        let caption = self
+            .posts
+            .get(self.preview)
+            .map_or("미리보기", |p| p.title.as_str());
+        self.canvas.title_line(
             r(b.x + 15., b.bottom() - 39., b.w - 98., 30.),
-            "미리보기",
-            13.,
+            caption,
+            12.5,
             WHITE,
             true,
         );
@@ -598,8 +638,19 @@ impl Desktop {
                     if self.pressed == Some(op) { 85 } else { 43 },
                 );
             }
-            self.canvas
-                .center(cell, if i == 0 { "‹" } else { "›" }, 21., WHITE, true);
+            let x = cell.x + 20.;
+            let y = cell.y + 21.;
+            let sign = if i == 0 { -1. } else { 1. };
+            self.canvas.alpha(cell.inset(7.), 13., WHITE, 29);
+            self.canvas.line(
+                &[
+                    (x - sign * 2., y - 4.),
+                    (x + sign * 2., y),
+                    (x - sign * 2., y + 4.),
+                ],
+                1.8,
+                WHITE,
+            );
             self.add(
                 None,
                 cell,
@@ -642,7 +693,13 @@ impl Desktop {
                     if self.pressed == Some(op) { 72 } else { 29 },
                 );
             }
-            self.canvas.center(cell, name, 11.5, t.ink, false);
+            let ink = if on { t.accent } else { t.ink };
+            let font = if dx >= 90. { 12. } else { 11. };
+            let cx = cell.x + dx * 0.5;
+            let cy = cell.y + sy * 0.5;
+            self.canvas.quick_symbol(op, cx - font * 2. - 2., cy, ink);
+            self.canvas
+                .center(r(cell.x + 17., cell.y, dx - 17., sy), name, font, ink, on);
             self.add(None, cell, op, name);
         }
         let b = r(a.x, b.bottom() + 12., a.w, a.h - b.h - 12.);
@@ -666,9 +723,13 @@ impl Desktop {
             (
                 "선형 메모리",
                 format!("{:.1} MiB", kb as f32 / 1024.),
-                0x00afea,
+                if self.dark { 0x5ad8ff } else { 0x008fc8 },
             ),
-            ("앱 이벤트", format!("{events}건"), 0x9129de),
+            (
+                "앱 이벤트",
+                format!("{events}건"),
+                if self.dark { 0xc5a5ff } else { 0x8051d7 },
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -676,32 +737,44 @@ impl Desktop {
             let y = b.y + 36. + dy * i as f32;
             let c = &mut self.canvas;
             let graph = r(b.x + 12., y, b.w - 24., dy - 6.);
-            c.alpha(graph, 9., t.bg, 124);
+            let compact = graph.w < 144.;
+            let label_h = if compact { 34. } else { 25. };
             c.text(
-                r(graph.x + 6., y + 1., graph.w - 12., 20.),
+                r(graph.x + 3., y, graph.w - 6., 22.),
                 name,
-                11.,
-                t.ink,
-                false,
-            );
-            c.text(
-                r(graph.x + 6., y + 17., graph.w - 12., 15.),
-                &value,
-                10.,
+                11.5,
                 t.muted,
                 false,
             );
+            let number = if compact {
+                r(graph.x + 3., y + 17., graph.w - 6., 17.)
+            } else {
+                r(graph.right() - 79., y, 79., 22.)
+            };
+            if compact {
+                c.text(number, &value, 11., t.ink, true);
+            } else {
+                c.center(number, &value, 12., t.ink, true);
+            }
             let values: Vec<_> = self
                 .samples
                 .iter()
                 .map(|&(mem, ev)| if i == 0 { mem as f32 } else { ev as f32 })
                 .collect();
-            if values.is_empty() || graph.h < 36. {
+            if values.is_empty() || graph.h < label_h + 6. {
                 continue;
             }
             let max = values.iter().copied().fold(1_f32, f32::max);
-            let base = graph.bottom() - 2.;
-            let height = graph.h - 33.;
+            let base = graph.bottom() - 5.;
+            let height = (graph.h - label_h - 6.) * 0.78;
+            for frac in [0., 0.5, 1.] {
+                c.alpha(
+                    r(graph.x + 2., base - height * frac, graph.w - 4., 0.8),
+                    0.,
+                    t.ink,
+                    22,
+                );
+            }
             let point = |j: usize| {
                 let x = graph.x
                     + 2.
@@ -720,12 +793,17 @@ impl Desktop {
             area.line_to(graph.right() - 2., base);
             area.close();
             if let Some(path) = area.finish() {
-                c.fill(&path, color, 43);
+                c.fill(&path, color, 27);
             }
             c.line(&trace, 1.8, color);
             let (x, y) = trace[sample.unwrap_or(trace.len() - 1)];
             if sample.is_some() {
-                c.alpha(r(x - 0.6, graph.y + 3., 1.2, graph.h - 6.), 0., color, 96);
+                c.alpha(
+                    r(x - 0.6, graph.y + label_h, 1.2, graph.h - label_h - 3.),
+                    0.,
+                    color,
+                    96,
+                );
                 c.circle(x, y, 4.5, WHITE);
             }
             c.circle(x, y, if sample.is_some() { 3.2 } else { 2.4 }, color);

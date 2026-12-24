@@ -55,7 +55,7 @@ impl Desktop {
         if self.boot {
             let c = &mut self.canvas;
             c.panel(r(0., 0., w, h), 0., 0x408fba);
-            c.icon(1, w / 2., h / 2. - 19., 62.);
+            c.icon(8, w / 2., h / 2. - 19., 62.);
             c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
             return;
         }

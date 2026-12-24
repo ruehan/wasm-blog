@@ -1,5 +1,6 @@
 mod compositor;
 mod gpu;
+mod icons;
 mod kernel;
 mod motion;
 mod settings;

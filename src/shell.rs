@@ -214,7 +214,7 @@ impl Desktop {
             self.frosted(a, 16.);
             let header = r(a.x + 10., a.y + 10., width - 20., 44.);
             self.canvas.alpha(header, 10., t.bg, 155);
-            self.canvas.icon(7, a.x + 32., a.y + 32., 27.);
+            self.canvas.icon(8, a.x + 32., a.y + 32., 27.);
             self.canvas.text(
                 r(a.x + 54., a.y + 10., width - 110., 44.),
                 "Galpi OS",
@@ -254,7 +254,19 @@ impl Desktop {
                     self.canvas.alpha(b, 10., t.accent, 58);
                 }
                 self.canvas.reflection(b, 10., self.dark);
-                self.canvas.icon(icon, b.x + 20., b.y + b.h / 2., 20.);
+                if matches!(
+                    op,
+                    Op::Dark | Op::Motion | Op::Tile | Op::Wallpaper | Op::Reboot
+                ) {
+                    self.canvas.quick_symbol(
+                        op,
+                        b.x + 20.,
+                        b.y + b.h / 2.,
+                        if on { t.accent } else { t.ink },
+                    );
+                } else {
+                    self.canvas.icon(icon, b.x + 20., b.y + b.h / 2., 20.);
+                }
                 self.canvas
                     .text(r(b.x + 36., b.y, b.w - 39., b.h), title, 12., t.ink, false);
                 self.add(None, b, op, title);

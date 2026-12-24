@@ -55,17 +55,19 @@ impl Desktop {
                         t.ink,
                         true,
                     );
-                    let x = b.right() - 18.;
-                    let y = b.y + step * 0.55;
-                    self.canvas.line(
-                        &[(x - 4., y - 2.), (x, y + 2.), (x + 4., y - 2.)],
-                        1.5,
-                        t.ink,
-                    );
                     continue;
                 }
                 if op == Op::Launch(id) || self.hot(op) {
-                    self.canvas.alpha(b.inset(1.), 10., t.bg, 163);
+                    let selected = op == Op::Launch(id);
+                    self.canvas
+                        .alpha(b.inset(1.), 10., t.bg, if selected { 190 } else { 100 });
+                    if selected {
+                        self.canvas.panel(
+                            r(b.x + 3., b.y + step * 0.28, 3., step * 0.44),
+                            1.5,
+                            t.accent,
+                        );
+                    }
                 }
                 let x = b.x + 21.;
                 let y = b.y + step / 2.;
@@ -134,7 +136,13 @@ impl Desktop {
                         }
                     }
                 }
-                c.text(r(x + 17., b.y, b.w - 39., step), name, 13., t.ink, false);
+                c.text(
+                    r(x + 17., b.y, b.w - 39., step),
+                    name,
+                    13.,
+                    t.ink,
+                    op == Op::Launch(id),
+                );
                 self.add(Some(id), b, op, name);
             }
         }
@@ -213,12 +221,22 @@ impl Desktop {
             }
             self.canvas.enamel(swatch, 10., start, end);
             if dy > 45. {
+                if self.palette == i && swatch.h >= 28. {
+                    let x = swatch.right() - 15.;
+                    let y = swatch.y + 14.;
+                    self.canvas.circle(x, y, 9., 0x223149);
+                    self.canvas.line(
+                        &[(x - 4., y), (x - 1., y + 3.), (x + 4., y - 3.)],
+                        1.7,
+                        WHITE,
+                    );
+                }
                 self.canvas.text(
-                    r(cell.x, swatch.bottom(), cell.w - 14., 20.),
+                    r(cell.x, swatch.bottom() + 1., cell.w - 14., 20.),
                     name,
-                    10.,
+                    if cell.w > 82. { 11.5 } else { 10. },
                     t.ink,
-                    false,
+                    self.palette == i,
                 );
                 self.canvas.panel(
                     r(cell.right() - 12., swatch.bottom() + 8., 12., 5.),

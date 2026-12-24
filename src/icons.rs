@@ -1,0 +1,232 @@
+//! App artwork uses a 40-unit grid at every display density.
+use super::*;
+use design::WHITE;
+use std::f32::consts::TAU;
+
+pub(super) fn ribbon(c: &mut Canvas, x: f32, y: f32, size: f32, color: u32) {
+    let mut path = tiny_skia::PathBuilder::new();
+    let w = size * 0.36;
+    let h = size * 0.5;
+    path.move_to(x - w, y - h);
+    path.line_to(x + w, y - h);
+    path.line_to(x + w, y + h);
+    path.line_to(x, y + h * 0.48);
+    path.line_to(x - w, y + h);
+    path.close();
+    c.fill(&path.finish().unwrap(), color, 255);
+}
+
+impl Canvas {
+    pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
+        let u = d / 40.;
+        let pt = |a: f32, b: f32| (x + u * a, y + u * b);
+        let rect = |a: f32, b: f32, w: f32, h: f32| r(x + u * a, y + u * b, w * u, h * u);
+        let (top, base) = match kind {
+            0 | 6 => (0xffca58, 0xee8427),
+            1 | 10 => (0x61c6ff, 0x3059ce),
+            2 => (0x384b68, 0x0e192f),
+            3 => (0x3ddbbb, 0x007b88),
+            4 => (0x91abc5, 0x455979),
+            7 => (0x46d8f7, 0x006ac6),
+            8 => (0x39c6bd, 0x2159ae),
+            9 => (0xaf91ff, 0x5944cd),
+            11 => (0xff927b, 0xd93461),
+            _ => (0xffffff, 0xe4effa),
+        };
+        let a = rect(-20., -20., 40., 40.);
+        let radius = 10.5 * u;
+        self.alpha(rect(-20., -18.5, 40., 40.), radius, 0x132347, 45);
+        self.enamel(a, radius, top, base);
+        match kind {
+            0 | 6 => {
+                self.panel(rect(-13., -10., 11., 7.), 2.7 * u, 0xfff5cf);
+                self.panel(rect(-13., -7., 26., 17.), 3. * u, 0xffe09a);
+                self.panel(rect(-10., -5., 20., 10.), 1.4 * u, 0xe7ad54);
+                self.panel(rect(-10., -4., 20., 10.), 1.4 * u, WHITE);
+                self.enamel(rect(-13., -2., 26., 13.), 2.8 * u, 0xfffbd8, 0xffce64);
+            }
+            1 | 10 => {
+                self.alpha(rect(-9., -10., 21., 23.), 3. * u, 0x173a97, 100);
+                self.enamel(rect(-11., -12., 21., 23.), 3. * u, WHITE, 0xc7e9ff);
+                self.panel(rect(-8., -12., 1.2, 23.), 0., 0x9cc5ef);
+                for (j, w) in [7., 11., 8.].into_iter().enumerate() {
+                    self.panel(rect(-5., -4. + j as f32 * 4., w, 1.5), 0.75 * u, 0x618dd6);
+                }
+                ribbon(self, x + 4. * u, y - 7.5 * u, 9. * u, 0xff735f);
+            }
+            2 => {
+                self.line(&[pt(-10., -5.), pt(-3., 1.), pt(-10., 7.)], 3.1 * u, WHITE);
+                self.line(&[pt(1., 7.), pt(10., 7.)], 2.8 * u, 0x65efdc);
+                for j in 0..3 {
+                    self.circle(
+                        x + (-11. + j as f32 * 4.) * u,
+                        y - 11. * u,
+                        1.1 * u,
+                        0xa9bacd,
+                    );
+                }
+            }
+            3 => {
+                for (j, ht) in [9., 16., 22., 13.].into_iter().enumerate() {
+                    self.enamel(
+                        rect(-11.5 + j as f32 * 6.3, 11. - ht, 4.2, ht),
+                        2.1 * u,
+                        WHITE,
+                        if j == 2 { 0xe1fff4 } else { 0x80e8dc },
+                    );
+                }
+            }
+            4 => {
+                for j in 0..8 {
+                    let ang = j as f32 * TAU / 8.;
+                    let tick = |r: f32| pt(r * ang.cos(), r * ang.sin());
+                    self.line(&[tick(9.), tick(11.5)], 4.7 * u, 0xf7fbff);
+                }
+                self.circle(x, y, 10.5 * u, 0xf7fbff);
+                self.circle(x, y, 6.7 * u, 0x526d90);
+                self.circle(x, y, 4.2 * u, 0xb9eaff);
+            }
+            7 => {
+                self.line(&[pt(4., 4.), pt(11., 11.)], 4.2 * u, WHITE);
+                self.circle(x - 2. * u, y - 2. * u, 10. * u, WHITE);
+                self.enamel(rect(-9., -9., 14., 14.), 7. * u, 0x9eeeff, 0x248ddb);
+                self.line(&[pt(-6., -3.), pt(-5., -5.), pt(-3., -6.)], 1.5 * u, WHITE);
+            }
+            8 => {
+                self.alpha(rect(-10., -9., 16., 18.), 2.5 * u, WHITE, 70);
+                ribbon(self, x + 1.5 * u, y - u, 23. * u, WHITE);
+            }
+            11 => {
+                self.panel(rect(-11., -11., 22., 23.), 3. * u, 0xffcdca);
+                self.panel(rect(-11., -8., 22., 17.), 2.5 * u, WHITE);
+                self.panel(rect(-8., -8., 1.3, 17.), 0., 0xffcdca);
+                ribbon(self, x + 3. * u, y - 4. * u, 13. * u, 0xe84861);
+            }
+            9 => {
+                self.circle(x, y + u, 11.4 * u, 0xeae5ff);
+                self.circle(x, y + u, 8.9 * u, 0x7055d2);
+                self.line(&[pt(0., -4.5), pt(0., 1.), pt(4., 3.5)], 2.1 * u, WHITE);
+                self.line(&[pt(-2., -12.5), pt(2., -12.5)], 2.4 * u, WHITE);
+                self.line(&[pt(8., -7.), pt(10., -9.)], 2.4 * u, WHITE);
+            }
+            _ => {
+                let mut strip = tiny_skia::PathBuilder::new();
+                strip.move_to(x - d / 2., y - 7. * u);
+                strip.line_to(x - d / 2., y - 9.5 * u);
+                strip.quad_to(x - d / 2., y - d / 2., x - 9.5 * u, y - d / 2.);
+                strip.line_to(x + 9.5 * u, y - d / 2.);
+                strip.quad_to(x + d / 2., y - d / 2., x + d / 2., y - 9.5 * u);
+                strip.line_to(x + d / 2., y - 7. * u);
+                strip.close();
+                self.fill(&strip.finish().unwrap(), 0xf44556, 255);
+                for k in [-8., 8.] {
+                    self.panel(rect(k - 1.2, -17., 2.4, 6.), 1.2 * u, WHITE);
+                }
+                self.center(
+                    rect(-18., -7., 36., 26.),
+                    &self.day.to_string(),
+                    18. * u,
+                    0x213550,
+                    true,
+                );
+            }
+        }
+        if d >= 28. {
+            self.reflection(a, radius, false);
+        }
+    }
+}
+
+impl Canvas {
+    pub fn dial(&mut self, x: f32, y: f32, minutes: u32, size: f32) {
+        let u = size / 48.;
+        let hand = |turn: f32, length: f32| {
+            let angle = TAU * turn;
+            (x + angle.sin() * length * u, y - angle.cos() * length * u)
+        };
+        self.alpha(
+            r(x - 24. * u, y - 22. * u, size, size),
+            size / 2.,
+            0x163058,
+            38,
+        );
+        self.alpha(
+            r(x - 24. * u, y - 24. * u, size, size),
+            size / 2.,
+            WHITE,
+            208,
+        );
+        for i in 0..12 {
+            let t = i as f32 / 12.;
+            self.line(
+                &[hand(t, if i % 3 == 0 { 16. } else { 18. }), hand(t, 19.)],
+                1.4 * u,
+                0x72899b,
+            );
+        }
+        for (period, length, weight) in [(720, 10., 2.8), (60, 15., 2.)] {
+            let tip = hand((minutes % period) as f32 / period as f32, length);
+            self.line(&[(x, y), tip], weight * u, 0x22344e);
+        }
+        self.circle(x, y, 2.3 * u, 0x119ab2);
+    }
+    pub fn quick_symbol(&mut self, op: Op, x: f32, y: f32, ink: u32) {
+        match op {
+            Op::Dark => {
+                let mut p = tiny_skia::PathBuilder::new();
+                p.move_to(x + 1., y - 7.);
+                p.cubic_to(x - 10., y - 6., x - 7., y + 11., x + 4., y + 5.);
+                p.line_to(x + 7., y + 2.);
+                p.cubic_to(x + 1., y + 4., x - 3., y - 2., x + 1., y - 7.);
+                p.close();
+                self.fill(&p.finish().unwrap(), ink, 255);
+            }
+            Op::Tile => {
+                self.panel(r(x - 7., y - 6., 6., 12.), 1.4, ink);
+                for dy in [-6., 1.] {
+                    self.panel(r(x + 1., y + dy, 6., 5.), 1.4, ink);
+                }
+            }
+            Op::Motion => {
+                for dx in [-5., 1.] {
+                    self.line(
+                        &[(x + dx, y - 5.), (x + dx + 5., y), (x + dx, y + 5.)],
+                        2.,
+                        ink,
+                    );
+                }
+            }
+            Op::Wallpaper => {
+                self.line(
+                    &[
+                        (x - 7., y + 5.),
+                        (x - 2., y - 2.),
+                        (x + 1., y + 2.),
+                        (x + 4., y - 1.),
+                        (x + 7., y + 5.),
+                        (x - 7., y + 5.),
+                    ],
+                    1.6,
+                    ink,
+                );
+                self.circle(x + 2., y - 5., 1.8, ink);
+            }
+            Op::Reboot => {
+                let arc: Vec<_> = (0..=20)
+                    .map(|i| {
+                        let a = TAU * (0.12 + 0.76 * i as f32 / 20.);
+                        (x + 6. * a.sin(), y - 6. * a.cos())
+                    })
+                    .collect();
+                self.line(&arc, 1.8, ink);
+                self.line(&[(x, y - 7.), (x, y - 1.)], 1.8, ink);
+            }
+            _ => {
+                for dy in [-4., 4.] {
+                    self.line(&[(x - 7., y + dy), (x + 7., y + dy)], 1.6, ink);
+                    self.circle(x - dy * 0.8, y + dy, 2.6, ink);
+                }
+            }
+        }
+    }
+}

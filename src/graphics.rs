@@ -331,6 +331,32 @@ impl Canvas {
         );
         height
     }
+    // Use shaped cluster boundaries so a narrow title never ends mid-glyph.
+    pub fn title_line(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
+        let z = self.scale;
+        let attrs = Attrs::new().family(Family::SansSerif).weight(if bold {
+            Weight::BOLD
+        } else {
+            Weight::NORMAL
+        });
+        let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(size * z, size * 1.26 * z));
+        buffer.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
+        if let Some(line) = buffer.layout_runs().next()
+            && line.line_w > a.w * z
+        {
+            let limit = (a.w - size) * z;
+            let end = line
+                .glyphs
+                .iter()
+                .take_while(|g| g.x + g.w <= limit)
+                .map(|g| g.end)
+                .max()
+                .unwrap_or(0);
+            self.text(a, &format!("{}…", s[..end].trim_end()), size, c, bold);
+        } else {
+            self.text(a, s, size, c, bold);
+        }
+    }
     pub fn text(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
         self.typeset(a, s, size, c, bold, false, false, 0.);
     }
@@ -388,105 +414,6 @@ impl Canvas {
         );
         self.circle(x + if on { 7. } else { -7. }, y, 7., 0xffffff);
     }
-    pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
-        let a = r(x - d * 0.5, y - d * 0.5, d, d);
-        let u = d / 40.;
-        let pt = |i: f32, j: f32| (x + i * u, y + j * u);
-        let rect = |i: f32, j: f32, w: f32, h: f32| r(x + i * u, y + j * u, w * u, h * u);
-        self.alpha(r(a.x, a.y + u, a.w, a.h), 9. * u, 0x223d53, 41);
-        self.enamel(a, 9. * u, 0xffffff, 0xeef4f7);
-        let blue = 0x37b9f4;
-        match kind {
-            0 | 6 => {
-                self.panel(rect(-13., -10., 14., 10.), 2.6 * u, 0xffbd0a);
-                self.enamel(rect(-13., -7., 26., 18.), 2. * u, 0xffbc08, 0xf49808);
-                self.enamel(rect(-13., -4., 26., 16.), 2. * u, 0xffdc37, 0xffec9a);
-            }
-            1 | 10 => {
-                self.alpha(rect(-9., -12., 20., 26.), 2. * u, 0x385668, 53);
-                self.enamel(rect(-10., -13., 20., 25.), 2. * u, 0xffffff, 0xfafafa);
-                for j in 0..5 {
-                    self.panel(rect(-8., -8. + 4. * j as f32, 13., 0.8), u, 0xd5e1ea);
-                }
-                self.line(
-                    &[pt(8., -5.), pt(6., -2.), pt(6., 5.), pt(8., 8.)],
-                    2. * u,
-                    blue,
-                );
-                self.line(
-                    &[pt(13., -5.), pt(11., -2.), pt(11., 5.), pt(13., 8.)],
-                    2. * u,
-                    0x167cdb,
-                );
-            }
-            2 => {
-                self.enamel(rect(-13., -10., 26., 21.), 3. * u, 0x516573, 0x1d3345);
-                self.line(&[pt(-8., -4.), pt(-4., 0.), pt(-8., 4.)], 1.8 * u, 0xffffff);
-                self.line(&[pt(-1., 4.), pt(6., 4.)], 1.8 * u, 0xa5e9ff);
-            }
-            3 => {
-                for (j, ht) in [10., 18., 14., 24.].into_iter().enumerate() {
-                    self.enamel(
-                        rect(-13. + j as f32 * 7., 12. - ht, 5., ht),
-                        2. * u,
-                        0x5cdefd,
-                        0x1381ef,
-                    );
-                }
-            }
-            4 => {
-                for j in 0..8 {
-                    let ang = j as f32 * std::f32::consts::FRAC_PI_4;
-                    self.line(
-                        &[
-                            pt(9. * ang.cos(), 9. * ang.sin()),
-                            pt(12. * ang.cos(), 12. * ang.sin()),
-                        ],
-                        5. * u,
-                        0x8599aa,
-                    );
-                }
-                self.enamel(rect(-11., -11., 22., 22.), 11. * u, 0xbed2dc, 0x6f8396);
-                self.circle(x, y, 7.4 * u, 0x4bb6de);
-                self.circle(x, y, 5.9 * u, 0xeef8ff);
-            }
-            11 => {
-                self.enamel(rect(-9., -13., 18., 25.), 3. * u, 0xff9e89, 0xf34056);
-                self.line(&[pt(-6., 12.), pt(0., 7.), pt(6., 12.)], 4. * u, 0xf1f5f8);
-            }
-            12 => {
-                self.panel(rect(-12., -12., 24., 6.), 2. * u, 0xf86768);
-                self.center(
-                    rect(-13., -6., 26., 20.),
-                    &self.day.to_string(),
-                    15. * u,
-                    0x223048,
-                    true,
-                );
-            }
-            9 => {
-                self.circle(x, y, 12. * u, 0x7461ee);
-                self.line(&[pt(0., -8.), pt(0., 0.), pt(5., 3.)], 2. * u, 0xffffff);
-            }
-            _ => {
-                for sx in [12., 5.5] {
-                    let ring: Vec<_> = (0..=32)
-                        .map(|j| {
-                            let a = j as f32 * std::f32::consts::TAU / 32.;
-                            pt(sx * a.cos(), 12. * a.sin())
-                        })
-                        .collect();
-                    self.line(&ring, 1.9 * u, blue);
-                }
-                for dy in [-5., 5.] {
-                    self.line(&[pt(-10., dy), pt(10., dy)], 1.9 * u, blue);
-                }
-            }
-        }
-    }
-}
-
-impl Canvas {
     pub fn picture(&mut self, source: &Pixmap, area: Rect, clip: Rect, radius: f32) {
         self.blend_picture(source, area, clip, radius, 1.);
     }
