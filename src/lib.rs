@@ -1,6 +1,7 @@
 mod kernel;
 mod shell;
 mod terminal;
+mod widgets;
 use kernel::{Effect, Kernel, abi};
 mod content;
 mod design;
@@ -26,6 +27,8 @@ pub struct Desktop {
     folders: Vec<String>,
     folder: Option<usize>,
     page: usize,
+    list_view: bool,
+    query: String,
     link: String,
     scroll: Vec<f32>,
     limit: f32,
@@ -34,7 +37,7 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
-    lift: [f32; 6],
+    lift: [f32; design::DOCK.len()],
     terminal: terminal::Terminal,
     context: (f32, f32),
     icons: [Option<(f32, f32)>; 3],
@@ -42,6 +45,11 @@ pub struct Desktop {
     moved: bool,
     selection: Option<usize>,
     date: String,
+    calendar: (i32, u8, u8, usize),
+    preview: usize,
+    minutes: u32,
+    focus_start: Option<u32>,
+    photos: Vec<tiny_skia::Pixmap>,
     kernel: Kernel,
     reveal: [f32; N],
     wallpaper: usize,
@@ -85,6 +93,8 @@ impl Desktop {
             folders,
             folder: None,
             page: 0,
+            list_view: false,
+            query: String::new(),
             link: String::new(),
             scroll: vec![0.; n],
             limit: 0.,
@@ -92,7 +102,7 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: 0,
-            lift: [0.; 6],
+            lift: [0.; design::DOCK.len()],
             terminal: Default::default(),
             context: (0., 0.),
             icons: [None; 3],
@@ -100,10 +110,21 @@ impl Desktop {
             moved: false,
             selection: None,
             date: String::new(),
+            calendar: (2026, 1, 1, 0),
+            preview: selected,
+            minutes: 0,
+            focus_start: None,
+            photos: [1, 3, 2]
+                .map(|n| {
+                    let mut p = tiny_skia::Pixmap::new(350, 210).unwrap();
+                    wallpaper::paint(&mut p, n);
+                    p
+                })
+                .into(),
 
             reveal: [0.; N],
             wallpaper: 0,
-            dark: false,
+            dark: true,
             time: String::new(),
             boot: true,
             dirty: true,
@@ -125,7 +146,15 @@ impl Desktop {
         self.canvas.resize(w, h, scale, self.wallpaper);
         self.dirty = true;
     }
-    pub fn clock(&mut self, month: u8, day: u8, hour: u8, minute: u8, weekday: usize) {
+    pub fn clock(&mut self, year: i32, month: u8, day: u8, hour: u8, minute: u8, weekday: usize) {
+        self.calendar = (year, month, day, weekday % 7);
+        self.minutes = hour as u32 * 60 + minute as u32;
+        if self
+            .focus_start
+            .is_some_and(|start| (self.minutes + 1440 - start) % 1440 >= 25)
+        {
+            self.focus_start = None;
+        }
         self.date = format!(
             "{month}월 {day}일  {}",
             [
@@ -217,12 +246,18 @@ impl Desktop {
                     "실행"
                 }
             ),
-            Op::Pick(i) => self.posts[i].title.clone(),
+            Op::Pick(i) | Op::Result(i) => self.posts[i].title.clone(),
             Op::Link(i) => self.posts[self.selected]
                 .blocks
                 .get(i)
                 .map(|b| b.text.clone())
                 .unwrap_or_default(),
+            Op::Save(i) => format!(
+                "{} 책갈피 {}",
+                self.posts[i].title,
+                if self.marks[i] { "해제" } else { "추가" }
+            ),
+            Op::Folder(i) if hit.name == "폴더" => format!("{} 바로가기", self.folders[i]),
             Op::Folder(i) => self.folders[i].clone(),
             _ => hit.name.into(),
         }
@@ -325,9 +360,7 @@ impl Desktop {
                     self.wm.end(false);
                 } else if self.pressed == op {
                     if let Some(b) = hit {
-                        if self.wm.mobile || !matches!(b.op, Op::DeskIcon(_)) {
-                            self.run(b);
-                        }
+                        self.run(b);
                     } else {
                         self.menu = 0;
                     }
@@ -355,12 +388,40 @@ impl Desktop {
             _ => {}
         }
     }
+    pub fn accepts_text(&self) -> bool {
+        self.menu == 1 || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
+    }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         let f = self.wm.front;
+        if self.menu == 1 && !alt && key != "Escape" {
+            match key {
+                "Enter" => {
+                    if let Some(op) = self.matches().first().copied() {
+                        self.run(Hit {
+                            area: Rect::default(),
+                            win: None,
+                            op,
+                            name: "",
+                        });
+                    }
+                }
+                "Backspace" => {
+                    self.query.pop();
+                }
+                _ if key.chars().count() == 1 && self.query.len() < 100 => self.query.push_str(key),
+                _ => return false,
+            }
+            self.dirty = true;
+            return true;
+        }
         if !alt && self.menu == 0 && f == TERM && self.wm.open(TERM) && self.type_key(key) {
             return true;
         }
         match (key, alt) {
+            ("/", false) if self.menu == 0 => {
+                self.query.clear();
+                self.menu = 1;
+            }
             ("Enter", false) if self.selection.is_some() => self.shortcut(self.selection.unwrap()),
             ("3", true) => self.launch(TERM),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
@@ -442,10 +503,32 @@ impl Desktop {
     }
     fn shortcut(&mut self, id: usize) {
         match id {
-            0 => self.launch(FILES),
-            1 => self.documents(),
+            0 => self.home_folder(),
+            1 => self.launch(READER),
             _ => self.launch(TERM),
         }
+    }
+    fn home_folder(&mut self) {
+        self.launch(FILES);
+        self.dispatch(FILES, abi::LIST, 0);
+        self.dispatch(FILES, abi::FOLDER, 0);
+    }
+    fn matches(&self) -> Vec<Op> {
+        let term = self.query.to_lowercase();
+        let aliases = ["files", "reader", "terminal", "monitor", "settings"];
+        let mut results = Vec::new();
+        for (index, name) in APPS.iter().enumerate() {
+            if name.contains(&term) || aliases[index].contains(&term) {
+                results.push(Op::Launch(index));
+            }
+        }
+        for (index, post) in self.posts.iter().enumerate() {
+            if post.title.to_lowercase().contains(&term) || post.path.to_lowercase().contains(&term)
+            {
+                results.push(Op::Result(index));
+            }
+        }
+        results
     }
     fn documents(&mut self) {
         self.launch(FILES);
@@ -453,7 +536,11 @@ impl Desktop {
     }
     fn configure(&mut self, id: i32) {
         match id {
-            0 => self.dark = !self.dark,
+            0 => {
+                self.dark = !self.dark;
+                self.canvas.mono = !self.dark;
+                self.canvas.set_wallpaper(self.wallpaper);
+            }
             1 => self.wm.motion = !self.wm.motion,
             2 => self.wm.tile(),
             _ => {
@@ -476,6 +563,7 @@ impl Desktop {
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
                     self.selected = i;
+                    self.preview = i;
                     self.wm.show(READER);
                     self.menu = 0;
                 }
@@ -542,10 +630,57 @@ impl Desktop {
         }
         self.dirty = true;
         match b.op {
+            Op::Calendar => {
+                self.menu = 4;
+                return;
+            }
+            Op::Focus => {
+                self.focus_start = if self.focus_start.is_some() {
+                    None
+                } else {
+                    Some(self.minutes)
+                };
+            }
+            Op::WallpaperChoice(n) => {
+                self.wallpaper = if self.wallpaper == n { 0 } else { n };
+                self.canvas.set_wallpaper(self.wallpaper);
+            }
+            Op::Save(i) => self.marks[i] = !self.marks[i],
+            Op::Saved => {
+                self.launch(FILES);
+                self.dispatch(FILES, abi::LIST, 1);
+            }
+            Op::Preview(d) => {
+                if !self.posts.is_empty() {
+                    self.preview =
+                        (self.preview as i32 + d).rem_euclid(self.posts.len() as i32) as usize;
+                }
+            }
+            Op::Resume => {
+                if self.posts.is_empty() {
+                    self.documents()
+                } else {
+                    self.pick(self.preview)
+                }
+            }
+            Op::Grid(list) => {
+                self.list_view = list;
+                self.dispatch(FILES, abi::LIMIT, 0);
+            }
+            Op::Home => self.home_folder(),
+            Op::Search => {
+                self.query.clear();
+                self.menu = 1;
+                return;
+            }
+            Op::Result(i) => self.pick(i),
             Op::Space(n) => self.wm.switch(n),
             Op::Align => self.icons = [None; 3],
             Op::Documents => self.documents(),
-            Op::DeskIcon(id) => self.shortcut(id),
+            Op::DeskIcon(id) => {
+                self.selection = None;
+                self.shortcut(id);
+            }
             Op::Process(id) => self.dispatch(MONITOR, abi::CONTROL, id as i32),
             Op::Dock(id) => {
                 if self.wm.open(id) && self.wm.front == id {
@@ -555,6 +690,7 @@ impl Desktop {
                 }
             }
             Op::Menu(i) => {
+                self.query.clear();
                 self.menu = if self.menu == i { 0 } else { i };
                 return;
             }
@@ -605,7 +741,7 @@ impl Desktop {
                 for i in 0..N {
                     self.stop(i);
                 }
-                self.wm.switch(0);
+                self.wm.switch(1);
                 self.wm.reset();
                 self.selected = 0;
                 self.boot = true;

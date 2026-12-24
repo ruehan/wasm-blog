@@ -10,6 +10,33 @@ const [{ memory }, volume] = await Promise.all([
 const root = document.querySelector("main");
 let canvas = root.querySelector("canvas");
 const overlay = root.querySelector("div");
+// Native keyboard and IME bridge. The guest owns the text and its presentation.
+const input = document.createElement("input");
+input.tabIndex = -1;
+input.autocomplete = "off";
+input.setAttribute("aria-label", "텍스트 입력");
+input.style.cssText = "position:fixed;left:0;top:0;width:1px;opacity:0;pointer-events:none;font-size:16px";
+root.append(input);
+input.oninput = (event) => {
+  if (event.isComposing) return;
+  for (const ch of input.value) os.key(ch, false);
+  input.value = "";
+  wake();
+};
+input.oncompositionend = () => {
+  if (input.value) input.oninput({ isComposing: false });
+};
+input.onbeforeinput = (event) => {
+  if (!event.isComposing && event.inputType === "deleteContentBackward") {
+    event.preventDefault();
+    os.key("Backspace", false);
+    wake();
+  }
+};
+function syncKeyboard() {
+  if (os.accepts_text()) input.focus({ preventScroll: true });
+  else input.blur();
+}
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const os = new Desktop(
   location.pathname, new Uint8Array(volume),
@@ -158,6 +185,7 @@ root.onpointermove = (e) => {
 root.onpointerup = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   os.pointer(2, ...point(e));
+  syncKeyboard();
   openLink();
   wake();
 };
@@ -174,9 +202,10 @@ root.ondblclick = (e) => {
   wake();
 };
 window.onkeydown = (e) => {
-  if (e.metaKey || e.ctrlKey) return;
+  if (e.metaKey || e.ctrlKey || e.isComposing || e.keyCode === 229) return;
   if (os.key(e.altKey ? e.code.replace(/^(Digit|Key)/, "") : e.key, e.altKey)) {
     e.preventDefault();
+    syncKeyboard();
     wake();
   }
 };
@@ -187,7 +216,7 @@ window.onpopstate = () => {
 };
 function clock() {
   const d = new Date();
-  os.clock(d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getDay());
+  os.clock(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getDay());
   wake();
   setTimeout(clock, 60010 - d.getSeconds() * 1000 - d.getMilliseconds());
 }

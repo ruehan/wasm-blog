@@ -96,6 +96,10 @@ pub enum Op {
     Pick(usize),
     Folder(usize),
     Browse,
+    Home,
+    Grid(bool),
+    Search,
+    Result(usize),
     Up,
     Page(i32),
     Link(usize),
@@ -109,6 +113,13 @@ pub enum Op {
     Dark,
     Wallpaper,
     DeskIcon(usize),
+    Preview(i32),
+    Resume,
+    Save(usize),
+    Saved,
+    WallpaperChoice(usize),
+    Calendar,
+    Focus,
     Space(usize),
     Dock(usize),
     Align,
@@ -164,7 +175,7 @@ impl Manager {
             screen: Rect::default(),
             windows: [Window::new(); N],
             front: READER,
-            space: 0,
+            space: 1,
             order: [0, 1, 2, 3, 4],
             tiled: true,
             ratio: 0.35,
@@ -180,14 +191,18 @@ impl Manager {
         self.h = h;
         self.mobile = w < 672.;
         let m = if self.mobile { 5. } else { 16. };
-        self.screen = r(m, 44., w - 2. * m, h - 136.);
+        self.screen = if self.mobile {
+            r(m, 44., w - 2. * m, h - 119.)
+        } else {
+            r(m, 16., w - 2. * m, h - 80.)
+        };
         for i in 0..N {
             let desk = self.screen;
             let a = &mut self.windows[i];
             a.free = if a.free.w == 0. {
-                let width = [760_f32, 800., 700., 550., 520.][i].min(desk.w);
-                let height = [520_f32, 700., 410., 425., 418.][i].min(desk.h);
-                let offset = [-55., 40., 0., 72., -20.][i];
+                let width = [865_f32, 800., 700., 550., 520.][i].min(desk.w);
+                let height = [560_f32, 700., 410., 425., 418.][i].min(desk.h);
+                let offset = [0., 0., 0., 72., -20.][i];
                 r(
                     (w - width) * 0.5 + offset,
                     desk.y + (desk.h - height) * 0.5 + offset * 0.36,
@@ -411,13 +426,13 @@ mod tests {
         m.size(900., 640.);
         assert!(!(0..N).any(|id| m.open(id)));
         m.show(TERM);
-        m.switch(1);
+        m.switch(2);
         m.show(PREFS);
         assert!(!m.visible(TERM));
         m.desktop();
-        m.switch(0);
-        assert_eq!(m.front, TERM);
         m.switch(1);
+        assert_eq!(m.front, TERM);
+        m.switch(2);
         m.desktop();
         assert!(m.visible(PREFS));
         assert!(!m.visible(TERM));

@@ -9,7 +9,8 @@ pub struct Canvas {
     pub buf: Pixmap,
     pub scale: f32,
     wallpaper: Pixmap,
-    icons: [Pixmap; 6],
+    pub mono: bool,
+    pub day: u8,
     layer: Option<Pixmap>,
     fonts: FontSystem,
     cache: SwashCache,
@@ -50,41 +51,6 @@ fn rounded(a: Rect, rad: f32) -> Path {
     p.finish().unwrap()
 }
 // The six cells share one transparent texture. Box-filter the atlas once at boot.
-fn load_icons() -> [Pixmap; 6] {
-    let sheet = Pixmap::decode_png(include_bytes!("../assets/apps.png")).unwrap();
-    let centers = [
-        (282, 276),
-        (767, 270),
-        (1256, 274),
-        (282, 751),
-        (764, 750),
-        (1254, 752),
-    ];
-    centers.map(|(cx, cy)| {
-        let mut icon = Pixmap::new(112, 112).unwrap();
-        for (i, pixel) in icon
-            .data_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
-            let x = cx - 224 + i % 112 * 4;
-            let y = cy - 224 + i / 112 * 4;
-            let mut sum = [0u32; 4];
-            for k in 0..16 {
-                let idx = ((y + k / 4) * sheet.width() as usize + x + k % 4) * 4;
-                for (channel, n) in sum.iter_mut().enumerate() {
-                    *n += sheet.data()[idx + channel] as u32;
-                }
-            }
-            for k in 0..4 {
-                pixel[k] = (sum[k] / 16) as u8;
-            }
-        }
-        icon
-    })
-}
 impl Canvas {
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
@@ -95,7 +61,8 @@ impl Canvas {
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
             layer: None,
-            icons: load_icons(),
+            mono: false,
+            day: 1,
             wallpaper: Pixmap::new(1, 1).unwrap(),
             fonts: FontSystem::new_with_locale_and_db("ko-KR".into(), db),
             cache: SwashCache::new(),
@@ -114,7 +81,12 @@ impl Canvas {
         {
             self.wallpaper = self.buf.clone();
         }
-        crate::wallpaper::paint(&mut self.wallpaper, variant);
+        let index = if variant == 0 && self.mono {
+            crate::wallpaper::NAMES.len()
+        } else {
+            variant
+        };
+        crate::wallpaper::paint(&mut self.wallpaper, index);
     }
     pub fn begin_layer(&mut self) -> Pixmap {
         let layer = if let Some(mut cached) = self.layer.take() {
@@ -279,7 +251,7 @@ impl Canvas {
     pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool, offset: f32) -> f32 {
         self.typeset(a, s, size, c, bold, false, true, offset)
     }
-    fn enamel(&mut self, a: Rect, radius: f32, top: u32, bottom: u32) {
+    pub fn enamel(&mut self, a: Rect, radius: f32, top: u32, bottom: u32) {
         use tiny_skia::{Color, GradientStop, LinearGradient, Point, SpreadMode};
         let color = |value| {
             let [r, g, b] = rgb(value);
@@ -318,41 +290,101 @@ impl Canvas {
     }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
         let a = r(x - d * 0.5, y - d * 0.5, d, d);
-        let white = 0xffffff;
-
-        let rect = |u: f32, v: f32, w: f32, h: f32| r(x + d * u, y + d * v, d * w, d * h);
-        if kind <= 6 {
-            let icon = &self.icons[kind.min(5)];
-            let scale = d * self.scale / icon.width() as f32;
-            let tr = Transform::from_row(scale, 0., 0., scale, a.x * self.scale, a.y * self.scale);
-            let paint = tiny_skia::PixmapPaint {
-                quality: tiny_skia::FilterQuality::Bilinear,
-                ..Default::default()
-            };
-            self.buf.draw_pixmap(0, 0, icon.as_ref(), &paint, tr, None);
-            return;
-        }
-        self.enamel(a, d * 0.32, 0x61ccff, 0x1c62f1);
+        let (top, bottom, radius) = match kind {
+            0 | 6 => (0xffb500, 0xf03b00, 0.27),
+            1 => (0xff006b, 0x7600e9, 0.27),
+            2 | 9 => (0x819399, 0x344650, 0.32),
+            3 => (0xb5f500, 0x00bc8e, 0.28),
+            4 => (0x00cbb4, 0x245cfc, 0.5),
+            10 => (0xffb600, 0xff4100, 0.5),
+            11 => (0x475aff, 0x6900f5, 0.5),
+            12 => (0xff006d, 0x8e00ed, 0.24),
+            _ => (0x158dff, 0x6901ff, 0.5),
+        };
+        let (top, bottom) = if self.mono {
+            (0x627bd9, 0x27357f)
+        } else {
+            (top, bottom)
+        };
+        let ink = 0xfff3fa;
+        let u = d / 32.;
+        let pt = |i: f32, j: f32| (x + i * u, y + j * u);
+        let rect = |i: f32, j: f32, w: f32, h: f32| r(x + i * u, y + j * u, w * u, h * u);
+        self.enamel(a, d * radius, top, bottom);
         match kind {
-            7 => {
-                for j in -1..=1 {
-                    for k in -1..=1 {
-                        self.panel(
-                            rect(
-                                j as f32 * 0.22 - 0.071,
-                                k as f32 * 0.22 - 0.071,
-                                0.142,
-                                0.142,
-                            ),
-                            d * 0.042,
-                            white,
-                        );
-                    }
+            0 | 6 => {
+                self.panel(rect(-12., -11., 13., 12.), 4. * u, ink);
+                self.panel(rect(-12., -6., 24., 18.), 5. * u, ink);
+                self.circle(x + 3. * u, y - 4. * u, 4. * u, ink);
+            }
+            1 => {
+                for i in 0..3 {
+                    self.panel(
+                        rect(-12., -7. + i as f32 * 6., 24. - 6. * i as f32, 3.7),
+                        2. * u,
+                        ink,
+                    );
                 }
             }
+            2 => {
+                self.line(&[pt(-10., -5.), pt(-4., 0.), pt(-10., 5.)], 2.4 * u, ink);
+                self.line(&[pt(-2., 6.), pt(8., 6.)], 2.4 * u, ink);
+            }
+            3 => {
+                for i in 0..4 {
+                    let left = i % 2 == 0;
+                    let upper = i < 2;
+                    self.panel(
+                        rect(
+                            if left { -11. } else { -2. },
+                            if upper { -10. } else { -1. },
+                            if left { 7. } else { 13. },
+                            if upper { 7. } else { 11. },
+                        ),
+                        2. * u,
+                        ink,
+                    );
+                }
+            }
+            4 => {
+                for j in 0..6 {
+                    let phase = j as f32 * std::f32::consts::PI / 3.;
+                    self.circle(
+                        x + 7. * u * phase.cos(),
+                        y + 7. * u * phase.sin(),
+                        5. * u,
+                        ink,
+                    );
+                }
+                self.circle(x, y, 6. * u, ink);
+                self.circle(x, y, 2.7 * u, bottom);
+            }
+            7 => self.line(
+                &[pt(-10., 7.), pt(0., -10.), pt(10., 7.), pt(-2., 7.)],
+                4.8 * u,
+                ink,
+            ),
+            9 => self.line(&[pt(-9., 1.), pt(0., -3.), pt(7., 4.)], 2.5 * u, ink),
+            10 => {
+                self.line(&[pt(-6., 6.), pt(4., -4.)], 6. * u, ink);
+                self.circle(x + 8. * u, y - 8. * u, 3. * u, ink);
+                self.circle(x - 9. * u, y + 9. * u, 1.5 * u, ink);
+            }
+            11 => self.line(&[pt(-8., 0.), pt(-2., 6.), pt(9., -6.)], 5. * u, ink),
+            12 => {
+                self.panel(rect(-13., -3., 26., 16.), 4. * u, ink);
+                self.center(rect(-14., -14., 28., 11.), "CAL", 9. * u, ink, true);
+                self.center(
+                    rect(-13., -4., 26., 17.),
+                    &self.day.to_string(),
+                    14. * u,
+                    bottom,
+                    true,
+                );
+            }
             _ => {
-                self.panel(rect(-0.32, -0.255, 0.64, 0.435), d * 0.05, white);
-                self.panel(rect(-0.16, 0.23, 0.32, 0.06), 1., white);
+                self.panel(rect(-10., -8., 20., 13.), 2. * u, ink);
+                self.panel(rect(-5., 7., 10., 2.), u, ink);
             }
         }
     }
@@ -417,6 +449,25 @@ impl Canvas {
                 pixel[k] = (sum[k] / 16) as u8;
             }
             pixel[3] = 255;
+        }
+        // Separable Gaussian approximation on the low-resolution backdrop.
+        let mut scratch = vec![0; tiles.data().len()];
+        let stride = w as usize;
+        for (step, len) in [(1, stride), (stride, h as usize)] {
+            let src = tiles.data();
+            for index in 0..src.len() / 4 {
+                let pos = (index / step) % len;
+                let start = index - pos * step;
+                for channel in 0..4 {
+                    let mut sum = 0;
+                    for (k, weight) in [1, 4, 6, 4, 1].into_iter().enumerate() {
+                        let at = (pos + k).saturating_sub(2).min(len - 1);
+                        sum += src[4 * (start + at * step) + channel] as usize * weight;
+                    }
+                    scratch[4 * index + channel] = (sum / 16) as u8;
+                }
+            }
+            tiles.data_mut().copy_from_slice(&scratch);
         }
         self.picture(&tiles, a, a, radius);
         self.alpha(a, radius, color, opacity);

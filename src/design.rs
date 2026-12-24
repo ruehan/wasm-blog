@@ -1,6 +1,6 @@
 pub const RADIUS: f32 = 11.;
-pub const WINDOW_RADIUS: f32 = 16.;
-pub const DOCK_RADIUS: f32 = 18.;
+pub const WINDOW_RADIUS: f32 = 12.;
+pub const DOCK_RADIUS: f32 = 15.;
 pub const BLOCK_GAP: f32 = 12.;
 pub const SMALL: f32 = 13.;
 pub const WHITE: u32 = 0xffffff;
@@ -16,60 +16,59 @@ pub struct Theme {
     pub accent: u32,
 }
 impl Theme {
-    pub fn button(self, hot: bool, selected: bool) -> u32 {
-        if selected {
-            self.selected
-        } else if hot {
-            self.hover
-        } else {
-            self.head
-        }
-    }
     pub fn new(dark: bool) -> Self {
         if dark {
             Self {
-                bg: 0x132433,
-                head: 0x1c3142,
-                ink: 0xf7f8fc,
-                muted: 0xb6bece,
-                line: 0x3a3d47,
-                hover: 0x404450,
-                selected: 0x245058,
-                accent: 0x85dfcf,
+                bg: 0x222342,
+                head: 0x303263,
+                ink: 0xf0efff,
+                muted: 0xb6b8dc,
+                line: 0x41436a,
+                hover: 0x42457b,
+                selected: 0x45499b,
+                accent: 0xaaaaff,
             }
         } else {
             Self {
-                bg: 0xffffff,
-                head: 0xf3f6fb,
-                ink: 0x1c2230,
-                muted: 0x616b7d,
-                line: 0xe4e7ef,
-                hover: 0xe9edf5,
-                selected: 0xe0edff,
-                accent: 0x2164d0,
+                bg: 0xe2e5fa,
+                head: 0xd1d6f2,
+                ink: 0x252d52,
+                muted: 0x565e85,
+                line: 0xc3c9e6,
+                hover: 0xcdd3f6,
+                selected: 0xbcc8ff,
+                accent: 0x354fb3,
             }
         }
     }
 }
 
 use crate::wm::Op;
-pub const DOCK: [Op; 6] = [
+pub const DOCK: [Op; 10] = [
     Op::Menu(1),
     Op::Dock(0),
     Op::Dock(1),
     Op::Dock(2),
     Op::Dock(3),
     Op::Dock(4),
+    Op::Calendar,
+    Op::Saved,
+    Op::Desktop,
+    Op::Resume,
 ];
+pub fn dock_step(w: f32) -> f32 {
+    (w * 0.03125).clamp(30., 48.)
+}
 pub fn dock_x(w: f32, i: usize) -> f32 {
-    if w >= 670. {
-        if i == 0 {
-            47.
-        } else {
-            w * 0.5 + (i as f32 - 3.) * 61.
-        }
+    if i == 0 {
+        20.
     } else {
-        w * 0.5 + (i as f32 - 2.5) * (w / 6.65).min(60.)
+        let slot = if w >= 900. {
+            [0, 4, 7, 1, 9, 6, 3, 2, 5, 8][i]
+        } else {
+            i
+        };
+        w * 0.5 + (slot as f32 - if w >= 900. { 5. } else { 3. }) * dock_step(w)
     }
 }
 pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {

@@ -24,7 +24,10 @@ pub extern "C" fn event(op: i32, arg: i32) {
                 DIRECTORY = if DIRECTORY < 0 { 0 } else { -1 };
                 BOOKMARKS = false;
             }
-            FOLDER => DIRECTORY = arg,
+            FOLDER => {
+                DIRECTORY = arg;
+                BOOKMARKS = false;
+            }
             LIST => {
                 DIRECTORY = -1;
                 BOOKMARKS = arg != 0;
