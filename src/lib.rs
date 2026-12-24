@@ -1,3 +1,4 @@
+mod gallery;
 mod notes;
 #[derive(Default)]
 struct Notes {
@@ -64,7 +65,8 @@ pub struct Desktop {
     link: String,
     scroll: Vec<f32>,
     limit: f32,
-    swipe: Option<f32>,
+    swipe: Option<(usize, f32)>,
+    gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
     marks: Vec<bool>,
@@ -128,6 +130,7 @@ impl Desktop {
             hover: None,
             focus: None,
             notes: Notes::default(),
+            gallery: gallery::Gallery::mount(data),
             selected,
             posts,
             folders,
@@ -181,7 +184,9 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
-        if path == "/dev/" {
+        if path == "/gallery/" {
+            desktop.launch(GALLERY);
+        } else if path == "/dev/" {
             desktop.launch(READER);
         } else if path != "/" {
             desktop.pick(selected);
@@ -342,6 +347,9 @@ impl Desktop {
         self.canvas.size.1
     }
     pub fn active(&self) -> usize {
+        if self.wm.visible(GALLERY) && (self.wm.front == GALLERY || !self.wm.visible(READER)) {
+            return self.posts.len() + 2;
+        }
         if self.wm.visible(READER) && self.notes.index {
             self.posts.len() + 1
         } else if self.wm.visible(READER) && !self.posts.is_empty() {
@@ -356,6 +364,8 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Album(i) => self.gallery.albums[i].title.clone(),
+            Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
             Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
             Op::Process(i) => format!(
@@ -454,8 +464,12 @@ impl Desktop {
                     .map(|_| (x, y));
                 self.pressed = op;
                 self.swipe = hit
-                    .filter(|b| b.win == Some(READER) && b.op == Op::Body)
-                    .map(|_| y);
+                    .filter(|b| {
+                        b.op == Op::Body
+                            && (b.win == Some(READER)
+                                || (b.win == Some(GALLERY) && self.gallery.info))
+                    })
+                    .and_then(|b| b.win.map(|win| (win, y)));
                 self.focus = None;
                 if let Some(b) = hit
                     && let Some(i) = b.win
@@ -477,9 +491,13 @@ impl Desktop {
                         self.icons[id] = Some((x - dx, y - dy));
                         self.invalidate();
                     }
-                } else if let Some(previous) = self.swipe {
-                    self.scroll_by(previous - y);
-                    self.swipe = Some(y);
+                } else if let Some((win, previous)) = self.swipe {
+                    if win == GALLERY {
+                        self.gallery_scroll(previous - y);
+                    } else {
+                        self.scroll_by(previous - y);
+                    }
+                    self.swipe = Some((win, y));
                 } else if self.wm.dragging() {
                     let previous = self.wm.swap_preview();
                     self.wm.update(x, y);
@@ -541,7 +559,8 @@ impl Desktop {
         }
     }
     pub fn accepts_text(&self) -> bool {
-        self.note_input()
+        self.gallery_input()
+            || self.note_input()
             || self.menu == 1
             || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
     }
@@ -549,6 +568,10 @@ impl Desktop {
         let f = self.wm.front;
         if alt {
             self.menu = 0;
+        }
+        if !alt && self.menu == 0 && f == GALLERY && self.wm.visible(f) && self.gallery_key(key) {
+            self.invalidate();
+            return true;
         }
         if !alt && self.menu == 0 && f == READER && self.wm.visible(f) {
             if key == "Escape" && self.notes.choosing {
@@ -614,6 +637,7 @@ impl Desktop {
             ("3", true) => self.launch(TERM),
             ("4", true) => self.launch(MONITOR),
             ("5", true) => self.launch(PREFS),
+            ("6", true) => self.launch(GALLERY),
             ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
             ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
@@ -642,6 +666,9 @@ impl Desktop {
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
         let win = self.at(x, y).and_then(|b| b.win);
+        if win == Some(GALLERY) {
+            self.gallery_scroll(dy);
+        }
         if win == Some(TERM) {
             self.terminal.offset = (self.terminal.offset - dy).clamp(0., self.terminal.limit);
             self.invalidate();
@@ -651,6 +678,9 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.active() == self.posts.len() + 2 {
+            return "/gallery/".into();
+        }
         if self.active() == 0 {
             return "/".into();
         }
@@ -666,6 +696,15 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if path == "/gallery/" {
+            self.launch(GALLERY);
+            self.menu = 0;
+            self.invalidate();
+            return;
+        }
+        if self.wm.visible(GALLERY) {
+            self.wm.hide(GALLERY, false);
+        }
         if path == "/dev/" {
             self.show_notes();
             self.invalidate();
@@ -701,6 +740,9 @@ impl Desktop {
     }
     fn stop(&mut self, id: usize) {
         self.kernel.stop(id);
+        if id == GALLERY {
+            self.gallery.navigate(None, None);
+        }
         self.wm.hide(id, true);
         if id == TERM {
             self.terminal = Default::default();
@@ -720,7 +762,9 @@ impl Desktop {
     }
     fn matches(&self) -> Vec<Op> {
         let term = self.query.to_lowercase();
-        let aliases = ["files", "reader", "terminal", "monitor", "settings"];
+        let aliases = [
+            "files", "reader", "terminal", "monitor", "settings", "gallery",
+        ];
         let mut results = Vec::new();
         for (index, name) in APPS.iter().enumerate() {
             if name.contains(&term) || aliases[index].contains(&term) {
@@ -764,6 +808,7 @@ impl Desktop {
                         self.launch(app)
                     }
                 }
+                Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
                     self.notes.index = false;
@@ -993,6 +1038,15 @@ impl Desktop {
             }
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Notes => self.show_notes(),
+            Op::Album(i) => self.dispatch(GALLERY, abi::FOLDER, i as i32),
+            Op::Photo(i) => self.dispatch(GALLERY, abi::OPEN, i as i32),
+            Op::GalleryBack => self.dispatch(GALLERY, abi::BACK, 0),
+            Op::GalleryPage(p) => self.gallery.page = p,
+            Op::Slide(d) => self.slide(d),
+            Op::Info => self.gallery.info = !self.gallery.info,
+            Op::Caption => self.gallery.edit(),
+            Op::CaptionCancel => self.gallery.draft = None,
+            Op::CaptionSave => self.gallery.save(),
             Op::Note(i) => self.pick(i),
             Op::NoteSearch => {
                 self.notes.editing = true;

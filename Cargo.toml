@@ -13,6 +13,8 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std", "si
 cosmic-text = { version = "0.14", default-features = false, features = ["std", "swash", "wasm-web"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 wasmi = { version = "0.40", default-features = false, features = ["std"] }
+kamadak-exif = "0.6.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [profile.release]
 lto = "thin"

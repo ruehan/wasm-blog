@@ -44,17 +44,18 @@ impl Theme {
 }
 
 use crate::wm::Op;
-pub const DOCK: [Op; 7] = [
+pub const DOCK: [Op; 8] = [
     Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),
     Op::Dock(2),
     Op::Dock(3),
     Op::Dock(4),
+    Op::Dock(5),
     Op::Search,
 ];
 pub fn dock_step(w: f32) -> f32 {
-    (w / 7.7).min((w / 29.).clamp(51., 64.))
+    (w / 8.7).min((w / 29.).clamp(51., 64.))
 }
 pub fn dock_x(w: f32, i: usize) -> f32 {
     let step = dock_step(w);
@@ -65,7 +66,7 @@ pub fn dock_x(w: f32, i: usize) -> f32 {
     } else {
         0.
     };
-    w * 0.5 + (i as f32 - 3. - extras * 0.5) * step
+    w * 0.5 + (i as f32 - 3.5 - extras * 0.5) * step
 }
 pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {
     *value += (target - *value) * step;

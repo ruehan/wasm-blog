@@ -2,7 +2,9 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=apps");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    for name in ["files", "reader", "terminal", "monitor", "settings"] {
+    for name in [
+        "files", "reader", "terminal", "monitor", "settings", "gallery",
+    ] {
         let result = Command::new(env::var_os("RUSTC").unwrap())
             .args([
                 "--target",

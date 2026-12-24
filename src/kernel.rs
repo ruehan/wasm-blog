@@ -1,7 +1,7 @@
 //! Event-driven Wasm processes. Guests receive no WASI, JS, or shared memory.
 #[path = "../apps/abi.rs"]
 pub mod abi;
-use crate::wm::{FILES, MONITOR, N, PREFS, READER, TERM};
+use crate::wm::{FILES, GALLERY, MONITOR, N, PREFS, READER, TERM};
 use abi::*;
 use std::collections::VecDeque;
 use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
@@ -20,6 +20,7 @@ pub enum Effect {
     Command(i32),
     Control(usize),
     Configure(i32),
+    Gallery(Option<usize>, Option<usize>),
 }
 struct Context {
     role: usize,
@@ -32,6 +33,9 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
     let cx = caller.data_mut();
     let valid = (a as usize) < cx.files;
     let effect = match (cx.role, number) {
+        (GALLERY, VIEW) if a >= -1 && b >= -1 => {
+            Effect::Gallery(usize::try_from(a).ok(), usize::try_from(b).ok())
+        }
         (TERM, COMMAND) => Effect::Command(a),
         (MONITOR, CONTROL) if (0..N as i32).contains(&a) => Effect::Control(a as usize),
         (PREFS, CONFIGURE) if (0..4).contains(&a) => Effect::Configure(a),
@@ -86,6 +90,7 @@ impl Kernel {
             include_bytes!(concat!(env!("OUT_DIR"), "/terminal.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/monitor.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/settings.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/gallery.wasm")),
         ]
         .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {
@@ -219,7 +224,7 @@ mod tests {
         // A valid, empty Wasm module cannot satisfy the app entry ABI.
         k.modules[READER] = Module::new(&k.engine, &b"\0asm\x01\0\0\0"[..]).unwrap();
         assert!(k.send(FILES, OPEN, 0).is_empty());
-        assert_eq!(k.failed, [false, true, false, false, false]);
+        assert_eq!(k.failed, std::array::from_fn(|i| i == READER));
         assert!(k.info(FILES).is_some());
         k.stop(READER);
         k.modules[READER] = saved;

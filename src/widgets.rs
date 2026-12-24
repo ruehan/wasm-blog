@@ -106,7 +106,7 @@ impl Desktop {
                 false,
             );
             self.add(None, b, Op::Calendar, "달력");
-            let divider = dock_x(w, 6) + step * 0.52;
+            let divider = dock_x(w, DOCK.len() - 1) + step * 0.52;
             self.canvas
                 .alpha(r(divider, y - 15., 1., 30.), 0., t.ink, 48);
             if w >= 680. {
@@ -135,7 +135,7 @@ impl Desktop {
         if self.canvas.gpu.is_none() && matches!(self.menu, 0 | 5 | 6) {
             self.scene.dock = Some(compositor::Patch::capture(
                 &self.canvas,
-                r(menu - step * 1.5, h - 104., step * 9., 104.),
+                r(menu - step * 1.5, h - 104., step * 10., 104.),
             ));
         }
         self.dock_icons(t);
@@ -170,7 +170,7 @@ impl Desktop {
                     (lift * 50.) as u8,
                 );
             }
-            self.canvas.icon([8, 0, 1, 2, 3, 4, 7][i], x, y, size);
+            self.canvas.icon([8, 0, 1, 2, 3, 4, 5, 7][i], x, y, size);
             if active || self.hot_at(op, a) {
                 self.canvas.alpha(
                     b,
@@ -215,6 +215,7 @@ impl Desktop {
                     "터미널 열기",
                     "작업 관리자 열기",
                     "시스템 설정 열기",
+                    "갤러리 열기",
                     "앱 및 문서 검색",
                 ][i],
             );
@@ -462,7 +463,7 @@ impl Desktop {
         let apps = [
             (4, Op::Launch(PREFS), "설정"),
             (0, Op::Launch(FILES), "파일"),
-            (7, Op::Search, "검색"),
+            (GALLERY, Op::Launch(GALLERY), "갤러리"),
             (1, Op::Launch(READER), "개발 노트"),
             (2, Op::Launch(TERM), "터미널"),
             (3, Op::Launch(MONITOR), "작업 관리"),

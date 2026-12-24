@@ -25,7 +25,11 @@ function snapshot() {
       const path = prefix + entry.name;
       const file = new URL(encodeURIComponent(entry.name), dir);
       if (entry.isDirectory()) visit(new URL(file.href + "/"), path + "/");
-      else if (entry.isFile() && /\.(md|png)$/.test(path)) {
+      else if (
+        entry.isFile() &&
+        (/\.(md|png)$/.test(path) ||
+          /^gallery\/.+\.(txt|jpe?g|png)$/i.test(path))
+      ) {
         append(Buffer.from(path));
         append(readFileSync(file));
       }
@@ -34,7 +38,8 @@ function snapshot() {
   try {
     visit(root, "");
   } catch (error) {
-    if (error.code !== "ENOENT" || error.syscall !== "scandir" || chunks.length) throw error;
+    if (error.code !== "ENOENT" || error.syscall !== "scandir" || chunks.length)
+      throw error;
   }
   return Buffer.concat(chunks);
 }
@@ -62,7 +67,9 @@ createServer((req, res) => {
     "Content-Type": mime[vm.mime()],
     "Cache-Control": "no-store",
   });
-  res.end(Buffer.from(new Uint8Array(vm.memory.buffer, vm.response(), vm.len())));
+  res.end(
+    Buffer.from(new Uint8Array(vm.memory.buffer, vm.response(), vm.len())),
+  );
 }).listen(Number(process.argv[2] ?? 4173), "127.0.0.1", function () {
   console.log("http://127.0.0.1:" + this.address().port + "/");
 });

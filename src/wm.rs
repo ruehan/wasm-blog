@@ -5,8 +5,16 @@ pub const READER: usize = 1;
 pub const TERM: usize = 2;
 pub const MONITOR: usize = 3;
 pub const PREFS: usize = 4;
-pub const N: usize = 5;
-pub const APPS: [&str; N] = ["파일", "개발 노트", "터미널", "작업 관리자", "시스템 설정"];
+pub const GALLERY: usize = 5;
+pub const N: usize = 6;
+pub const APPS: [&str; N] = [
+    "파일",
+    "개발 노트",
+    "터미널",
+    "작업 관리자",
+    "시스템 설정",
+    "갤러리",
+];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
 pub struct Rect {
@@ -111,6 +119,15 @@ pub enum Op {
     Note(usize),
     NotePage(usize),
     NoteSaved(bool),
+    Album(usize),
+    Photo(usize),
+    GalleryBack,
+    GalleryPage(usize),
+    Slide(i32),
+    Info,
+    Caption,
+    CaptionSave,
+    CaptionCancel,
     NoteSearch,
     ClearSearch,
     Topics,
@@ -198,10 +215,10 @@ impl Manager {
             windows: [Window::new(); N],
             front: READER,
             space: 1,
-            order: [0, 1, 2, 3, 4],
+            order: std::array::from_fn(|i| i),
             tiled: true,
             layout: Layout::default(),
-            slots: [0, 1, 2, 3, 4],
+            slots: std::array::from_fn(|i| i),
             places: [std::array::from_fn(|i| i); 3],
             ratios: Default::default(),
             mobile: false,
@@ -232,9 +249,11 @@ impl Manager {
                     700.,
                     (w * 0.82).max(660.),
                     (w * 0.76).max(660.),
+                    960.,
                 ][i]
                     .min(desk.w);
-                let height = [560_f32, 700., 410., desk.h * 0.98, desk.h * 0.98][i].min(desk.h);
+                let height =
+                    [560_f32, 700., 410., desk.h * 0.98, desk.h * 0.98, 690.][i].min(desk.h);
 
                 r(
                     (w - width) * 0.5,

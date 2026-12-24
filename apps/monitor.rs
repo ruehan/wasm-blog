@@ -4,7 +4,7 @@ mod sys;
 use abi::*;
 #[unsafe(no_mangle)]
 pub extern "C" fn event(op: i32, arg: i32) {
-    if op == CONTROL && (0..5).contains(&arg) {
+    if op == CONTROL && (0..6).contains(&arg) {
         sys::call(CONTROL, arg, 0);
     }
 }

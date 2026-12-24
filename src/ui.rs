@@ -254,6 +254,7 @@ impl Desktop {
                     "터미널 닫기",
                     "작업 관리자 닫기",
                     "설정 닫기",
+                    "갤러리 닫기",
                 ],
             ),
             (
@@ -264,6 +265,7 @@ impl Desktop {
                     "터미널 최대화",
                     "작업 관리자 최대화",
                     "설정 최대화",
+                    "갤러리 최대화",
                 ],
             ),
             (
@@ -274,6 +276,7 @@ impl Desktop {
                     "터미널 최소화",
                     "작업 관리자 최소화",
                     "설정 최소화",
+                    "갤러리 최소화",
                 ],
             ),
         ]
@@ -346,6 +349,7 @@ impl Desktop {
                 FILES => self.files(a, t),
                 READER => self.article(a, t),
                 TERM => self.console(a),
+                GALLERY => self.gallery_window(a, t),
                 _ => self.settings_window(i, frame, t),
             }
         }
