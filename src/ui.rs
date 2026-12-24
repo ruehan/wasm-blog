@@ -130,6 +130,41 @@ impl Desktop {
                     .alpha(bar, 2., WHITE, if active { 255 } else { 142 });
             }
         }
+        if let Some((source, target)) = self.wm.swap_preview() {
+            let area = self.wm.windows[target].pos;
+            self.gpu_layer(N * 2 + 4, area);
+            let frame = area.inset(3.);
+            let accent = ACCENTS[self.accent];
+            let c = &mut self.canvas;
+            c.alpha(frame, WINDOW_RADIUS, accent, 52);
+            for (dx, dy) in [(-1., -1.), (-1., 1.), (1., -1.), (1., 1.)] {
+                let x = if dx < 0. { frame.x } else { frame.right() };
+                let y = if dy < 0. { frame.y } else { frame.bottom() };
+                c.line(
+                    &[
+                        (x - dx * 32., y),
+                        (x - dx * 12., y),
+                        (x - dx * 5., y - dy * 3.),
+                        (x, y - dy * 12.),
+                        (x, y - dy * 32.),
+                    ],
+                    3.,
+                    WHITE,
+                );
+            }
+            let x = area.x + area.w * 0.5;
+            let y = area.y + area.h * 0.5;
+            c.alpha(r(x - 98., y - 25., 196., 50.), 20., 0x10243c, 235);
+            c.icon(source, x - 72., y, 30.);
+            c.icon(target, x + 72., y, 30.);
+            c.center(
+                r(x - 53., y - 20., 106., 40.),
+                "위치 맞바꾸기",
+                13.,
+                WHITE,
+                true,
+            );
+        }
         self.shell(t);
         self.scene.base_hits = self.hits.len();
         self.panel_hits();
@@ -314,7 +349,7 @@ impl Desktop {
                 _ => self.settings_window(i, frame, t),
             }
         }
-        if !self.wm.mobile && !self.wm.windows[i].max {
+        if !self.wm.tiled && !self.wm.mobile && !self.wm.windows[i].max {
             let u = a.right();
             let v = a.bottom();
             for (rect, side) in [

@@ -318,7 +318,9 @@ root.oncontextmenu = (e) => {
 root.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   root.setPointerCapture(e.pointerId);
-  os.pointer(0, ...point(e));
+  const p = point(e);
+  os.pointer(0, ...p);
+  root.style.cursor = os.cursor(...p);
   wake();
 };
 root.onpointermove = (e) => {
@@ -330,7 +332,9 @@ root.onpointermove = (e) => {
 };
 root.onpointerup = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
-  os.pointer(2, ...point(e));
+  const p = point(e);
+  os.pointer(2, ...p);
+  root.style.cursor = os.cursor(...p);
   syncKeyboard();
   openLink();
   wake();
@@ -341,6 +345,7 @@ root.onpointerleave = () => {
 };
 root.onpointercancel = () => {
   os.pointer(3, 0, 0);
+  root.style.cursor = "";
   wake();
 };
 root.ondblclick = (e) => {
@@ -349,6 +354,7 @@ root.ondblclick = (e) => {
 };
 window.onkeydown = (e) => {
   if (e.metaKey || e.ctrlKey || e.isComposing || e.keyCode === 229) return;
+  if (e.key === "Escape") root.style.cursor = "";
   if (os.key(e.altKey ? e.code.replace(/^(Digit|Key)/, "") : e.key, e.altKey)) {
     e.preventDefault();
     syncKeyboard();

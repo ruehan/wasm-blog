@@ -154,7 +154,7 @@ struct Drag {
     x: f32,
     y: f32,
     before: [Window; N],
-    tiled: bool,
+    swap: Option<usize>,
     ratios: [f32; N - 1],
     count: usize,
     divider: Option<Divider>,
@@ -170,6 +170,8 @@ pub struct Manager {
     pub tiled: bool,
     layout: Layout,
     slots: [usize; N],
+    // Each app points to its preferred slot in the original split tree.
+    places: [[usize; N]; 3],
     ratios: [[[f32; N - 1]; N + 1]; 3],
     pub mobile: bool,
     pub motion: bool,
@@ -189,6 +191,7 @@ impl Manager {
             tiled: true,
             layout: Layout::default(),
             slots: [0, 1, 2, 3, 4],
+            places: [std::array::from_fn(|i| i); 3],
             ratios: Default::default(),
             mobile: false,
             motion: true,
@@ -242,6 +245,7 @@ impl Manager {
     pub fn reset(&mut self) {
         self.tiled = true;
         self.ratios = Default::default();
+        self.places = [std::array::from_fn(|i| i); 3];
         for window in &mut self.windows {
             window.max = false;
             window.free = Rect::default();
@@ -290,6 +294,20 @@ impl Manager {
                 if let Some(tiles) =
                     tiling::arrange(&ids, desk, &self.ratios[self.space][ids.len()])
                 {
+                    // Assign occupants after geometry so swapping cannot change
+                    // divider orientation, ratios or the position of a third app.
+                    let places = self.places[self.space];
+                    let mut tiles = tiles;
+                    let original = tiles.tiles;
+                    for &id in &ids {
+                        let mut slot = places[id];
+                        // Skip absent slots in the permutation cycle. Restoring
+                        // a minimized app brings its preferred slot back.
+                        while original[slot].is_none() {
+                            slot = places[slot];
+                        }
+                        tiles.tiles[id] = original[slot];
+                    }
                     self.layout = tiles;
                     return;
                 }
@@ -373,6 +391,7 @@ impl Manager {
         self.reflow();
     }
     pub fn tile(&mut self) {
+        self.end(true);
         self.tiled = !self.tiled;
         for a in &mut self.windows {
             a.max = false;
@@ -387,8 +406,18 @@ impl Manager {
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
     }
+    pub fn swap_preview(&self) -> Option<(usize, usize)> {
+        let d = self.drag?;
+        Some((d.id, d.swap?))
+    }
+    pub fn moving(&self) -> bool {
+        self.drag.is_some_and(|d| d.op == Op::Move)
+    }
     pub fn begin(&mut self, i: usize, op: Op, x: f32, y: f32) {
         self.show(i);
+        if self.tiled && (matches!(op, Op::Size(_)) || (op == Op::Move && !self.split())) {
+            return;
+        }
         if !self.mobile && matches!(op, Op::Move | Op::Size(_) | Op::Split(..)) {
             let count = self.layout.tiles.iter().flatten().count();
             self.drag = Some(Drag {
@@ -397,7 +426,7 @@ impl Manager {
                 x,
                 y,
                 before: self.windows,
-                tiled: self.tiled,
+                swap: None,
                 ratios: self.ratios[self.space][count],
                 count,
                 divider: if let Op::Split(idx, _) = op {
@@ -411,7 +440,13 @@ impl Manager {
     pub fn update(&mut self, x: f32, y: f32) {
         let Some(d) = self.drag else { return };
         let (dx, dy) = (x - d.x, y - d.y);
-        if d.divider.is_none() && (dx.abs() + dy.abs()) < 3. && self.tiled == d.tiled {
+        if self.tiled && d.op == Op::Move {
+            let destination =
+                (0..N).find(|&id| id != d.id && self.layout.tiles[id].is_some_and(|a| a.has(x, y)));
+            self.drag.as_mut().unwrap().swap = destination;
+            return;
+        }
+        if d.divider.is_none() && (dx.abs() + dy.abs()) < 3. {
             return;
         }
         let i = d.id;
@@ -429,14 +464,6 @@ impl Manager {
             self.ratios[self.space][d.count][idx] =
                 ((div.offset + delta) / div.span).clamp(0.001, 0.999);
         } else {
-            if self.split() {
-                for id in 0..N {
-                    if self.visible(id) {
-                        self.windows[id].free = self.windows[id].pos;
-                    }
-                }
-                self.tiled = false;
-            }
             let mut a = d.before[i].pos;
             let desk = self.screen;
             self.windows[i].max = false;
@@ -477,14 +504,20 @@ impl Manager {
         self.tick(1.);
     }
     pub fn end(&mut self, cancel: bool) {
-        if let Some(d) = self.drag.take()
-            && cancel
-        {
+        let Some(d) = self.drag.take() else {
+            return;
+        };
+        if cancel {
             self.windows = d.before;
-            self.tiled = d.tiled;
             self.ratios[self.space][d.count] = d.ratios;
-            self.reflow();
+        } else if let Some(target) = d.swap
+            && self.tiled
+            && self.visible(d.id)
+            && self.visible(target)
+        {
+            self.places[self.space].swap(d.id, target);
         }
+        self.reflow();
     }
 }
 fn min_width(i: usize) -> f32 {
@@ -535,16 +568,67 @@ mod tests {
         }
     }
     #[test]
-    fn dragging_detaches_and_cancel_restores_the_pair() {
+    fn swap_is_committed_only_on_drop() {
         let mut m = manager();
-        let original = m.windows[READER].pos;
-        m.begin(READER, Op::Move, 580., 90.);
-        m.update(400., 150.);
-        assert!(!m.tiled);
-        assert!(m.windows[READER].pos.x < original.x);
-        m.end(true);
-        assert!(m.tiled);
-        assert_eq!(m.windows[READER].pos, original);
+        let original = m.layout.tiles;
+        for cancel in [true, false] {
+            m.begin(READER, Op::Move, 580., 30.);
+            m.update(100., 150.);
+            assert_eq!(m.swap_preview(), Some((READER, FILES)));
+            assert_eq!(m.layout.tiles, original);
+            assert!(m.tiled);
+            m.end(cancel);
+            m.tick(1.);
+            if cancel {
+                assert_eq!(m.layout.tiles, original);
+            }
+        }
+        assert_eq!(m.layout.tiles[FILES], original[READER]);
+        assert_eq!(m.layout.tiles[READER], original[FILES]);
+        assert_eq!(m.front, READER);
+        assert!(m.swap_preview().is_none());
+    }
+    #[test]
+    fn no_free_drag_in_auto_mode() {
+        let mut m = manager();
+        let original = m.layout.tiles;
+        for op in [Op::Move, Op::Size(RIGHT)] {
+            m.begin(FILES, op, 100., 35.);
+            m.update(800., 100.);
+            m.update(-5., 100.);
+            m.end(false);
+            assert_eq!(m.layout.tiles, original);
+            assert!(m.tiled);
+        }
+        m.hide(READER, false);
+        let single = m.layout.tiles;
+        m.begin(FILES, Op::Move, 200., 30.);
+        m.update(600., 500.);
+        m.end(false);
+        assert_eq!(m.layout.tiles, single);
+    }
+    #[test]
+    fn swaps_keep_other_tiles_and_survive_restore() {
+        let mut m = manager();
+        m.show(TERM);
+        m.tick(1.);
+        let initial = m.layout.tiles;
+        let target = initial[READER].unwrap();
+        m.begin(TERM, Op::Move, 123., 400.);
+        m.update(target.x + 10., target.y + 20.);
+        m.end(false);
+        let swapped = m.layout.tiles;
+        assert_eq!(swapped[FILES], initial[FILES]);
+        assert_eq!(swapped[TERM], initial[READER]);
+        assert_eq!(swapped[READER], initial[TERM]);
+        m.hide(TERM, false);
+        assert!(m.visible(READER) && m.visible(FILES));
+        m.show(TERM);
+        m.switch(0);
+        m.switch(1);
+        assert_eq!(m.layout.tiles, swapped);
+        m.reset();
+        assert_eq!(m.layout.tiles, initial);
     }
     #[test]
     fn resize_stays_inside_desktop() {

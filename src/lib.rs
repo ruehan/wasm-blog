@@ -379,12 +379,15 @@ impl Desktop {
         self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
+        if self.wm.moving() {
+            return "grabbing".into();
+        }
         let s = match self.at(x, y).map(|b| b.op) {
             Some(Op::Split(_, true) | Op::Size(1 | 2)) => "ew-resize",
             Some(Op::Split(_, false) | Op::Size(4 | 8)) => "ns-resize",
             Some(Op::Size(5 | 10)) => "nwse-resize",
             Some(Op::Size(_)) => "nesw-resize",
-            Some(Op::Move) if !self.wm.mobile => "grab",
+            Some(Op::Move) if !self.wm.mobile && (!self.wm.tiled || self.wm.split()) => "grab",
             Some(Op::None | Op::Body | Op::Move) | None => "default",
             _ => "pointer",
         };
@@ -455,8 +458,11 @@ impl Desktop {
                     self.scroll_by(previous - y);
                     self.swipe = Some(y);
                 } else if self.wm.dragging() {
+                    let previous = self.wm.swap_preview();
                     self.wm.update(x, y);
-                    self.invalidate();
+                    if !self.wm.tiled || !self.wm.moving() || previous != self.wm.swap_preview() {
+                        self.invalidate();
+                    }
                 } else if self.hover != op {
                     self.hover = op;
                     if !self.dirty {
