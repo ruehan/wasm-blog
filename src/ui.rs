@@ -831,6 +831,45 @@ impl Desktop {
         if self.hot(Op::Pin(i)) {
             self.canvas.panel(b, 10., t.hover);
         }
+        let toc = self.posts[i]
+            .blocks
+            .iter()
+            .any(|b| matches!(b.style, Style::Heading));
+        if toc {
+            let button = r(b.x - 77., b.y, 74., 36.);
+            let fill = if self.hot(Op::Outline) || self.notes.choosing {
+                t.selected
+            } else {
+                t.head
+            };
+            self.canvas.panel(button, 11., fill);
+            for d in [-5., 0., 5.] {
+                let y = button.y + 18. + d;
+                self.canvas
+                    .line(&[(button.x + 12., y), (button.x + 25., y)], 1.5, t.ink);
+            }
+            self.canvas.center(
+                r(button.x + 26., button.y, 44., 36.),
+                if self.notes.choosing {
+                    "닫기"
+                } else {
+                    "목차"
+                },
+                13.,
+                t.ink,
+                true,
+            );
+            self.add(
+                Some(READER),
+                button,
+                Op::Outline,
+                if self.notes.choosing {
+                    "목차 닫기"
+                } else {
+                    "목차"
+                },
+            );
+        }
         let c = &mut self.canvas;
         bookmark(
             c,
@@ -839,15 +878,19 @@ impl Desktop {
             if pinned { t.accent } else { t.muted },
             pinned,
         );
-        c.text(
-            r(x, y, inner - 40., 25.),
+        c.title_line(
+            r(x, y, inner - if toc { 116. } else { 40. }, 25.),
             &self.posts[i].meta,
             SMALL,
             t.accent,
             true,
         );
-        let size = (inner / 12.).clamp(21., 30.);
-        c.text(
+        if self.notes.choosing {
+            return self.note_choices(r(x, y + 42., inner, a.bottom() - y - 54.), t);
+        }
+        self.notes.headings.clear();
+        let size = (inner / 12.).clamp(18., 30.);
+        c.title_line(
             r(x, y + 26., inner, 43.),
             &self.posts[i].title,
             size,
@@ -860,6 +903,9 @@ impl Desktop {
         let fs = if inner < 380. { 15. } else { 16. };
         let mut used = 0.;
         for (idx, block) in self.posts[i].blocks.iter().enumerate() {
+            if matches!(block.style, Style::Heading) {
+                self.notes.headings.push((idx, used));
+            }
             let offset = self.scroll[i] - used;
             let mut area = r(x, top, inner, available);
             let height = match &block.style {
@@ -884,7 +930,15 @@ impl Desktop {
                 }
                 style => {
                     let (size, color, bold) = match style {
-                        Style::Heading => (fs + 4., t.ink, true),
+                        Style::Heading => (
+                            fs + 4.,
+                            if self.notes.highlight == Some(idx) {
+                                t.accent
+                            } else {
+                                t.ink
+                            },
+                            true,
+                        ),
                         Style::Code => {
                             area.x += 14.;
                             area.w -= 20.;
@@ -919,8 +973,15 @@ impl Desktop {
             used += height + BLOCK_GAP;
         }
         self.limit = (used - available).max(0.);
-        if self.scroll[i] > self.limit {
-            self.scroll[i] = self.limit;
+        // Re-anchor after a resize, including while the outline was open.
+        let target = self
+            .notes
+            .highlight
+            .and_then(|id| self.notes.headings.iter().find(|(idx, _)| *idx == id))
+            .map_or(self.scroll[i], |(_, y)| *y)
+            .min(self.limit);
+        if self.scroll[i] != target {
+            self.scroll[i] = target;
             self.dirty = true;
         }
         if self.limit > 0. {
@@ -930,6 +991,13 @@ impl Desktop {
             c.panel(r(a.right() - 11., top + offset, 4., handle), 2., t.muted);
         }
         c.panel(r(x, footer, inner, 1.), 0., t.line);
+        if self.limit > 0. && self.scroll[i] > 0. {
+            c.panel(
+                r(x, footer - 1., inner * self.scroll[i] / self.limit, 3.),
+                1.5,
+                t.accent,
+            );
+        }
         let back = r(x + inner * 0.5 - 40., footer + 6., 80., 36.);
         self.add(Some(READER), back, Op::Notes, "개발 글 목록");
         let fill = if self.hot(Op::Notes) {

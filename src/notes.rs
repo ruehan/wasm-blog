@@ -34,7 +34,12 @@ impl Desktop {
             );
             self.add(Some(READER), tab, op, label);
         }
-        let top = y + if a.h < 400. { 48. } else { 64. };
+        let tools = y + if a.h < 400. { 44. } else { 54. };
+        self.note_tools(r(x, tools, width, 38.), t);
+        let top = tools + 46.;
+        if self.notes.choosing {
+            return self.note_choices(r(x, top, width, a.bottom() - top - 12.), t);
+        }
         let available = a.bottom() - top - 12.;
         let min_h = if narrow { 83. } else { 98. };
         let paging = available < ids.len() as f32 * min_h;
@@ -47,7 +52,9 @@ impl Desktop {
         if ids.is_empty() {
             self.canvas.center(
                 r(x, top, width, height),
-                if self.notes.saved {
+                if !self.notes.query.is_empty() || self.notes.topic.is_some() {
+                    "조건에 맞는 글이 없습니다"
+                } else if self.notes.saved {
                     "책갈피에 추가한 개발 글이 없습니다"
                 } else {
                     "아직 개발 글이 없습니다"
@@ -67,13 +74,13 @@ impl Desktop {
             }
             let mid = area.y + row * 0.5;
             let post = &self.posts[i];
-            let (symbol, light, deep) = match post.meta.split_whitespace().next() {
-                Some("GPU") => ("GPU", 0x558ef9, 0x2647aa),
-                Some("Wasm") => ("W", 0x9c85fa, 0x5835b0),
-                Some("제작기") => ("UI", 0x39bdb6, 0x126679),
+            let (symbol, light, deep) = match post.tag.as_str() {
+                "GPU" => ("GPU", 0x558ef9, 0x2647aa),
+                "Wasm" => ("W", 0x9c85fa, 0x5835b0),
+                "제작기" => ("UI", 0x39bdb6, 0x126679),
                 _ => ("</>", 0x425777, 0x14243b),
             };
-            let side = if narrow { 48. } else { 68. };
+            let side = if narrow || row < 72. { 48. } else { 68. };
             let c = &mut self.canvas;
             let cover = r(x, mid - side / 2., side, side);
             c.enamel(cover, 14., light, deep);
@@ -141,6 +148,173 @@ impl Desktop {
     }
 }
 
+impl Desktop {
+    fn note_tools(&mut self, a: Rect, t: Theme) {
+        let w = (a.w * 0.4).min(164.);
+        let topic = r(a.x, a.y, w, a.h);
+        let name = self
+            .notes
+            .topic
+            .map_or("모든 주제", |i| self.posts[i].tag.as_str());
+        let fill = if self.notes.choosing || self.hot(Op::Topics) {
+            t.selected
+        } else {
+            t.head
+        };
+        self.canvas.panel(topic, 11., fill);
+        self.canvas
+            .title_line(r(a.x + 11., a.y, w - 34., a.h), name, 13., t.ink, true);
+        let x = topic.right() - 16.;
+        let y = a.y + a.h / 2.;
+        self.canvas.line(
+            &[(x - 4., y - 2.), (x, y + 2.), (x + 4., y - 2.)],
+            1.5,
+            t.muted,
+        );
+        self.add(Some(READER), topic, Op::Topics, "주제 선택");
+        let field = r(topic.right() + 9., a.y, a.w - w - 9., a.h);
+        let editing = self.note_input();
+        self.canvas
+            .panel(field, 11., if editing { t.accent } else { t.line });
+        self.canvas
+            .panel(r(field.x + 1., a.y + 1., field.w - 2., a.h - 2.), 10., t.bg);
+        let x = field.x + 17.;
+        self.canvas.circle(x, y - 1., 6., t.muted);
+        self.canvas.circle(x, y - 1., 4.5, t.bg);
+        self.canvas
+            .line(&[(x + 4., y + 3.), (x + 8., y + 7.)], 1.6, t.muted);
+        let empty = self.notes.query.is_empty();
+        let label = if editing {
+            format!("{}▏", self.notes.query)
+        } else if empty {
+            "글 검색".into()
+        } else {
+            self.notes.query.clone()
+        };
+        self.canvas.title_line(
+            r(x + 15., a.y, field.w - 66., a.h),
+            &label,
+            14.,
+            if empty && !editing { t.muted } else { t.ink },
+            false,
+        );
+        self.add(Some(READER), field, Op::NoteSearch, "개발 글 검색");
+        if !empty {
+            let x = field.right() - 18.;
+            self.canvas.circle(x, y, 9., t.muted);
+            for d in [-3., 3.] {
+                self.canvas
+                    .line(&[(x - 3., y - d), (x + 3., y + d)], 1.5, t.bg);
+            }
+            self.add(
+                Some(READER),
+                r(x - 17., a.y, 34., a.h),
+                Op::ClearSearch,
+                "검색어 지우기",
+            );
+        }
+    }
+    pub(super) fn note_choices(&mut self, a: Rect, t: Theme) {
+        let mut items = Vec::new();
+        if self.notes.index {
+            let mut tags = std::collections::BTreeMap::new();
+            let mut total = 0;
+            for (i, p) in self.posts.iter().enumerate().filter(|(_, p)| p.dev) {
+                total += 1;
+                if !p.tag.is_empty() {
+                    tags.entry(p.tag.clone()).or_insert((i, 0)).1 += 1;
+                }
+            }
+            items.push((
+                Op::Topic(None),
+                "모든 주제".to_string(),
+                total.to_string(),
+                self.notes.topic.is_none(),
+            ));
+            for (name, (id, n)) in tags {
+                items.push((
+                    Op::Topic(Some(id)),
+                    name,
+                    n.to_string(),
+                    self.notes.topic == Some(id),
+                ));
+            }
+        } else {
+            let active = self.notes.highlight.or_else(|| {
+                self.notes
+                    .headings
+                    .iter()
+                    .rev()
+                    .find(|(_, y)| *y <= self.scroll[self.selected] + 1.)
+                    .map(|(i, _)| *i)
+            });
+            items.push((
+                Op::Jump(None),
+                "처음부터 읽기".to_string(),
+                String::new(),
+                active.is_none(),
+            ));
+            for (n, &(idx, _)) in self.notes.headings.iter().enumerate() {
+                items.push((
+                    Op::Jump(Some(idx)),
+                    self.posts[self.selected].blocks[idx].text.clone(),
+                    format!("{:02}", n + 1),
+                    active == Some(idx),
+                ));
+            }
+        }
+        let per = if items.len() as f32 * 42. <= a.h {
+            items.len()
+        } else {
+            (((a.h - 40.) / 42.) as usize).max(1)
+        };
+        let pages = items.len().div_ceil(per);
+        self.notes.choice_page = self.notes.choice_page.min(pages - 1);
+        let page = self.notes.choice_page;
+        let h = ((a.h - if pages > 1 { 40. } else { 0. }) / per as f32).clamp(24., 54.);
+        for (j, (op, name, count, active)) in
+            items.into_iter().skip(page * per).take(per).enumerate()
+        {
+            let b = r(a.x, a.y + j as f32 * h, a.w, h - 2.);
+            if active || self.hot(op) {
+                self.canvas
+                    .panel(b, 10., if active { t.selected } else { t.hover });
+            }
+            self.canvas
+                .title_line(r(b.x + 14., b.y, b.w - 66., b.h), &name, 15., t.ink, active);
+            self.canvas.center(
+                r(b.right() - 49., b.y, 46., b.h),
+                &count,
+                13.,
+                t.muted,
+                false,
+            );
+            self.add(
+                Some(READER),
+                b,
+                op,
+                if self.notes.index {
+                    "모든 주제"
+                } else {
+                    "처음부터 읽기"
+                },
+            );
+        }
+        if pages > 1 {
+            for (p, x, name) in [
+                (page.wrapping_sub(1), a.x, "이전 항목"),
+                (page + 1, a.right() - 84., "다음 항목"),
+            ] {
+                if p >= pages {
+                    continue;
+                }
+                let b = r(x, a.bottom() - 40., 84., 40.);
+                self.canvas.center(b, name, 13., t.accent, true);
+                self.add(Some(READER), b, Op::Choices(p), name);
+            }
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +350,63 @@ mod tests {
         assert!(app.notes.index);
         app.dispatch(FILES, abi::OPEN, 1);
         assert_eq!(app.address(), "/posts/b/");
+    }
+
+    #[test]
+    fn topics_search_and_saved_intersect() {
+        let mut data = Vec::new();
+        for entry in [
+            "a.md",
+            "---\nsection: dev\ntag: Rust\n---\n# A\n\n한글 검색\n\n~~~\nfn Render() {}\n~~~",
+            "b.md",
+            "---\nsection: dev\ntag: GPU\n---\n# B\n\n한글 검색",
+        ] {
+            data.extend((entry.len() as u32).to_le_bytes());
+            data.extend(entry.as_bytes());
+        }
+        let mut app = Desktop::new("/dev/", &data, true);
+        app.notes.query = "한글".into();
+        assert_eq!(app.dev_posts(), [0, 1]);
+        app.notes.topic = Some(0);
+        assert_eq!(app.dev_posts(), [0]);
+        app.notes.query = "renDER".into();
+        assert_eq!(app.dev_posts(), [0]);
+        app.notes.saved = true;
+        assert!(app.dev_posts().is_empty());
+        app.marks[0] = true;
+        assert_eq!(app.dev_posts(), [0]);
+    }
+
+    #[test]
+    fn outline_uses_layout_offsets_and_returns_to_top() {
+        let mut data = Vec::new();
+        for entry in [
+            "a.md",
+            "---\nsection: dev\n---\n# Title\n\nIntro\n\n## First\n\nBody\n\n### Second\n\nMore\n\nEnd",
+        ] {
+            data.extend((entry.len() as u32).to_le_bytes());
+            data.extend(entry.as_bytes());
+        }
+        let mut app = Desktop::new("/a/", &data, true);
+        app.resize(390., 480., 1.);
+        app.frame(10.);
+        app.frame(26.);
+        assert_eq!(app.notes.headings.len(), 2);
+        let (idx, y) = app.notes.headings[1];
+        let choose = |app: &mut Desktop, op| {
+            app.run(Hit {
+                win: Some(READER),
+                op,
+                area: Rect::default(),
+                name: "",
+            })
+        };
+        choose(&mut app, Op::Outline);
+        choose(&mut app, Op::Jump(Some(idx)));
+        assert!(!app.notes.choosing);
+        assert!(app.scroll[0] > 0.);
+        assert_eq!(app.scroll[0], y.min(app.limit));
+        choose(&mut app, Op::Jump(None));
+        assert_eq!(app.scroll[0], 0.);
     }
 }

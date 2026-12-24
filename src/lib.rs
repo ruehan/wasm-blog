@@ -3,6 +3,13 @@ mod notes;
 struct Notes {
     index: bool,
     saved: bool,
+    topic: Option<usize>,
+    query: String,
+    editing: bool,
+    choosing: bool,
+    choice_page: usize,
+    headings: Vec<(usize, f32)>,
+    highlight: Option<usize>,
     page: usize,
 }
 mod compositor;
@@ -348,6 +355,8 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Topic(Some(i)) => self.posts[i].tag.clone(),
+            Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
             Op::Process(i) => format!(
                 "{} {}",
                 APPS[i],
@@ -531,12 +540,45 @@ impl Desktop {
         }
     }
     pub fn accepts_text(&self) -> bool {
-        self.menu == 1 || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
+        self.note_input()
+            || self.menu == 1
+            || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         let f = self.wm.front;
         if alt {
             self.menu = 0;
+        }
+        if !alt && self.menu == 0 && f == READER && self.wm.visible(f) {
+            if key == "Escape" && self.notes.choosing {
+                self.notes.choosing = false;
+                self.invalidate();
+                return true;
+            }
+            if self.note_input() {
+                match key {
+                    "Escape" => {
+                        self.notes.query.clear();
+                        self.notes.editing = false;
+                    }
+                    "Backspace" => {
+                        self.notes.query.pop();
+                    }
+                    "Enter" => {
+                        self.notes.editing = false;
+                        if let Some(&i) = self.dev_posts().first() {
+                            self.pick(i);
+                        }
+                    }
+                    _ if key.chars().count() == 1 && self.notes.query.len() < 128 => {
+                        self.notes.query.push_str(key)
+                    }
+                    _ => return false,
+                }
+                self.notes.page = 0;
+                self.invalidate();
+                return true;
+            }
         }
         if self.menu == 1 && !alt && key != "Escape" {
             match key {
@@ -644,10 +686,11 @@ impl Desktop {
 }
 impl Desktop {
     fn scroll_by(&mut self, dy: f32) {
-        if self.notes.index {
+        if self.notes.index || self.notes.choosing {
             return;
         }
         if !self.posts.is_empty() && self.wm.visible(READER) {
+            self.notes.highlight = None;
             self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
             self.invalidate();
         }
@@ -723,6 +766,9 @@ impl Desktop {
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
                     self.notes.index = false;
+                    self.notes.choosing = false;
+                    self.notes.editing = false;
+                    self.notes.highlight = None;
                     self.selected = i;
                     self.preview = i;
                     self.motion.fade = 1.;
@@ -772,18 +818,41 @@ impl Desktop {
     }
     fn show_notes(&mut self) {
         self.launch(READER);
+        self.notes.choosing = false;
         self.notes.index = true;
         self.menu = 0;
     }
+    fn note_input(&self) -> bool {
+        self.menu == 0
+            && self.wm.front == READER
+            && self.wm.visible(READER)
+            && self.notes.index
+            && self.notes.editing
+    }
     fn dev_posts(&self) -> Vec<usize> {
+        let needle = self.notes.query.trim().to_lowercase();
         self.posts
             .iter()
             .enumerate()
-            .filter_map(|(i, p)| (p.dev && (!self.notes.saved || self.marks[i])).then_some(i))
+            .filter_map(|(i, p)| {
+                (p.dev
+                    && (!self.notes.saved || self.marks[i])
+                    && self
+                        .notes
+                        .topic
+                        .is_none_or(|id| self.posts[id].tag == p.tag)
+                    && (needle.is_empty()
+                        || p.title.to_lowercase().contains(&needle)
+                        || p.tag.to_lowercase().contains(&needle)
+                        || p.blocks
+                            .iter()
+                            .any(|b| b.text.to_lowercase().contains(&needle))))
+                .then_some(i)
+            })
             .collect()
     }
     fn cycle(&mut self, d: i32) {
-        if self.notes.index {
+        if self.notes.index || self.notes.choosing {
             return;
         }
         if self.posts.get(self.selected).is_some_and(|p| p.dev) {
@@ -830,6 +899,9 @@ impl Desktop {
             self.wm.show(i);
         }
         self.invalidate();
+        if b.op != Op::NoteSearch {
+            self.notes.editing = false;
+        }
         match b.op {
             Op::Palette(i) => {
                 self.palette = i;
@@ -919,9 +991,39 @@ impl Desktop {
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Notes => self.show_notes(),
             Op::Note(i) => self.pick(i),
+            Op::NoteSearch => {
+                self.notes.editing = true;
+                self.notes.choosing = false;
+            }
+            Op::ClearSearch => {
+                self.notes.query.clear();
+                self.notes.page = 0;
+            }
+            Op::Topics | Op::Outline => {
+                self.notes.choosing = !self.notes.choosing;
+                self.notes.choice_page = 0;
+            }
+            Op::Choices(page) => self.notes.choice_page = page,
+            Op::Topic(id) => {
+                self.notes.topic = id;
+                self.notes.choosing = false;
+                self.notes.page = 0;
+            }
+            Op::Jump(id) => {
+                self.notes.choosing = false;
+                self.notes.highlight = id;
+                let y = self
+                    .notes
+                    .headings
+                    .iter()
+                    .find(|(idx, _)| Some(*idx) == id)
+                    .map_or(0., |(_, y)| *y);
+                self.scroll[self.selected] = y.min(self.limit);
+            }
             Op::NotePage(page) => self.notes.page = page,
             Op::NoteSaved(saved) => {
                 self.notes.saved = saved;
+                self.notes.choosing = false;
                 self.notes.page = 0;
             }
             Op::Cycle(d) => self.cycle(d),

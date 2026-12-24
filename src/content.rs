@@ -10,6 +10,7 @@ pub struct Post {
     pub title: String,
     pub meta: String,
     pub dev: bool,
+    pub tag: String,
     pub blocks: Vec<Block>,
 }
 #[derive(Default)]
@@ -135,6 +136,7 @@ pub fn mount(data: &[u8]) -> Vec<Post> {
             Post {
                 source: raw.clone(),
                 dev: field("section:") == "dev",
+                tag: field("tag:").to_owned(),
                 path: path.into(),
                 url,
                 title,
