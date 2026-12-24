@@ -6,6 +6,7 @@ mod motion;
 mod settings;
 mod shell;
 mod terminal;
+mod tiling;
 mod widgets;
 use kernel::{Effect, Kernel, abi};
 mod content;
@@ -379,8 +380,8 @@ impl Desktop {
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
         let s = match self.at(x, y).map(|b| b.op) {
-            Some(Op::Split | Op::Size(1 | 2)) => "ew-resize",
-            Some(Op::Size(4 | 8)) => "ns-resize",
+            Some(Op::Split(_, true) | Op::Size(1 | 2)) => "ew-resize",
+            Some(Op::Split(_, false) | Op::Size(4 | 8)) => "ns-resize",
             Some(Op::Size(5 | 10)) => "nwse-resize",
             Some(Op::Size(_)) => "nesw-resize",
             Some(Op::Move) if !self.wm.mobile => "grab",
@@ -549,6 +550,8 @@ impl Desktop {
             }
             ("Enter", false) if self.selection.is_some() => self.shortcut(self.selection.unwrap()),
             ("3", true) => self.launch(TERM),
+            ("4", true) => self.launch(MONITOR),
+            ("5", true) => self.launch(PREFS),
             ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
             ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
@@ -708,7 +711,7 @@ impl Desktop {
         }
     }
     fn launch(&mut self, id: usize) {
-        if matches!(id, PREFS | MONITOR) {
+        if !self.wm.tiled && matches!(id, PREFS | MONITOR) {
             let other = if id == PREFS { MONITOR } else { PREFS };
             if self.wm.open(other) {
                 self.wm.hide(other, false);
@@ -843,7 +846,7 @@ impl Desktop {
                 self.menu = if self.menu == i { 0 } else { i };
                 return;
             }
-            Op::None | Op::Move | Op::Body | Op::Size(_) | Op::Split => {}
+            Op::None | Op::Move | Op::Body | Op::Size(_) | Op::Split(..) => {}
             Op::Min => self.wm.hide(f, false),
             Op::Max => self.wm.maximize(f),
             Op::Close => {

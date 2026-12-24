@@ -105,17 +105,30 @@ impl Desktop {
                 self.retain_layer(i, self.wm.windows[i].pos, start);
             }
         }
-        if self.wm.split() && self.reveal[..2] == [1.; 2] {
-            let a = self.wm.windows[FILES].pos;
-            let g = r(a.right(), a.y, GAP, a.h);
-            self.gpu_layer(N + 2, g);
-            self.add(Some(FILES), g, Op::Split, "");
-            self.canvas.alpha(
-                r(g.x + 5., g.y + g.h / 2. - 20., 4., 40.),
-                2.,
-                WHITE,
-                if self.hot(Op::Split) { 255 } else { 142 },
-            );
+        if self.wm.split() && (0..N).all(|i| !self.wm.visible(i) || self.reveal[i] == 1.) {
+            for (idx, divider) in self.wm.dividers().into_iter().enumerate() {
+                let Some(div) = divider else {
+                    continue;
+                };
+                let g = div.area;
+                let op = Op::Split(idx, div.vertical);
+                self.gpu_layer(N + 4 + idx, g);
+                let touch = if div.vertical {
+                    r(g.x - 4., g.y, g.w + 8., g.h)
+                } else {
+                    r(g.x, g.y - 4., g.w, g.h + 8.)
+                };
+                self.add(Some(self.wm.front), touch, op, "");
+                let active = self.hot(op) || self.pressed == Some(op);
+                let length = if active { 64. } else { 40. };
+                let bar = if div.vertical {
+                    r(g.x + 5., g.y + (g.h - length) * 0.5, 4., length)
+                } else {
+                    r(g.x + (g.w - length) * 0.5, g.y + 5., length, 4.)
+                };
+                self.canvas
+                    .alpha(bar, 2., WHITE, if active { 255 } else { 142 });
+            }
         }
         self.shell(t);
         self.scene.base_hits = self.hits.len();

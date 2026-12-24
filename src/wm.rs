@@ -1,4 +1,5 @@
 //! Window policy lives here. Coordinates are in logical pixels.
+use crate::tiling::{self, Divider, Layout};
 pub const FILES: usize = 0;
 pub const READER: usize = 1;
 pub const TERM: usize = 2;
@@ -89,7 +90,7 @@ pub enum Op {
     Body,
     Move,
     Size(u8),
-    Split,
+    Split(usize, bool),
     Min,
     Max,
     Close,
@@ -154,7 +155,9 @@ struct Drag {
     y: f32,
     before: [Window; N],
     tiled: bool,
-    ratio: f32,
+    ratios: [f32; N - 1],
+    count: usize,
+    divider: Option<Divider>,
 }
 pub struct Manager {
     pub w: f32,
@@ -165,7 +168,9 @@ pub struct Manager {
     pub space: usize,
     pub order: [usize; N],
     pub tiled: bool,
-    pub ratio: f32,
+    layout: Layout,
+    slots: [usize; N],
+    ratios: [[[f32; N - 1]; N + 1]; 3],
     pub mobile: bool,
     pub motion: bool,
     drag: Option<Drag>,
@@ -182,7 +187,9 @@ impl Manager {
             space: 1,
             order: [0, 1, 2, 3, 4],
             tiled: true,
-            ratio: 0.35,
+            layout: Layout::default(),
+            slots: [0, 1, 2, 3, 4],
+            ratios: Default::default(),
             mobile: false,
             motion: true,
             drag: None,
@@ -229,11 +236,12 @@ impl Manager {
                 self.windows[i].pos = Rect::default();
             }
         }
+        self.reflow();
         self.tick(1.);
     }
     pub fn reset(&mut self) {
         self.tiled = true;
-        self.ratio = 0.4;
+        self.ratios = Default::default();
         for window in &mut self.windows {
             window.max = false;
             window.free = Rect::default();
@@ -244,7 +252,7 @@ impl Manager {
         self.windows[i].state == State::Open && self.windows[i].space == self.space
     }
     pub fn visible(&self, i: usize) -> bool {
-        self.open(i) && (!self.mobile || i == self.front)
+        self.layout.tiles[i].is_some()
     }
     fn focus_last(&mut self) {
         if let Some(i) = self.order.into_iter().rev().find(|&i| self.open(i)) {
@@ -255,37 +263,59 @@ impl Manager {
         self.drag = None;
         self.space = n;
         self.focus_last();
+        self.reflow();
     }
     pub fn split(&self) -> bool {
-        self.tiled
-            && !self.mobile
-            && self.open(FILES)
-            && self.open(READER)
-            && !self.windows[FILES].max
-            && !self.windows[READER].max
+        self.layout.dividers[0].is_some()
     }
-    fn target(&self, i: usize) -> Rect {
+    pub fn dividers(&self) -> [Option<Divider>; N - 1] {
+        self.layout.dividers
+    }
+    fn reflow(&mut self) {
+        let mut layout = Layout::default();
         let desk = self.screen;
-        if self.mobile || self.windows[i].max {
-            return desk;
-        }
-        if self.split() && i <= READER {
-            let span = desk.w - GAP;
-            let left = (span * self.ratio).clamp(250., span - 360.).round();
-            if i == FILES {
-                return r(desk.x, desk.y, left, desk.h);
+        if self.mobile || (self.tiled && self.windows[self.front].max) {
+            if self.open(self.front) {
+                layout.tiles[self.front] = Some(desk);
             }
-            return r(desk.x + left + GAP, desk.y, span - left, desk.h);
+        } else if self.tiled {
+            let mut ids: Vec<_> = self.slots.into_iter().filter(|&i| self.open(i)).collect();
+            while ids.len() > 1 {
+                // Preserve the reading column when adding tools to a document.
+                if ids.contains(&FILES) && ids.contains(&READER) {
+                    ids.retain(|&id| id != FILES && id != READER);
+                    ids.insert(0, FILES);
+                    ids.insert(2.min(ids.len()), READER);
+                }
+                if let Some(tiles) =
+                    tiling::arrange(&ids, desk, &self.ratios[self.space][ids.len()])
+                {
+                    self.layout = tiles;
+                    return;
+                }
+                // Keep overflow apps running. Selecting one from the dock
+                // promotes it into the visible set without closing another.
+                let oldest = self.order.into_iter().find(|i| ids.contains(i)).unwrap();
+                ids.retain(|&i| i != oldest);
+            }
+            if let Some(&i) = ids.first() {
+                layout.tiles[i] = Some(self.windows[i].free);
+            }
+        } else {
+            for (i, win) in self.windows.iter().enumerate() {
+                if self.open(i) {
+                    layout.tiles[i] = Some(if win.max { desk } else { win.free });
+                }
+            }
         }
-        self.windows[i].free
+        self.layout = layout;
     }
     pub fn tick(&mut self, f: f32) -> bool {
         let mut more = false;
         for i in 0..N {
-            if !self.visible(i) {
+            let Some(dest) = self.layout.tiles[i] else {
                 continue;
-            }
-            let dest = self.target(i);
+            };
             let factor = if !self.motion || self.drag.is_some() || self.windows[i].pos.w == 0. {
                 1.
             } else {
@@ -296,8 +326,14 @@ impl Manager {
         more
     }
     pub fn show(&mut self, i: usize) {
-        if self.tiled && i <= READER && self.open(1 - i) {
-            self.windows[1 - i].max = false;
+        if self.tiled && self.front != i && self.open(self.front) {
+            self.windows[self.front].max = false;
+        }
+        if !self.open(i)
+            && (self.windows[i].state == State::Closed || self.windows[i].space != self.space)
+        {
+            let at = self.slots.iter().position(|&id| id == i).unwrap();
+            self.slots[at..].rotate_left(1);
         }
         let at = self.order.iter().position(|id| *id == i).unwrap();
         self.order[at..].rotate_left(1);
@@ -305,6 +341,7 @@ impl Manager {
         self.windows[i].state = State::Open;
         self.parked[i] = false;
         self.front = i;
+        self.reflow();
     }
     pub fn hide(&mut self, i: usize, closed: bool) {
         let win = &mut self.windows[i];
@@ -314,6 +351,7 @@ impl Manager {
         }
         self.parked[i] = false;
         self.focus_last();
+        self.reflow();
     }
     pub fn desktop(&mut self) {
         let hide = (0..N).any(|i| self.open(i));
@@ -332,23 +370,27 @@ impl Manager {
             }
         }
         self.focus_last();
+        self.reflow();
     }
     pub fn tile(&mut self) {
         self.tiled = !self.tiled;
         for a in &mut self.windows {
             a.max = false;
         }
+        self.reflow();
     }
     pub fn maximize(&mut self, i: usize) {
         self.show(i);
         self.windows[i].max = !self.windows[i].max;
+        self.reflow();
     }
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
     }
     pub fn begin(&mut self, i: usize, op: Op, x: f32, y: f32) {
         self.show(i);
-        if !self.mobile && matches!(op, Op::Move | Op::Size(_) | Op::Split) {
+        if !self.mobile && matches!(op, Op::Move | Op::Size(_) | Op::Split(..)) {
+            let count = self.layout.tiles.iter().flatten().count();
             self.drag = Some(Drag {
                 op,
                 id: i,
@@ -356,24 +398,42 @@ impl Manager {
                 y,
                 before: self.windows,
                 tiled: self.tiled,
-                ratio: self.ratio,
+                ratios: self.ratios[self.space][count],
+                count,
+                divider: if let Op::Split(idx, _) = op {
+                    self.layout.dividers[idx]
+                } else {
+                    None
+                },
             });
         }
     }
     pub fn update(&mut self, x: f32, y: f32) {
         let Some(d) = self.drag else { return };
         let (dx, dy) = (x - d.x, y - d.y);
-        if (dx.abs() + dy.abs()) < 3. && self.tiled == d.tiled {
+        if d.divider.is_none() && (dx.abs() + dy.abs()) < 3. && self.tiled == d.tiled {
             return;
         }
         let i = d.id;
-        if d.op == Op::Split {
-            let span = self.screen.w - GAP;
-            self.ratio = ((d.before[FILES].pos.w + dx) / span).clamp(250. / span, 1. - 360. / span);
+        if let Op::Split(idx, _) = d.op {
+            let Some(div) = d.divider else {
+                return;
+            };
+            let delta = if div.vertical { dx } else { dy };
+            if delta.abs() < 1. {
+                self.ratios[self.space][d.count] = d.ratios;
+                self.reflow();
+                self.tick(1.);
+                return;
+            }
+            self.ratios[self.space][d.count][idx] =
+                ((div.offset + delta) / div.span).clamp(0.001, 0.999);
         } else {
-            if self.split() && i <= READER {
-                for win in &mut self.windows[..2] {
-                    win.free = win.pos;
+            if self.split() {
+                for id in 0..N {
+                    if self.visible(id) {
+                        self.windows[id].free = self.windows[id].pos;
+                    }
                 }
                 self.tiled = false;
             }
@@ -413,6 +473,7 @@ impl Manager {
             }
             self.windows[i].free = a.fit(desk, min_width(i));
         }
+        self.reflow();
         self.tick(1.);
     }
     pub fn end(&mut self, cancel: bool) {
@@ -421,7 +482,8 @@ impl Manager {
         {
             self.windows = d.before;
             self.tiled = d.tiled;
-            self.ratio = d.ratio;
+            self.ratios[self.space][d.count] = d.ratios;
+            self.reflow();
         }
     }
 }
@@ -462,7 +524,7 @@ mod tests {
             let mut m = manager();
             m.size(w, 800.);
             for dx in [-800., 1200., -80.] {
-                m.begin(FILES, Op::Split, 0., 0.);
+                m.begin(FILES, Op::Split(0, true), 0., 0.);
                 m.update(dx, 0.);
                 m.end(false);
                 let [a, b, ..] = m.windows.map(|win| win.pos);
@@ -533,5 +595,106 @@ mod tests {
         m.maximize(READER);
         m.tick(1.);
         assert_eq!(m.windows[READER].pos, a);
+    }
+
+    #[test]
+    fn reader_keeps_a_column_and_focus_does_not_reorder_tiles() {
+        let mut m = manager();
+        m.show(TERM);
+        m.tick(1.);
+        let before = m.windows.map(|w| w.pos);
+        assert_eq!(before[READER].h, m.screen.h);
+        assert_eq!(before[FILES].x, before[TERM].x);
+        assert!(before[FILES].bottom() < before[TERM].y);
+        for i in [FILES, READER, TERM] {
+            m.show(i);
+            m.tick(1.);
+            assert_eq!(m.windows.map(|w| w.pos), before);
+        }
+        m.maximize(TERM);
+        assert!(m.visible(TERM) && !m.visible(READER));
+        m.maximize(TERM);
+        assert_eq!(m.layout.tiles[READER], Some(before[READER]));
+        m.hide(TERM, false);
+        assert_eq!(m.layout.tiles[FILES].unwrap().h, m.screen.h);
+        m.show(TERM);
+        assert_eq!(m.layout.tiles[TERM], Some(before[TERM]));
+    }
+    #[test]
+    fn both_divider_axes_resize_cancel_and_restore() {
+        let mut m = manager();
+        m.show(TERM);
+        m.tick(1.);
+        for (index, div) in m.dividers().into_iter().enumerate() {
+            let Some(div) = div else {
+                continue;
+            };
+            let original = m.layout.tiles;
+            m.begin(TERM, Op::Split(index, div.vertical), 0., 0.);
+            m.update(36., 36.);
+            assert_ne!(m.layout.tiles, original);
+            m.end(true);
+            assert_eq!(m.layout.tiles, original);
+            m.begin(TERM, Op::Split(index, div.vertical), 0., 0.);
+            m.update(-24., -24.);
+            m.end(false);
+            let adjusted = m.layout.tiles;
+            m.show(PREFS);
+            m.hide(PREFS, true);
+            assert_eq!(m.layout.tiles, adjusted);
+        }
+    }
+    #[test]
+    fn all_app_sets_fit_without_overlap_or_losing_focus() {
+        let mut m = Manager::new();
+        for (w, h) in [
+            (375., 667.),
+            (672., 440.),
+            (768., 1024.),
+            (1024., 768.),
+            (1440., 900.),
+            (2560., 1440.),
+        ] {
+            m.size(w, h);
+            for mask in 1..1 << N {
+                for i in 0..N {
+                    if mask & (1 << i) != 0 {
+                        m.show(i);
+                    } else {
+                        m.hide(i, true);
+                    }
+                }
+                for i in 0..N {
+                    if !m.open(i) {
+                        continue;
+                    }
+                    m.show(i);
+                    assert!(m.visible(i));
+                    let tiles = m.layout.tiles.iter().flatten().collect::<Vec<_>>();
+                    if w >= 1440. {
+                        assert_eq!(tiles.len(), (mask as u32).count_ones() as usize);
+                    }
+                    if m.mobile {
+                        assert_eq!(tiles.len(), 1);
+                    }
+                    assert_eq!(m.dividers().iter().flatten().count(), tiles.len() - 1);
+                    for (j, a) in tiles.iter().enumerate() {
+                        assert!(a.x >= m.screen.x && a.y >= m.screen.y);
+                        assert!(
+                            a.right() <= m.screen.right() + 0.01
+                                && a.bottom() <= m.screen.bottom() + 0.01
+                        );
+                        for b in &tiles[j + 1..] {
+                            assert!(
+                                a.right() <= b.x
+                                    || b.right() <= a.x
+                                    || a.bottom() <= b.y
+                                    || b.bottom() <= a.y
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
