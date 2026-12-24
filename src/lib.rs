@@ -8,6 +8,7 @@ struct Notes {
     editing: bool,
     choosing: bool,
     choice_page: usize,
+    current_section: Option<usize>,
     headings: Vec<(usize, f32)>,
     highlight: Option<usize>,
     page: usize,
@@ -769,6 +770,8 @@ impl Desktop {
                     self.notes.choosing = false;
                     self.notes.editing = false;
                     self.notes.highlight = None;
+                    self.notes.current_section = None;
+                    self.notes.choice_page = 0;
                     self.selected = i;
                     self.preview = i;
                     self.motion.fade = 1.;
@@ -1001,6 +1004,7 @@ impl Desktop {
             }
             Op::Topics | Op::Outline => {
                 self.notes.choosing = !self.notes.choosing;
+                self.notes.current_section = None;
                 self.notes.choice_page = 0;
             }
             Op::Choices(page) => self.notes.choice_page = page,

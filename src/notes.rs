@@ -241,6 +241,9 @@ impl Desktop {
             }
         } else {
             let active = self.notes.highlight.or_else(|| {
+                if self.limit > 0. && self.scroll[self.selected] >= self.limit {
+                    return self.notes.headings.last().map(|(idx, _)| *idx);
+                }
                 self.notes
                     .headings
                     .iter()
@@ -254,11 +257,11 @@ impl Desktop {
                 String::new(),
                 active.is_none(),
             ));
-            for (n, &(idx, _)) in self.notes.headings.iter().enumerate() {
+            for &(idx, _) in &self.notes.headings {
                 items.push((
                     Op::Jump(Some(idx)),
                     self.posts[self.selected].blocks[idx].text.clone(),
-                    format!("{:02}", n + 1),
+                    String::new(),
                     active == Some(idx),
                 ));
             }
@@ -269,6 +272,13 @@ impl Desktop {
             (((a.h - 40.) / 42.) as usize).max(1)
         };
         let pages = items.len().div_ceil(per);
+        if !self.notes.index {
+            let section = items.iter().position(|item| item.3);
+            if section != self.notes.current_section {
+                self.notes.current_section = section;
+                self.notes.choice_page = section.unwrap_or(0) / per;
+            }
+        }
         self.notes.choice_page = self.notes.choice_page.min(pages - 1);
         let page = self.notes.choice_page;
         let h = ((a.h - if pages > 1 { 40. } else { 0. }) / per as f32).clamp(24., 54.);
@@ -280,15 +290,30 @@ impl Desktop {
                 self.canvas
                     .panel(b, 10., if active { t.selected } else { t.hover });
             }
-            self.canvas
-                .title_line(r(b.x + 14., b.y, b.w - 66., b.h), &name, 15., t.ink, active);
-            self.canvas.center(
-                r(b.right() - 49., b.y, 46., b.h),
-                &count,
-                13.,
-                t.muted,
-                false,
-            );
+            if self.notes.index {
+                self.canvas.title_line(
+                    r(b.x + 14., b.y, b.w - 66., b.h),
+                    &name,
+                    15.,
+                    t.ink,
+                    active,
+                );
+                self.canvas.center(
+                    r(b.right() - 49., b.y, 46., b.h),
+                    &count,
+                    13.,
+                    t.muted,
+                    false,
+                );
+            } else {
+                self.canvas.title_line(
+                    r(b.x + 11., b.y, b.w - 20., b.h),
+                    &name,
+                    13.,
+                    if active { t.accent } else { t.ink },
+                    active,
+                );
+            }
             self.add(
                 Some(READER),
                 b,
@@ -408,5 +433,11 @@ mod tests {
         assert_eq!(app.scroll[0], y.min(app.limit));
         choose(&mut app, Op::Jump(None));
         assert_eq!(app.scroll[0], 0.);
+        assert!(app.controls.iter().any(|h| h.op == Op::Outline));
+        app.resize(1440., 900., 1.);
+        app.wm.maximize(READER);
+        app.frame(50.);
+        assert!(app.controls.iter().any(|h| h.op == Op::Jump(Some(idx))));
+        assert!(!app.controls.iter().any(|h| h.op == Op::Outline));
     }
 }

@@ -812,9 +812,27 @@ impl Desktop {
                 .center(a, "아직 글이 없습니다", 16., t.muted, false);
             return;
         }
-        let pad = (a.w * 0.064).clamp(19., 50.);
-        let inner = (a.w - 2. * pad).min(735.);
-        let x = a.x + (a.w - inner) * 0.5;
+        let toc = self.posts[i]
+            .blocks
+            .iter()
+            .any(|b| matches!(b.style, Style::Heading));
+        let sidebar = toc && a.w >= 700. && a.h >= 330.;
+        let pad = if sidebar {
+            28.
+        } else {
+            (a.w * 0.064).clamp(19., 50.)
+        };
+        let rail = if sidebar {
+            (a.w * 0.28).clamp(204., 264.)
+        } else {
+            0.
+        };
+        let gap = if sidebar { 32. } else { 0. };
+        let inner = (a.w - 2. * pad - rail - gap).min(735.);
+        let x = a.x + (a.w - inner - rail - gap) * 0.5;
+        if sidebar {
+            self.notes.choosing = false;
+        }
         let y = a.y + if a.h < 420. { 60. } else { 74. };
         let pinned = self.marks[i];
         let b = r(x + inner - 34., y - 4., 36., 36.);
@@ -831,11 +849,7 @@ impl Desktop {
         if self.hot(Op::Pin(i)) {
             self.canvas.panel(b, 10., t.hover);
         }
-        let toc = self.posts[i]
-            .blocks
-            .iter()
-            .any(|b| matches!(b.style, Style::Heading));
-        if toc {
+        if toc && !sidebar {
             let button = r(b.x - 77., b.y, 74., 36.);
             let fill = if self.hot(Op::Outline) || self.notes.choosing {
                 t.selected
@@ -879,15 +893,12 @@ impl Desktop {
             pinned,
         );
         c.title_line(
-            r(x, y, inner - if toc { 116. } else { 40. }, 25.),
+            r(x, y, inner - if toc && !sidebar { 116. } else { 40. }, 25.),
             &self.posts[i].meta,
             SMALL,
             t.accent,
             true,
         );
-        if self.notes.choosing {
-            return self.note_choices(r(x, y + 42., inner, a.bottom() - y - 54.), t);
-        }
         self.notes.headings.clear();
         let size = (inner / 12.).clamp(18., 30.);
         c.title_line(
@@ -987,8 +998,13 @@ impl Desktop {
         if self.limit > 0. {
             let handle = available * available / used;
             let offset = (available - handle) * self.scroll[i] / self.limit;
-            c.panel(r(a.right() - 11., top, 4., available), 2., t.line);
-            c.panel(r(a.right() - 11., top + offset, 4., handle), 2., t.muted);
+            let track = if sidebar {
+                x + inner + 12.
+            } else {
+                a.right() - 11.
+            };
+            c.panel(r(track, top, 4., available), 2., t.line);
+            c.panel(r(track, top + offset, 4., handle), 2., t.muted);
         }
         c.panel(r(x, footer, inner, 1.), 0., t.line);
         if self.limit > 0. && self.scroll[i] > 0. {
@@ -1028,6 +1044,40 @@ impl Desktop {
                 t.muted,
             );
             self.canvas.center(a, label, SMALL, t.ink, true);
+        }
+        if sidebar || self.notes.choosing {
+            let rows = (self.notes.headings.len() + 1) as f32;
+            let w = if sidebar { rail } else { inner.min(284.) };
+            let left = if sidebar {
+                x + inner + gap
+            } else {
+                x + inner - w
+            };
+            let start = if sidebar { y } else { y + 38. };
+            let header = if sidebar { 44. } else { 8. };
+            let h = (header + rows * 44. + 10.).min(a.bottom() - start - 14.);
+            let panel = r(left, start, w, h);
+            if sidebar {
+                self.canvas.alpha(panel, 16., t.bg, 175);
+                self.canvas.text(
+                    r(left + 19., start + 5., w - 36., 36.),
+                    "목차",
+                    14.,
+                    t.ink,
+                    true,
+                );
+            } else {
+                self.add(
+                    Some(READER),
+                    r(x, start, inner, a.bottom() - start),
+                    Op::Outline,
+                    "",
+                );
+                self.canvas.shadow(panel, 16.);
+                self.canvas.panel(panel, 16., t.bg);
+            }
+            self.add(Some(READER), panel, Op::None, "");
+            self.note_choices(r(left + 8., start + header, w - 16., h - header - 8.), t);
         }
     }
 
