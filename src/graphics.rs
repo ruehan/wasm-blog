@@ -9,7 +9,7 @@ pub struct Canvas {
     pub buf: Pixmap,
     pub scale: f32,
     wallpaper: Pixmap,
-    pub mono: bool,
+
     pub day: u8,
     layer: Option<Pixmap>,
     fonts: FontSystem,
@@ -61,7 +61,7 @@ impl Canvas {
             buf: Pixmap::new(1, 1).unwrap(),
             scale: 1.,
             layer: None,
-            mono: false,
+
             day: 1,
             wallpaper: Pixmap::new(1, 1).unwrap(),
             fonts: FontSystem::new_with_locale_and_db("ko-KR".into(), db),
@@ -81,12 +81,7 @@ impl Canvas {
         {
             self.wallpaper = self.buf.clone();
         }
-        let index = if variant == 0 && self.mono {
-            crate::wallpaper::NAMES.len()
-        } else {
-            variant
-        };
-        crate::wallpaper::paint(&mut self.wallpaper, index);
+        crate::wallpaper::paint(&mut self.wallpaper, variant);
     }
     pub fn begin_layer(&mut self) -> Pixmap {
         let layer = if let Some(mut cached) = self.layer.take() {
@@ -290,101 +285,97 @@ impl Canvas {
     }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
         let a = r(x - d * 0.5, y - d * 0.5, d, d);
-        let (top, bottom, radius) = match kind {
-            0 | 6 => (0xffb500, 0xf03b00, 0.27),
-            1 => (0xff006b, 0x7600e9, 0.27),
-            2 | 9 => (0x819399, 0x344650, 0.32),
-            3 => (0xb5f500, 0x00bc8e, 0.28),
-            4 => (0x00cbb4, 0x245cfc, 0.5),
-            10 => (0xffb600, 0xff4100, 0.5),
-            11 => (0x475aff, 0x6900f5, 0.5),
-            12 => (0xff006d, 0x8e00ed, 0.24),
-            _ => (0x158dff, 0x6901ff, 0.5),
-        };
-        let (top, bottom) = if self.mono {
-            (0x627bd9, 0x27357f)
-        } else {
-            (top, bottom)
-        };
-        let ink = 0xfff3fa;
-        let u = d / 32.;
+        let u = d / 40.;
         let pt = |i: f32, j: f32| (x + i * u, y + j * u);
         let rect = |i: f32, j: f32, w: f32, h: f32| r(x + i * u, y + j * u, w * u, h * u);
-        self.enamel(a, d * radius, top, bottom);
+        self.alpha(r(a.x, a.y + u, a.w, a.h), 9. * u, 0x223d53, 41);
+        self.enamel(a, 9. * u, 0xffffff, 0xeef4f7);
+        let blue = 0x37b9f4;
         match kind {
             0 | 6 => {
-                self.panel(rect(-12., -11., 13., 12.), 4. * u, ink);
-                self.panel(rect(-12., -6., 24., 18.), 5. * u, ink);
-                self.circle(x + 3. * u, y - 4. * u, 4. * u, ink);
+                self.panel(rect(-13., -10., 14., 10.), 2.6 * u, 0xffbd0a);
+                self.enamel(rect(-13., -7., 26., 18.), 2. * u, 0xffbc08, 0xf49808);
+                self.enamel(rect(-13., -4., 26., 16.), 2. * u, 0xffdc37, 0xffec9a);
             }
-            1 => {
-                for i in 0..3 {
-                    self.panel(
-                        rect(-12., -7. + i as f32 * 6., 24. - 6. * i as f32, 3.7),
-                        2. * u,
-                        ink,
-                    );
+            1 | 10 => {
+                self.alpha(rect(-9., -12., 20., 26.), 2. * u, 0x385668, 53);
+                self.enamel(rect(-10., -13., 20., 25.), 2. * u, 0xffffff, 0xfafafa);
+                for j in 0..5 {
+                    self.panel(rect(-8., -8. + 4. * j as f32, 13., 0.8), u, 0xd5e1ea);
                 }
+                self.line(
+                    &[pt(8., -5.), pt(6., -2.), pt(6., 5.), pt(8., 8.)],
+                    2. * u,
+                    blue,
+                );
+                self.line(
+                    &[pt(13., -5.), pt(11., -2.), pt(11., 5.), pt(13., 8.)],
+                    2. * u,
+                    0x167cdb,
+                );
             }
             2 => {
-                self.line(&[pt(-10., -5.), pt(-4., 0.), pt(-10., 5.)], 2.4 * u, ink);
-                self.line(&[pt(-2., 6.), pt(8., 6.)], 2.4 * u, ink);
+                self.enamel(rect(-13., -10., 26., 21.), 3. * u, 0x516573, 0x1d3345);
+                self.line(&[pt(-8., -4.), pt(-4., 0.), pt(-8., 4.)], 1.8 * u, 0xffffff);
+                self.line(&[pt(-1., 4.), pt(6., 4.)], 1.8 * u, 0xa5e9ff);
             }
             3 => {
-                for i in 0..4 {
-                    let left = i % 2 == 0;
-                    let upper = i < 2;
-                    self.panel(
-                        rect(
-                            if left { -11. } else { -2. },
-                            if upper { -10. } else { -1. },
-                            if left { 7. } else { 13. },
-                            if upper { 7. } else { 11. },
-                        ),
+                for (j, ht) in [10., 18., 14., 24.].into_iter().enumerate() {
+                    self.enamel(
+                        rect(-13. + j as f32 * 7., 12. - ht, 5., ht),
                         2. * u,
-                        ink,
+                        0x5cdefd,
+                        0x1381ef,
                     );
                 }
             }
             4 => {
-                for j in 0..6 {
-                    let phase = j as f32 * std::f32::consts::PI / 3.;
-                    self.circle(
-                        x + 7. * u * phase.cos(),
-                        y + 7. * u * phase.sin(),
+                for j in 0..8 {
+                    let ang = j as f32 * std::f32::consts::FRAC_PI_4;
+                    self.line(
+                        &[
+                            pt(9. * ang.cos(), 9. * ang.sin()),
+                            pt(12. * ang.cos(), 12. * ang.sin()),
+                        ],
                         5. * u,
-                        ink,
+                        0x8599aa,
                     );
                 }
-                self.circle(x, y, 6. * u, ink);
-                self.circle(x, y, 2.7 * u, bottom);
+                self.enamel(rect(-11., -11., 22., 22.), 11. * u, 0xbed2dc, 0x6f8396);
+                self.circle(x, y, 7.4 * u, 0x4bb6de);
+                self.circle(x, y, 5.9 * u, 0xeef8ff);
             }
-            7 => self.line(
-                &[pt(-10., 7.), pt(0., -10.), pt(10., 7.), pt(-2., 7.)],
-                4.8 * u,
-                ink,
-            ),
-            9 => self.line(&[pt(-9., 1.), pt(0., -3.), pt(7., 4.)], 2.5 * u, ink),
-            10 => {
-                self.line(&[pt(-6., 6.), pt(4., -4.)], 6. * u, ink);
-                self.circle(x + 8. * u, y - 8. * u, 3. * u, ink);
-                self.circle(x - 9. * u, y + 9. * u, 1.5 * u, ink);
+            11 => {
+                self.enamel(rect(-9., -13., 18., 25.), 3. * u, 0xff9e89, 0xf34056);
+                self.line(&[pt(-6., 12.), pt(0., 7.), pt(6., 12.)], 4. * u, 0xf1f5f8);
             }
-            11 => self.line(&[pt(-8., 0.), pt(-2., 6.), pt(9., -6.)], 5. * u, ink),
             12 => {
-                self.panel(rect(-13., -3., 26., 16.), 4. * u, ink);
-                self.center(rect(-14., -14., 28., 11.), "CAL", 9. * u, ink, true);
+                self.panel(rect(-12., -12., 24., 6.), 2. * u, 0xf86768);
                 self.center(
-                    rect(-13., -4., 26., 17.),
+                    rect(-13., -6., 26., 20.),
                     &self.day.to_string(),
-                    14. * u,
-                    bottom,
+                    15. * u,
+                    0x223048,
                     true,
                 );
             }
+            9 => {
+                self.circle(x, y, 12. * u, 0x7461ee);
+                self.line(&[pt(0., -8.), pt(0., 0.), pt(5., 3.)], 2. * u, 0xffffff);
+            }
             _ => {
-                self.panel(rect(-10., -8., 20., 13.), 2. * u, ink);
-                self.panel(rect(-5., 7., 10., 2.), u, ink);
+                for sx in [12., 5.5] {
+                    let ring: Vec<_> = (0..=32)
+                        .map(|j| {
+                            let a = j as f32 * std::f32::consts::TAU / 32.;
+                            pt(sx * a.cos(), 12. * a.sin())
+                        })
+                        .collect();
+                    self.line(&ring, 1.9 * u, blue);
+                }
+                for dy in [-5., 5.] {
+                    self.line(&[pt(-10., dy), pt(10., dy)], 1.9 * u, blue);
+                }
             }
         }
     }

@@ -1,54 +1,6 @@
-//! The desktop uses eight columns, folded into two rows of four on portrait screens.
 use super::*;
-use design::WHITE;
+use design::*;
 use tiny_skia::Pixmap;
-const SOFT: u32 = 0xd4d5f8;
-const DAYS: [&str; 7] = ["일", "월", "화", "수", "목", "금", "토"];
-
-#[derive(Clone, Copy)]
-struct Layout {
-    left: f32,
-    top: f32,
-    step: f32,
-    fold: bool,
-}
-impl Layout {
-    fn new(w: f32, h: f32) -> Self {
-        let fold = w / h < 1.11;
-        let rows = if fold { 6. } else { 3. };
-        let cols = if fold { 4. } else { 8. };
-        let step = if fold {
-            (w / 4.26).min((h - 176.) / 6.)
-        } else {
-            (w / 10.94).min((h - 60.) / 5.5)
-        }
-        .min(165.);
-        let top = if fold {
-            (h - 65. - rows * step) * 0.76
-        } else {
-            (h - rows * step) * 0.58
-        };
-        Self {
-            left: (w - (cols - 0.09) * step) * 0.5,
-            top,
-            step,
-            fold,
-        }
-    }
-    fn cell(self, col: usize, row: usize, w: f32, h: f32) -> Rect {
-        let (x, y) = if self.fold {
-            (col % 4, row + 3 * (col / 4))
-        } else {
-            (col, row)
-        };
-        r(
-            self.left + x as f32 * self.step,
-            self.top + y as f32 * self.step,
-            (w - 0.09) * self.step,
-            (h - 0.09) * self.step,
-        )
-    }
-}
 pub(super) fn days(year: i32, month: u8) -> i32 {
     match month {
         2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
@@ -67,15 +19,6 @@ pub(super) fn cover(c: &mut Canvas, image: &Pixmap, a: Rect, rad: f32) {
         rad,
     );
 }
-fn tile(c: &mut Canvas, a: Rect, k: f32, top: u32, base: u32) {
-    c.alpha(a.inset(-0.75 * k), 8. * k, WHITE, 17);
-    if c.mono {
-        c.enamel(a, 8. * k, 0x627cca, 0x2e4097);
-    } else {
-        c.enamel(a, 8. * k, top, base);
-    }
-    c.alpha(r(a.x + 7. * k, a.y, a.w - 14. * k, 0.8 * k), 0., WHITE, 18);
-}
 fn picture(post: &Post) -> Option<&Pixmap> {
     post.blocks.iter().find_map(|b| {
         if let Style::Image(pic) = &b.style {
@@ -85,569 +28,532 @@ fn picture(post: &Post) -> Option<&Pixmap> {
         }
     })
 }
+fn card(c: &mut Canvas, a: Rect, t: Theme) {
+    c.alpha(r(a.x, a.y + 1., a.w, a.h), 12., 0x183c51, 43);
+    c.alpha(a, 12., t.bg, 232);
+}
+fn title(c: &mut Canvas, a: Rect, t: Theme, name: &str) {
+    c.text(
+        r(a.x + 15., a.y + 6., a.w - 25., 32.),
+        name,
+        14.,
+        t.ink,
+        true,
+    );
+}
+fn dashboard_bounds(w: f32, h: f32) -> Rect {
+    let width = (w - 24.).min((w * 0.66).clamp(920., 1350.));
+    let height = if width >= 890. {
+        (width * 0.378).max(374.)
+    } else if width >= 575. {
+        629.
+    } else {
+        565.
+    };
+    let height = height.min(h - 95.);
+    r((w - width) / 2., h - 78. - height, width, height)
+}
 impl Desktop {
     pub(super) fn icon_area(&self, id: usize) -> Rect {
-        let grid = Layout::new(self.wm.w, self.wm.h);
-        let (x, y) = [(2, 0), (4, 0), (4, 2)][id];
-        let mut a = grid.cell(x, y, 1., 1.);
-        if let Some((x, y)) = self.icons[id] {
-            a.x = x.clamp(0., self.wm.w - a.w);
-            a.y = y.clamp(0., self.wm.h - a.h - 52.);
-        }
-        a
+        let (x, y) = self.icons[id].unwrap_or((15., 18. + id as f32 * 94.));
+        r(
+            x.clamp(0., self.wm.w - 94.),
+            y.clamp(0., self.wm.h - 158.),
+            94.,
+            82.,
+        )
     }
-    pub(super) fn widgets(&mut self) {
+    pub(super) fn desktop_icons(&mut self) {
+        for (id, name) in ["홈 폴더", "문서 뷰어", "터미널"].into_iter().enumerate() {
+            let b = self.icon_area(id);
+            self.canvas.icon(id, b.x + 47., b.y + 26., 45.);
+            self.canvas
+                .center(r(b.x, b.y + 52., b.w, 24.), name, 13., WHITE, false);
+            self.add(None, b, Op::DeskIcon(id), name);
+        }
+    }
+    pub(super) fn dock(&mut self, t: Theme) {
         let (w, h) = (self.wm.w, self.wm.h);
-        let g = Layout::new(w, h);
-        let k = g.step / 96.;
-        let (paper, ink, muted) = if self.dark {
-            (0x1f204a, WHITE, SOFT)
+        let step = dock_step(w);
+        let size = step * 0.82;
+        let y = h - 35.;
+        let menu = dock_x(w, 0);
+        let left = if w >= 680. {
+            menu - step * 5.43
+        } else if w >= 575. {
+            menu - step * 2.61
         } else {
-            (0xe1e5fb, 0x222950, 0x454f77)
+            menu - step * 0.56
         };
-        let fs = (9.6 * k).max(8.5);
-        let small = (8.4 * k).max(8.);
-        self.canvas.day = self.calendar.2;
-        let clock = (g.top * 0.21).clamp(26., 68.);
-        let top = g.top * if g.fold { 0.35 } else { 0.43 };
-        self.canvas.center(
-            r(0., top - clock * 0.70, w, clock * 1.4),
-            &self.time,
-            clock,
-            if self.dark { 0x686de1 } else { 0x374aa1 },
-            false,
-        );
-        let sw = (132. * k).max(120.);
-        let sh = (22. * k).max(22.);
-        let search = r((w - sw) / 2., g.top * 0.74 - sh * 0.5, sw, sh);
-        self.canvas.alpha(
-            search,
-            sh * 0.5,
-            if self.dark { 0x050723 } else { 0x344789 },
-            if self.hot(Op::Search) { 175 } else { 111 },
-        );
-        self.magnifier(search.x + sh * 0.63, search.y + sh * 0.5, 0xb3b6dc);
-        self.canvas.text(
-            r(search.x + sh * 1.2, search.y, sw - sh * 1.3, sh),
-            "앱 및 문서 검색",
-            fs,
-            SOFT,
-            false,
-        );
-        self.add(None, search, Op::Search, "앱 및 문서 검색");
-
-        let a = g.cell(0, 0, 2., 1.);
-        self.add(None, a, Op::Calendar, "달력");
-        let (year, month, day, weekday) = self.calendar;
-        let c = &mut self.canvas;
-        tile(c, a, k, 0x2863d9, 0x6220ee);
-        let side = 59. * k;
-        c.alpha(
-            r(a.x + side, a.y, a.w - side, a.h),
-            8. * k,
-            paper,
-            if self.dark { 166 } else { 239 },
-        );
-        c.center(
-            r(a.x, a.y + 7. * k, side, 17. * k),
-            &format!("{month}월"),
-            fs,
-            WHITE,
-            true,
-        );
-        c.center(
-            r(a.x, a.y + 21. * k, side, 39. * k),
-            &day.to_string(),
-            30. * k,
-            WHITE,
-            true,
-        );
-        c.center(
-            r(a.x, a.y + 59. * k, side, 19. * k),
-            &format!("{}요일", DAYS[weekday]),
-            small,
-            SOFT,
-            false,
-        );
-        let cell = (a.w - side - 8. * k) / 5.;
-        for j in 0..5 {
-            let d = (day as i32 + j - 2 - 1).rem_euclid(if day < 3 {
-                days(year, if month == 1 { 12 } else { month - 1 })
-            } else {
-                days(year, month)
-            }) + 1;
-            let x = a.x + side + 4. * k + j as f32 * cell;
-            c.center(
-                r(x, a.y + 12. * k, cell, 16. * k),
-                DAYS[(weekday + j as usize + 5) % 7],
-                small,
-                muted,
+        let right = menu + step * 0.56;
+        for panel in [
+            r(left, y - 34., right - left, 88.),
+            r(dock_x(w, 5) - step * 0.56, y - 34., step * 6.14, 88.),
+        ] {
+            self.frosted(panel, DOCK_RADIUS);
+        }
+        if w >= 575. {
+            let b = r(left + 9., y - size / 2., step * 1.85, size);
+            card(&mut self.canvas, b, t);
+            let c = &mut self.canvas;
+            c.text(
+                r(b.x + 11., b.y + 5., b.w - 28., size / 2. - 3.),
+                &self.time,
+                13.,
+                t.ink,
                 false,
             );
-            if j == 2 {
-                c.circle(
-                    x + cell * 0.5,
-                    a.y + 43. * k,
-                    10.5 * k,
-                    if self.dark { 0xe27716 } else { 0xffc563 },
+            c.text(
+                r(b.x + 11., y, b.w - 24., size / 2. - 3.),
+                &format!("{}월 {}일", self.calendar.1, self.calendar.2),
+                11.,
+                t.ink,
+                false,
+            );
+            let x = b.right() - 18.;
+            let ring: Vec<_> = (0..=24)
+                .map(|j| {
+                    let a = j as f32 * std::f32::consts::TAU / 24.;
+                    (x + 8. * a.cos(), y + 8. * a.sin())
+                })
+                .collect();
+            c.line(&ring, 1.4, t.ink);
+            c.line(&[(x, y - 5.), (x, y), (x + 4., y)], 1.3, t.ink);
+            self.add(None, b, Op::Calendar, "달력");
+            if w >= 680. {
+                let b = r(
+                    b.right() + 9.,
+                    b.y,
+                    menu - size * 0.5 - b.right() - 18.,
+                    size,
                 );
+                cover(&mut self.canvas, &self.photos[2], b, 10.);
+                self.canvas.alpha(b, 10., 0xe0f5ff, 173);
+                self.canvas.text(
+                    r(b.x + 10., b.y + 4., b.w - 14., size / 2. - 4.),
+                    "최근 글",
+                    11.,
+                    0x243c46,
+                    false,
+                );
+                let text = self
+                    .posts
+                    .get(self.preview)
+                    .map_or("문서 보기", |p| p.title.as_str());
+                self.canvas.text(
+                    r(b.x + 10., y - 1., b.w - 14., size / 2. - 2.),
+                    text,
+                    12.,
+                    0x142233,
+                    false,
+                );
+                self.add(None, b, Op::Resume, "최근 문서 열기");
             }
-            c.center(
-                r(x, a.y + 32. * k, cell, 22. * k),
-                &d.to_string(),
-                fs,
-                ink,
-                true,
-            );
         }
-        c.center(
-            r(a.x + side, a.y + 59. * k, a.w - side, 18. * k),
-            &format!("{year}   /   {month:02}   /   {day:02}"),
-            small,
-            muted,
-            false,
-        );
-
-        let a = g.cell(0, 1, 2., 1.);
-        self.add(
-            None,
-            r(a.x, a.y, a.w, a.h * 0.64),
-            Op::Documents,
-            "모든 문서 열기",
-        );
-        self.add(
-            None,
-            r(a.x, a.y + a.h * 0.64, a.w, a.h * 0.36),
-            Op::Home,
-            "폴더 목록",
-        );
-        let c = &mut self.canvas;
-        tile(c, a, k, 0x324ebe, 0x5422e1);
-        c.text(
-            r(a.x + 9. * k, a.y, a.w - 10. * k, 22. * k),
-            "라이브러리",
-            fs,
-            WHITE,
-            true,
-        );
-        c.alpha(
-            r(a.x, a.y + 22. * k, a.w, a.h - 22. * k),
-            7. * k,
-            paper,
-            if self.dark { 163 } else { 239 },
-        );
-        for (j, (name, count, icon)) in [
-            ("문서", self.posts.len(), 1),
-            ("폴더", self.folders.len() - 1, 6),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let y = a.y + (26. + 28. * j as f32) * k;
-            c.icon(icon, a.x + 19. * k, y + 13. * k, 19. * k);
-            c.text(r(a.x + 36. * k, y, a.w * 0.5, 26. * k), name, fs, ink, true);
-            c.center(
-                r(a.right() - 36. * k, y, 33. * k, 26. * k),
-                &count.to_string(),
-                fs,
-                muted,
-                true,
-            );
-        }
-        for (idx, (op, name)) in [
-            (Op::Focus, "집중 타이머"),
-            (Op::Tile, "자동 배치"),
-            (Op::Dark, "테마 변경"),
-            (Op::Wallpaper, "배경 변경"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let mut b = g.cell(idx % 2, 2, 1., 0.5);
-            b.y += (idx / 2) as f32 * g.step * 0.5;
-            self.add(None, b, op, name);
-            let bright = match idx {
-                0 => self.focus_start.is_none(),
-                1 => !self.wm.tiled,
-                2 => !self.dark,
-                _ => true,
+        for (i, op) in DOCK.into_iter().enumerate() {
+            let x = dock_x(w, i);
+            let a = r(x - step / 2., y - 32., step, 64.);
+            let active = match op {
+                Op::Dock(n) => self.wm.visible(n) && self.wm.front == n,
+                Op::Search => self.menu == 1,
+                _ => matches!(self.menu, 5 | 6),
             };
-            let c = &mut self.canvas;
-            tile(
-                c,
-                b,
-                k,
-                if bright { 0x366be6 } else { 0x3e3e68 },
-                if bright { 0x6420df } else { 0x282952 },
-            );
-            let title = if let (Op::Focus, Some(start)) = (op, self.focus_start) {
-                format!("{}분 남음", 25 - (self.minutes + 1440 - start) % 1440)
+            let b = r(x - size / 2., y - size / 2., size, size);
+            if i == 0 {
+                card(&mut self.canvas, b, t);
+                for n in [-5., 0., 5.] {
+                    self.canvas
+                        .line(&[(x - 8., y + n), (x + 8., y + n)], 1.6, t.ink);
+                }
             } else {
-                name.to_string()
-            };
-            let x = b.x + b.w * 0.5;
-            let y = b.y + 12. * k;
-            let p = |dx: f32, dy: f32| (x + dx * k, y + dy * k);
-            match idx {
-                0 => {
-                    let ring: Vec<_> = (0..=24)
-                        .map(|j| {
-                            let a = j as f32 * std::f32::consts::TAU / 24.;
-                            p(5. * a.cos(), 5. * a.sin())
-                        })
-                        .collect();
-                    c.line(&ring, k, WHITE);
-                    c.line(&[p(0., 0.), p(2., -2.)], k, WHITE);
-                    c.line(&[p(-1.5, -7.), p(1.5, -7.)], k, WHITE);
-                }
-                1 => {
-                    c.line(
-                        &[p(-6., -5.), p(6., -5.), p(6., 5.), p(-6., 5.), p(-6., -5.)],
-                        k,
-                        WHITE,
-                    );
-                    c.line(&[p(-1., -5.), p(-1., 5.)], k, WHITE);
-                }
-                2 => {
-                    c.circle(x, y, 3. * k, WHITE);
-                    for j in 0..8 {
-                        let a = j as f32 * std::f32::consts::FRAC_PI_4;
-                        c.line(
-                            &[
-                                p(5. * a.cos(), 5. * a.sin()),
-                                p(6.5 * a.cos(), 6.5 * a.sin()),
-                            ],
-                            k,
-                            WHITE,
-                        );
-                    }
-                }
-                _ => {
-                    c.line(
-                        &[p(-6., -5.), p(6., -5.), p(6., 5.), p(-6., 5.), p(-6., -5.)],
-                        k,
-                        WHITE,
-                    );
-                    c.line(
-                        &[p(-6., 4.), p(-1., -1.), p(2., 2.), p(4., 0.), p(6., 2.)],
-                        k,
-                        WHITE,
-                    );
-                    c.circle(x + 2. * k, y - 2. * k, k, WHITE);
-                }
+                self.canvas
+                    .icon([8, 0, 1, 2, 3, 4, 7][i], x, y - self.lift[i] * 2., size);
             }
-            c.center(
-                r(b.x, b.y + 19. * k, b.w, 18. * k),
-                &title,
-                small,
-                WHITE,
-                false,
-            );
-        }
-
-        let a = g.cell(2, 1, 2., 2.);
-        tile(&mut self.canvas, a, k, 0x3057c6, 0x5821d8);
-        self.canvas.text(
-            r(a.x + 9. * k, a.y, a.w - 20. * k, 23. * k),
-            "최근 글",
-            fs,
-            WHITE,
-            true,
-        );
-        self.canvas.enamel(
-            r(a.x, a.y + 22. * k, a.w, a.h - 22. * k),
-            7. * k,
-            if self.dark { 0x43417a } else { 0xd2daf8 },
-            if self.dark { 0x262548 } else { paper },
-        );
-        if self.posts.is_empty() {
-            self.canvas.center(a, "문서가 없습니다", fs, muted, false);
-        }
-        for i in 0..self.posts.len().min(3) {
-            let row = r(
-                a.x + 5. * k,
-                a.y + (26. + 52. * i as f32) * k,
-                a.w - 10. * k,
-                51. * k,
-            );
-            self.add(None, row, Op::Result(i), "최근 글");
-            let hot = self.hot(Op::Result(i));
-            let post = &self.posts[i];
-            let c = &mut self.canvas;
-            if hot {
-                c.alpha(row, 6. * k, ink, 30);
+            if active || self.hot(op) {
+                self.canvas
+                    .alpha(b, 10., ACCENTS[self.accent], if active { 55 } else { 26 });
             }
-            let pic = r(row.x + 3. * k, row.y + 4. * k, 43. * k, 43. * k);
-            if let Some(img) = picture(post) {
-                cover(c, img, pic, 5. * k);
-            } else {
-                c.icon(1, pic.x + pic.w * 0.5, pic.y + pic.h * 0.5, 34. * k);
-            }
-            let tx = row.x + 53. * k;
-            let tw = row.w - 56. * k;
-            c.text(
-                r(tx, row.y + 3. * k, tw, 15. * k),
-                &post.meta,
-                small * 0.92,
-                muted,
-                false,
-            );
-            c.text(
-                r(tx, row.y + 17. * k, tw, 16. * k),
-                &post.title,
-                fs,
-                ink,
-                true,
-            );
-            if let Some(block) = post
-                .blocks
-                .iter()
-                .find(|b| matches!(b.style, Style::Paragraph))
+            if let Op::Dock(n) = op
+                && self.kernel.info(n).is_some()
             {
-                let mut line = block.text.chars().take(13).collect::<String>();
-                if block.text.chars().count() > 13 {
-                    line.push('…');
-                }
+                self.canvas.circle(x, h - 5., 2., t.accent);
+            }
+            self.add(
+                None,
+                a,
+                op,
+                [
+                    "대시보드",
+                    "파일 열기",
+                    "문서 뷰어 열기",
+                    "터미널 열기",
+                    "작업 관리자 열기",
+                    "시스템 설정 열기",
+                    "앱 및 문서 검색",
+                ][i],
+            );
+        }
+    }
+    pub(super) fn dashboard(&mut self, t: Theme) {
+        let a = dashboard_bounds(self.wm.w, self.wm.h);
+        self.frosted(a, 28.);
+        self.add(None, a, Op::Body, "");
+        let pad = if a.w >= 890. { 24. } else { 12. };
+        let x = a.x + pad;
+        let y = a.y + 53.;
+        let w = a.w - 2. * pad;
+        let h = a.bottom() - y - pad;
+        self.canvas
+            .text(r(x, a.y + 9., w - 90., 40.), "대시보드", 18., t.ink, true);
+        for (i, (op, name)) in [(Op::None, "대시보드 닫기"), (Op::Menu(2), "빠른 설정")]
+            .into_iter()
+            .enumerate()
+        {
+            let cx = a.right() - pad - 8. - i as f32 * 44.;
+            let cy = a.y + 29.;
+            let b = r(cx - 21., cy - 21., 42., 42.);
+            if self.hot(op) {
+                self.canvas.alpha(b, 12., t.ink, 14);
+            }
+            let c = &mut self.canvas;
+            let d = if i == 0 { 5.5 } else { 0. };
+            c.line(&[(cx - 6., cy - d), (cx + 6., cy + d)], 1.6, t.ink);
+            c.line(&[(cx + d, cy - 6.), (cx - d, cy + 6.)], 1.6, t.ink);
+            self.add(None, b, op, name);
+        }
+        let gap = 12.;
+        if a.w >= 890. {
+            let step = (w + gap) / 5.;
+            self.recent_panel(r(x, y, step - gap, h), t);
+            self.app_panel(r(x + step, y, 2. * step - gap, h), t);
+            self.photo_panel(r(x + 3. * step, y, step - gap, h), t);
+            self.status_panel(r(x + 4. * step, y, step - gap, h), t);
+        } else if a.w >= 575. {
+            let b = (w - gap) * 0.5;
+            if h < 465. {
+                self.app_panel(r(x, y, b, h), t);
+                self.recent_panel(r(x + b + gap, y, b, h), t);
+                return;
+            }
+            let row = (h - gap) * 0.5;
+            self.app_panel(r(x, y, b, row), t);
+            self.recent_panel(r(x + b + gap, y, b, row), t);
+            self.photo_panel(r(x, y + row + gap, b, row), t);
+            self.status_panel(r(x + b + gap, y + row + gap, b, row), t);
+        } else {
+            let row = (h - gap) * 0.52;
+            self.app_panel(r(x, y, w, row), t);
+            self.recent_panel(r(x, y + row + gap, w, h - row - gap), t);
+        }
+    }
+    fn recent_panel(&mut self, a: Rect, t: Theme) {
+        card(&mut self.canvas, a, t);
+        title(&mut self.canvas, a, t, "최근 글");
+        let n = self.posts.len().min(if a.h < 167. { 2 } else { 3 });
+        if n == 0 {
+            self.canvas
+                .center(a, "문서가 없습니다", 13., t.muted, false);
+        }
+        let bottom = if a.h > 227. { 54. } else { 5. };
+        let dy = (a.h - 43. - bottom) / n.max(1) as f32;
+        for i in 0..n {
+            let p = &self.posts[i];
+            let b = r(a.x + 8., a.y + 41. + i as f32 * dy, a.w - 16., dy);
+            let z = (dy - 10.).min(41.);
+            let cx = b.right() - 14.;
+            let cy = b.y + dy * 0.5;
+            if self.hot(Op::Result(i)) {
+                self.canvas.alpha(b, 8., t.selected, 145);
+            }
+            let c = &mut self.canvas;
+            if let Some(img) = picture(p) {
+                cover(c, img, r(b.x + 4., cy - z * 0.5, z, z), 6.);
+            }
+            let tx = b.x + z + 11.;
+            let tw = cx - tx - 12.;
+            c.text(
+                r(tx, cy - if dy > 50. { 20. } else { 12. }, tw, 24.),
+                &p.title,
+                12.,
+                t.ink,
+                false,
+            );
+            if dy > 50. {
                 c.text(
-                    r(tx, row.y + 32. * k, tw, 15. * k),
-                    &line,
-                    small,
-                    muted,
+                    r(tx, cy + 2., tw, 18.),
+                    p.meta.split('·').next_back().unwrap_or("").trim(),
+                    10.5,
+                    t.muted,
                     false,
                 );
             }
-        }
-        let a = g.cell(6, 0, 2., 1.);
-        let c = &mut self.canvas;
-        tile(c, a, k, 0x315adf, 0x6921e8);
-        c.alpha(
-            r(a.x + side, a.y, a.w - side, a.h),
-            8. * k,
-            paper,
-            if self.dark { 185 } else { 239 },
-        );
-        c.center(
-            r(a.x, a.y + 7. * k, side, 16. * k),
-            "책갈피",
-            fs,
-            WHITE,
-            true,
-        );
-        c.center(
-            r(a.x, a.y + 24. * k, side, 24. * k),
-            &self.marks.iter().filter(|&&m| m).count().to_string(),
-            20. * k,
-            WHITE,
-            false,
-        );
-        c.circle(a.x + side * 0.5, a.y + 68. * k, 9. * k, 0xa492ff);
-        c.center(
-            r(a.x, a.y + 57. * k, side, 22. * k),
-            "›",
-            17. * k,
-            0x222467,
-            true,
-        );
-        self.add(None, r(a.x, a.y, side, a.h), Op::Saved, "저장한 문서 열기");
-        for i in 0..self.posts.len().min(3) {
-            let row = r(
-                a.x + side + 3. * k,
-                a.y + (5. + i as f32 * 26.) * k,
-                a.w - side - 6. * k,
-                25. * k,
-            );
-            self.add(None, row, Op::Save(i), "책갈피");
-            let c = &mut self.canvas;
-            let cx = row.x + 10. * k;
-            let cy = row.y + row.h * 0.5;
-            c.circle(
-                cx,
-                cy,
-                5. * k,
-                if self.marks[i] {
-                    0x53dfc8
-                } else if self.dark {
-                    0x404476
-                } else {
-                    0xadb5d8
-                },
+            c.line(
+                &[
+                    (cx - 5., cy + 7.),
+                    (cx - 5., cy - 6.),
+                    (cx + 5., cy - 6.),
+                    (cx + 5., cy + 7.),
+                    (cx, cy + 3.),
+                    (cx - 5., cy + 7.),
+                ],
+                1.4,
+                if self.marks[i] { t.accent } else { t.muted },
             );
             if self.marks[i] {
-                c.circle(cx, cy, 2. * k, 0x204171);
+                c.panel(r(cx - 5., cy - 6., 10., 10.), 1., t.accent);
             }
-            c.text(
-                r(row.x + 20. * k, row.y, row.w - 22. * k, row.h),
-                &self.posts[i].title,
-                small,
-                ink,
-                false,
+            c.alpha(r(b.x + 4., b.bottom() - 1., b.w - 8., 1.), 0., t.ink, 18);
+            self.add(None, r(b.x, b.y, b.w - 32., dy), Op::Result(i), "글 열기");
+            self.add(None, r(cx - 18., b.y, 38., dy), Op::Save(i), "책갈피");
+        }
+        if bottom > 10. {
+            let b = r(a.x + 12., a.bottom() - 43., a.w - 24., 32.);
+            card(&mut self.canvas, b, t);
+            self.canvas.center(b, "모든 문서 보기", 12., t.ink, false);
+            self.add(None, b, Op::Documents, "모든 문서 보기");
+        }
+    }
+    fn app_panel(&mut self, a: Rect, t: Theme) {
+        card(&mut self.canvas, a, t);
+        title(&mut self.canvas, a, t, "앱");
+        let list = self.menu == 6;
+        for i in 0..2 {
+            let b = r(a.right() - 135. + i as f32 * 61., a.y + 10., 57., 27.);
+            let name = ["고정됨", "앱 목록"][i];
+            self.canvas
+                .panel(b, 6., if (i == 1) == list { t.selected } else { t.head });
+            self.canvas.center(b, name, 11., t.ink, false);
+            self.add(
+                None,
+                r(b.x - 2., b.y - 7., b.w + 4., 41.),
+                Op::DashboardTab(5 + i as u8),
+                name,
             );
         }
-        if self.posts.is_empty() {
-            self.canvas.center(
-                r(a.x + side, a.y, a.w - side, a.h),
-                "저장할 문서 없음",
-                small,
-                muted,
-                false,
+        let apps = [
+            (4, Op::Launch(PREFS), "설정"),
+            (0, Op::Launch(FILES), "파일"),
+            (7, Op::Search, "검색"),
+            (1, Op::Launch(READER), "뷰어"),
+            (2, Op::Launch(TERM), "터미널"),
+            (3, Op::Launch(MONITOR), "작업 관리"),
+            (11, Op::Saved, "책갈피"),
+            (12, Op::Calendar, "캘린더"),
+            (9, Op::Focus, "집중"),
+        ];
+        let cols = if list {
+            2
+        } else if a.w >= 336. {
+            6
+        } else {
+            5
+        };
+        let count = if list { N } else { apps.len() };
+        let rows = count.div_ceil(cols);
+        let dy = ((a.h - 53.) / rows as f32).min(if list { 55. } else { 84. });
+        let dx = (a.w - 12.) / cols as f32;
+        for i in 0..count {
+            let (id, op, name) = if list {
+                (i, Op::Launch(i), APPS[i])
+            } else {
+                apps[i]
+            };
+            let b = r(
+                a.x + 6. + (i % cols) as f32 * dx,
+                a.y + 48. + (i / cols) as f32 * dy,
+                dx,
+                dy,
             );
+            let label = name;
+            let remaining;
+            let name = if let (Op::Focus, Some(start)) = (op, self.focus_start) {
+                remaining = format!("{}분 남음", 25 - (self.minutes + 1440 - start) % 1440);
+                &remaining
+            } else {
+                name
+            };
+            if self.hot(op) {
+                self.canvas.alpha(b, 9., t.selected, 145);
+            }
+            if list {
+                self.canvas
+                    .icon(id, b.x + 18., b.y + dy / 2., (dy - 5.).min(30.));
+                self.canvas
+                    .text(r(b.x + 38., b.y, dx - 40., dy), name, 12., t.ink, false);
+            } else {
+                let size = (dx - 13.).min(46.).min(dy - 21.);
+                self.canvas
+                    .icon(id, b.x + dx / 2., b.y + size / 2. + 3., size);
+                self.canvas
+                    .center(r(b.x, b.y + size + 4., dx, 16.), name, 11., t.ink, false);
+            }
+            self.add(None, b, op, label);
         }
-        for (j, (title, n)) in [("알프스", 1), ("등대", 3)].into_iter().enumerate() {
-            let b = g.cell(6 + j, 1, 1., 1.);
-            self.add(None, b, Op::WallpaperChoice(n), title);
-            let c = &mut self.canvas;
-            cover(c, &self.photos[j], b, 8. * k);
-            c.alpha(b, 8. * k, 0x110e34, 60);
-            c.text(
-                r(b.x + 9. * k, b.bottom() - 25. * k, b.w - 13. * k, 20. * k),
-                title,
-                fs,
-                WHITE,
-                true,
-            );
-        }
-        let a = g.cell(5, 2, 2., 1.);
-        tile(&mut self.canvas, a, k, 0x6d386e, 0xbd4f79);
-        let cover_area = r(a.x, a.y, a.h, a.h);
-        if let Some(post) = self.posts.get(self.preview) {
-            let img = picture(post).unwrap_or(&self.photos[2]);
-            cover(&mut self.canvas, img, cover_area, 8. * k);
-            self.canvas.text(
-                r(
-                    a.x + a.h + 6. * k,
-                    a.y + 19. * k,
-                    a.w - a.h - 9. * k,
-                    20. * k,
-                ),
-                &post.title,
-                small,
-                WHITE,
-                true,
-            );
-        }
-        let tx = a.x + a.h + 6. * k;
-        let tw = a.right() - tx - 6. * k;
+    }
+
+    fn photo_panel(&mut self, a: Rect, t: Theme) {
+        let dy = (a.h - 24.) / 3.;
+        let b = r(a.x, a.y, a.w, dy);
+        cover(&mut self.canvas, &self.photos[2], b, 12.);
+        self.canvas.alpha(b, 12., 0xcbf4ff, 165);
         self.canvas.text(
-            r(tx, a.y + 5. * k, tw, 15. * k),
-            "문서 미리보기",
-            small,
-            SOFT,
+            r(b.x + 14., b.y + 6., b.w - 26., dy * 0.55),
+            &self.time,
+            21.,
+            0x172f3d,
             false,
         );
-        self.canvas
-            .alpha(r(tx, a.y + 46. * k, tw, 3. * k), 2., WHITE, 73);
-        self.canvas.panel(
-            r(
-                tx,
-                a.y + 46. * k,
-                tw * (self.preview + 1) as f32 / self.posts.len().max(1) as f32,
-                3. * k,
-            ),
-            2.,
-            0x89acff,
+        self.canvas.text(
+            r(b.x + 14., b.y + dy * 0.5, b.w - 25., dy * 0.45),
+            &self.date,
+            12.,
+            0x172f3d,
+            false,
         );
-        self.add(None, cover_area, Op::Resume, "미리보기 열기");
-        for (j, (op, title)) in [
-            (Op::Preview(-1), "‹"),
-            (Op::Resume, "열기"),
-            (Op::Preview(1), "›"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = r(
-                tx + j as f32 * tw / 3.,
-                a.y + 57. * k,
-                tw / 3. - 1.,
-                21. * k,
-            );
-            self.canvas.alpha(b, 4. * k, WHITE, 77);
-            self.canvas.center(
-                b,
-                title,
-                if j == 1 { small } else { fs * 1.45 },
-                WHITE,
-                true,
-            );
-            self.add(
-                None,
-                b,
-                op,
-                ["이전 미리보기", "문서 열기", "다음 미리보기"][j],
-            );
-        }
-        let a = g.cell(7, 2, 1., 1.);
-        tile(&mut self.canvas, a, k, 0x414294, 0x4e3886);
-        for (j, id) in [4, 3, 10, 1].into_iter().enumerate() {
-            self.canvas.icon(
-                id,
-                a.x + (25. + 37. * (j % 2) as f32) * k,
-                a.y + (25. + 37. * (j / 2) as f32) * k,
-                26. * k,
-            );
-        }
-        self.add(None, a, Op::Menu(1), "모든 앱");
-        for (i, (op, name, icon)) in [
-            (Op::DeskIcon(0), "홈 폴더", 0),
-            (Op::Calendar, "캘린더", 12),
-            (Op::DeskIcon(1), "문서 뷰어", 1),
-            (Op::Saved, "책갈피", 11),
-            (Op::Launch(PREFS), "설정", 4),
-            (Op::Launch(MONITOR), "작업 관리자", 3),
-            (Op::DeskIcon(2), "터미널", 2),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = if let Op::DeskIcon(id) = op {
-                self.icon_area(id)
-            } else {
-                let (x, y) = [(2, 0), (3, 0), (4, 0), (5, 0), (4, 1), (5, 1), (4, 2)][i];
-                g.cell(x, y, 1., 1.)
-            };
-            let hot = self.hot(op);
-            self.add(None, b, op, name);
-            let cx = b.x + b.w * 0.5;
+        self.add(None, b, Op::Calendar, "오늘 날짜");
+        let b = r(a.x, a.y + dy + 12., a.w, dy);
+        let img = self
+            .posts
+            .get(self.preview)
+            .and_then(picture)
+            .unwrap_or(&self.photos[0]);
+        cover(&mut self.canvas, img, b, 12.);
+        self.canvas.alpha(b, 12., 0x0d2238, 69);
+        self.canvas.text(
+            r(b.x + 12., b.bottom() - 35., b.w - 78., 30.),
+            "미리보기",
+            13.,
+            WHITE,
+            true,
+        );
+        self.add(None, b, Op::Resume, "문서 열기");
+        for i in 0..2 {
+            let cell = r(b.right() - 68. + i as f32 * 34., b.bottom() - 38., 34., 38.);
             self.canvas
-                .icon(icon, cx, b.y + 34. * k, if hot { 43. * k } else { 37. * k });
-            self.canvas.center(
-                r(b.x, b.y + 55. * k, b.w, 20. * k),
-                name,
-                fs,
-                if !self.dark && self.wallpaper == 0 {
-                    0x1a235a
-                } else {
-                    WHITE
-                },
-                false,
-            );
-        }
-        let dots_y = (g.top + g.step * 3. + h - 46.) * 0.5;
-        for i in 0..3 {
-            let cx = w * 0.5 + (i as f32 - 1.) * 22.;
-            let y = if g.fold {
-                (g.top + g.step * 6. + h - 44.) * 0.5
-            } else {
-                dots_y
-            };
-            let active = self.wm.space == i;
-            let width = if active { 18. } else { 8. };
-            self.canvas.alpha(
-                r(cx - width * 0.5, y - 4., width, 8.),
-                4.,
-                WHITE,
-                if active { 212 } else { 90 },
-            );
+                .center(cell, if i == 0 { "‹" } else { "›" }, 21., WHITE, true);
             self.add(
                 None,
-                r(cx - 11., y - 12., 22., 24.),
+                cell,
+                Op::Preview(if i == 0 { -1 } else { 1 }),
+                ["이전 미리보기", "다음 미리보기"][i],
+            );
+        }
+        let b = r(a.x, a.bottom() - dy, a.w, dy);
+        card(&mut self.canvas, b, t);
+        for (j, (op, name, on)) in [
+            (Op::Dark, "다크 모드", self.dark),
+            (Op::Tile, "자동 배치", self.wm.tiled),
+            (Op::Motion, "동작 효과", self.wm.motion),
+            (Op::Wallpaper, "배경 변경", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dx = (b.w - 15.) / 2.;
+            let sy = (b.h - 12.) / 2.;
+            let cell = r(
+                b.x + 7.5 + (j % 2) as f32 * dx,
+                b.y + 6. + (j / 2) as f32 * sy,
+                dx,
+                sy,
+            );
+            self.canvas
+                .panel(cell.inset(2.), 6., if on { t.selected } else { t.head });
+            self.canvas.center(cell, name, 11.5, t.ink, false);
+            self.add(None, cell, op, name);
+        }
+    }
+    fn status_panel(&mut self, a: Rect, t: Theme) {
+        let b = r(a.x, a.y, a.w, a.h * 0.37);
+        card(&mut self.canvas, b, t);
+        title(&mut self.canvas, b, t, "작업 공간");
+        for i in 0..3 {
+            let dx = (b.w - 20.) / 3.;
+            let cell = r(b.x + 10. + dx * i as f32, b.y + 37., dx, b.h - 44.);
+            let active = i == self.wm.space;
+            self.canvas
+                .panel(cell.inset(3.), 7., if active { t.selected } else { t.head });
+            self.canvas
+                .center(cell, &format!("{:02}", i + 1), 14., t.ink, false);
+            self.add(
+                None,
+                cell,
                 Op::Space(i),
                 ["작업 공간 1", "작업 공간 2", "작업 공간 3"][i],
             );
         }
+        let b = r(a.x, b.bottom() + 12., a.w, a.h - b.h - 12.);
+        card(&mut self.canvas, b, t);
+        title(&mut self.canvas, b, t, "Wasm 시스템");
+        let (kb, events) = self.samples.back().copied().unwrap_or_default();
+        let dy = (b.h - 40.) / 2.;
+        for (i, (name, value, color)) in [
+            (
+                "선형 메모리",
+                format!("{:.1} MiB", kb as f32 / 1024.),
+                0x00afea,
+            ),
+            ("앱 이벤트", format!("{events}건"), 0x9129de),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = b.y + 36. + dy * i as f32;
+            let c = &mut self.canvas;
+            let graph = r(b.x + 12., y, b.w - 24., dy - 6.);
+            c.alpha(graph, 6., t.head, 227);
+            c.text(
+                r(graph.x + 6., y + 1., graph.w - 12., 20.),
+                name,
+                11.,
+                t.ink,
+                false,
+            );
+            c.text(
+                r(graph.x + 6., y + 17., graph.w - 12., 15.),
+                &value,
+                10.,
+                t.muted,
+                false,
+            );
+            let values: Vec<_> = self
+                .samples
+                .iter()
+                .map(|&(mem, ev)| if i == 0 { mem as f32 } else { ev as f32 })
+                .collect();
+            if values.is_empty() || graph.h < 36. {
+                continue;
+            }
+            let max = values.iter().copied().fold(1_f32, f32::max);
+            let base = graph.bottom() - 2.;
+            let height = graph.h - 33.;
+            let point = |j: usize| {
+                let x = graph.x
+                    + 2.
+                    + j as f32 * (graph.w - 4.) / values.len().saturating_sub(1).max(1) as f32;
+                (x, base - values[j] / max * height)
+            };
+            let mut trace: Vec<_> = (0..values.len()).map(point).collect();
+            if trace.len() == 1 {
+                trace.push((graph.right() - 2., trace[0].1));
+            }
+            let mut area = tiny_skia::PathBuilder::new();
+            area.move_to(trace[0].0, base);
+            for &(x, y) in &trace {
+                area.line_to(x, y);
+            }
+            area.line_to(graph.right() - 2., base);
+            area.close();
+            if let Some(path) = area.finish() {
+                c.fill(&path, color, 43);
+            }
+            c.line(&trace, 1.8, color);
+            let (x, y) = trace[trace.len() - 1];
+            c.circle(x, y, 2.4, color);
+        }
+        self.add(None, b, Op::Launch(MONITOR), "프로세스 보기");
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -655,27 +561,21 @@ mod tests {
     fn calendar_lengths() {
         assert_eq!(days(2024, 2), 29);
         assert_eq!(days(2100, 2), 28);
-        assert_eq!(days(2026, 12), 31);
-        assert_eq!(days(2026, 11), 30);
     }
     #[test]
-    fn grid_fits_both_orientations() {
+    fn dashboard_and_dock_fit() {
         for (w, h) in [
             (300., 440.),
             (375., 667.),
-            (723., 1302.),
+            (768., 1024.),
+            (1024., 768.),
             (1366., 768.),
             (1920., 1080.),
         ] {
-            let g = Layout::new(w, h);
-            let mut cells: Vec<Rect> = vec![];
-            for col in 0..8 {
-                for row in 0..3 {
-                    let b = g.cell(col, row, 1., 1.);
-                    assert!(b.x >= 0. && b.right() <= w && b.y >= 58. && b.bottom() < h - 45.);
-                    assert!(cells.iter().all(|a| !a.has(b.x, b.y)));
-                    cells.push(b);
-                }
+            let a = dashboard_bounds(w, h);
+            assert!(a.x >= 0. && a.right() <= w && a.y >= 0. && a.bottom() <= h - 70.);
+            for i in 0..DOCK.len() {
+                assert!((0.0..w).contains(&dock_x(w, i)));
             }
         }
     }

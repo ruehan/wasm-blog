@@ -1,6 +1,6 @@
 use crate::graphics::mix;
 
-pub const NAMES: [&str; 7] = ["오로라", "알프스", "오팔", "등대", "물결", "노을", "솔빛"];
+pub const NAMES: [&str; 7] = ["버블", "알프스", "오팔", "등대", "물결", "노을", "솔빛"];
 
 // Column geometry is reused across all scanlines. Each fold has a lit edge,
 // a diffuse reflection and a darker underside.
@@ -12,42 +12,12 @@ struct Fold {
 }
 
 pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
-    if variant == NAMES.len() {
-        let w = surface.width() as usize;
-        let h = surface.height() as f32;
-        for col in 0..w {
-            let x = col as f32 / w as f32;
-            let sky = mix(0xebe6f6, 0x5d76c2, x);
-            let crest = 0.55 + 0.124 * (1. - (x * 8.35).cos());
-            let edge = 0.55 + 0.175 * (x * 4.6).sin();
-            let ridge = 0.54 + 4.9 * (x - 0.718).powi(2);
-            for (row, scan) in surface.data_mut().chunks_exact_mut(w * 4).enumerate() {
-                let y = row as f32 / h;
-                let mut v = sky;
-                if y > crest {
-                    v = mix(0x545799, 0xc3d1fc, x * 1.55);
-                }
-                if y > edge.max(0.54) && x < 0.718 || y > ridge {
-                    v = mix(0x292258, 0x6973b1, x * 1.25);
-                }
-                // The front ribbon curls left as it approaches the bottom.
-                let bend = (y - 0.54).max(0.);
-                let left = 0.718 - 0.19 * bend - 0.8 * bend * bend;
-                let right = 0.718 + 0.48 * bend.sqrt();
-                if y >= 0.54 && (left..right).contains(&x) {
-                    v = mix(0xf2dff4, 0x91b5fa, (x - left) / (right - left).max(0.001));
-                } else if x >= right && y > 0.54 + 3.2 * (x - 0.718).powi(2) {
-                    v = mix(0x787fc2, 0xc2d9fc, (x - 0.718) * 3.5);
-                }
-                let i = col * 4;
-                scan[i..i + 4].copy_from_slice(&[(v >> 16) as u8, (v >> 8) as u8, v as u8, 255]);
-            }
-        }
-        return;
-    }
     if variant == 0 {
         let w = surface.width() as usize;
         let h = surface.height() as f32;
+        let width = w as f32;
+        let scale = width.min(1.85 * h);
+        let soft = |v: f32| (1. - v.clamp(0., 1.)).powi(3);
         for (i, pixel) in surface
             .data_mut()
             .as_chunks_mut::<4>()
@@ -55,22 +25,60 @@ pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
             .iter_mut()
             .enumerate()
         {
-            let x = (i % w) as f32 / w as f32;
-            let y = (i / w) as f32 / h;
-            let mut color = mix(0x18192d, 0x272463, x);
-            for (cx, cy, rx, ry, tint, strength) in [
-                (0.27, 0.32, 0.25, 0.27, 0x090a16, 0.96),
-                (0.45, -0.10, 0.15, 0.38, 0x4645df, 0.93),
-                (0.53, 0.41, 0.116, 0.38, 0x3543ce, 0.85),
-                (0.64, 0.79, 0.245, 0.32, 0x120a16, 1.),
-                (0.86, 0.87, 0.14, 0.25, 0x503ca8, 0.42),
-                (0.51, 1.02, 0.088, 0.19, 0xa73da6, 0.85),
-                (0.67, 1.04, 0.145, 0.16, 0xcd374e, 0.51),
+            let x = (i % w) as f32;
+            let y = (i / w) as f32;
+            let mut color = 0x408fba;
+            for (cx, cy, radius) in [
+                (0.14, 0.38, 0.109),
+                (0.26, -0.03, 0.058),
+                (-0.01, 1.05, 0.14),
             ] {
-                let d = ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2);
-                if d < 5. {
-                    color = mix(color, tint, strength * (1. - d * 0.2).powi(6));
+                let u = (x - width * cx) / (radius * scale);
+                let v = (y - h * cy) / (radius * scale);
+                let d = u * u + v * v;
+                if d < 4.0 {
+                    color = mix(
+                        color,
+                        0x84cfff,
+                        0.9 * soft(((u + 0.36).powi(2) + (v + 0.42).powi(2)) / 1.95),
+                    );
+                    color = mix(color, 0x07559c, 0.89 * soft((d - 0.145) / 1.22));
                 }
+            }
+            for (cx, cy, radius) in [(0.88, 0.125, 0.24), (0.385, 0.87, 0.323)] {
+                let u = (x - width * cx) / (radius * scale);
+                let v = (y - h * cy) / (radius * scale);
+                let d2 = u * u + v * v;
+                if d2 > 1.6 {
+                    continue;
+                }
+                let dist = d2.sqrt();
+                let light =
+                    (0.56 - 0.48 * u + if cy > 0.5 { -0.31 * v } else { 0.41 * v }).clamp(0., 1.);
+                color = mix(color, 0xc1ddff, 0.22 * light * soft((dist - 1.) * 3.7));
+                if dist > 1.015 {
+                    continue;
+                }
+                let mut body = if cy < 0.5 { 0x156493 } else { 0x287eae };
+                body = mix(
+                    body,
+                    0x628cf5,
+                    0.73 * soft(((u + 0.49).powi(2) + (v - 0.35).powi(2)) * 0.65),
+                );
+                body = mix(
+                    body,
+                    0x50e2e0,
+                    0.87 * soft(((u - 0.45).powi(2) + (v - 0.37).powi(2)) * 0.72),
+                );
+                body = mix(
+                    body,
+                    0x629cff,
+                    0.52 * soft(((u + 0.47).powi(2) + (v + 0.51).powi(2)) * 0.84),
+                );
+                body = mix(body, 0x69d2fa, light * soft((1. - dist) * 1.6));
+                body = mix(body, 0xe1f5ff, light * soft((1. - dist) * 3.45));
+                body = mix(body, 0xf3fbff, light * 0.47 * soft((1. - dist) * 35.));
+                color = mix(color, body, ((1.008 - dist) * 68.).clamp(0., 1.));
             }
             pixel.copy_from_slice(&[(color >> 16) as u8, (color >> 8) as u8, color as u8, 255]);
         }

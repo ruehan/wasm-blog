@@ -123,6 +123,10 @@ pub enum Op {
     Space(usize),
     Dock(usize),
     Align,
+    Shortcuts,
+    DashboardTab(u8),
+    Palette(usize),
+    Accent(usize),
     Documents,
     Process(usize),
 
@@ -187,25 +191,33 @@ impl Manager {
     }
     pub fn size(&mut self, w: f32, h: f32) {
         self.drag = None;
+        let changed = self.w != w || self.h != h;
         self.w = w;
         self.h = h;
         self.mobile = w < 672.;
         let m = if self.mobile { 5. } else { 16. };
         self.screen = if self.mobile {
-            r(m, 44., w - 2. * m, h - 119.)
+            r(m, 4., w - 2. * m, h - 88.)
         } else {
-            r(m, 16., w - 2. * m, h - 80.)
+            r(m, 8., w - 2. * m, h - 98.)
         };
         for i in 0..N {
             let desk = self.screen;
             let a = &mut self.windows[i];
-            a.free = if a.free.w == 0. {
-                let width = [865_f32, 800., 700., 550., 520.][i].min(desk.w);
-                let height = [560_f32, 700., 410., 425., 418.][i].min(desk.h);
-                let offset = [0., 0., 0., 72., -20.][i];
+            a.free = if a.free.w == 0. || (changed && (a.state == State::Closed || i >= MONITOR)) {
+                let width = [
+                    865_f32,
+                    800.,
+                    700.,
+                    (w * 0.82).max(660.),
+                    (w * 0.76).max(660.),
+                ][i]
+                    .min(desk.w);
+                let height = [560_f32, 700., 410., desk.h * 0.98, desk.h * 0.98][i].min(desk.h);
+
                 r(
-                    (w - width) * 0.5 + offset,
-                    desk.y + (desk.h - height) * 0.5 + offset * 0.36,
+                    (w - width) * 0.5,
+                    desk.y + (desk.h - height) * 0.5,
                     width,
                     height,
                 )

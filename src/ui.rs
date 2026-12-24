@@ -50,7 +50,7 @@ impl Desktop {
         let (w, h) = (self.wm.w, self.wm.h);
         if self.boot {
             let c = &mut self.canvas;
-            c.panel(r(0., 0., w, h), 0., 0x191a39);
+            c.panel(r(0., 0., w, h), 0., 0x408fba);
             c.icon(1, w / 2., h / 2. - 19., 62.);
             c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
             return;
@@ -64,21 +64,18 @@ impl Desktop {
                 if self.dark { 145 } else { 80 },
             );
         }
-        self.canvas.mono = !self.dark;
-        let t = Theme::new(self.dark);
-
-        if !(0..N).any(|i| self.wm.visible(i)) {
-            self.widgets();
-        } else if !self.wm.mobile {
-            let ink = if self.wallpaper == 0 && !self.dark {
-                0x384792
-            } else {
-                0xb3b9ff
-            };
-            self.canvas
-                .center(r(0., h * 0.10, w, 46.), &self.time, 35., ink, false);
-            self.canvas
-                .center(r(0., h * 0.10 + 46., w, 22.), &self.date, 14., ink, false);
+        self.canvas.day = self.calendar.2;
+        let mut t = Theme::new(self.dark);
+        let accent = ACCENTS[self.accent];
+        t.selected = graphics::mix(t.bg, accent, 0.27);
+        t.accent = graphics::mix(accent, t.ink, 0.34);
+        if self.palette > 0 {
+            let tint = PALETTES[self.palette].2;
+            t.bg = graphics::mix(t.bg, tint, 0.29);
+            t.head = graphics::mix(t.head, tint, 0.42);
+        }
+        if self.shortcuts {
+            self.desktop_icons();
         }
         for i in self.wm.order {
             if self.wm.windows[i].pos.w <= 0. {
@@ -141,30 +138,33 @@ impl Desktop {
         self.add(Some(i), a, Op::Body, "");
         let header = r(x, y, width, 50.);
         self.add(Some(i), header, Op::Move, "");
+        let frame = r(x, y + 46., width, a.h - 46.);
         if active {
-            self.canvas.shadow(a, WINDOW_RADIUS);
-        } else {
-            self.canvas.alpha(a.inset(-2.), 17., 0x192341, 65);
+            self.canvas.shadow(frame, WINDOW_RADIUS);
         }
+        let overlap = self.wm.order.iter().take_while(|&&j| j != i).any(|&j| {
+            let b = self.wm.windows[j].pos;
+            self.wm.visible(j)
+                && header.y < b.bottom()
+                && header.bottom() > b.y
+                && header.x < b.right()
+                && header.right() > b.x
+        });
         let c = &mut self.canvas;
-        c.alpha(a.inset(-1.), WINDOW_RADIUS + 1., WHITE, 42);
+        if overlap {
+            c.glass(r(x, y + 4., width, 40.), 17., 0x274860, 209);
+        }
         c.glass(
-            a,
+            frame,
             WINDOW_RADIUS,
-            if self.dark { 0x191a43 } else { 0xced4ee },
-            if self.dark { 204 } else { 170 },
+            t.head,
+            if self.dark { 218 } else { 211 },
         );
-        if i == FILES && width >= 610. {
-            let side = (width * 0.215).min(202.);
-            c.alpha(r(x + side, y, width - side, a.h), WINDOW_RADIUS, t.bg, 183);
-            c.panel(r(x + side, y, 14., a.h), 0., t.bg);
-        } else if i == READER || i == FILES {
-            c.alpha(a, WINDOW_RADIUS, t.bg, 205);
+        c.alpha(r(x + 25., y + 46., width - 50., 1.), 0., WHITE, 102);
+        if i == FILES || i == READER {
+            c.alpha(frame, WINDOW_RADIUS, t.bg, 119);
         }
-        if i != FILES {
-            c.alpha(r(x + 12., y + 49., width - 24., 1.), 0., t.ink, 18);
-        }
-        c.icon(i, x + 23., y + 24., 24.);
+        c.icon(i, x + 28., y + 26., 22.);
         let title = if i == READER {
             self.posts
                 .get(self.selected)
@@ -174,11 +174,11 @@ impl Desktop {
             APPS[i]
         };
         c.text(
-            r(x + 42., y, width - 148., 48.),
+            r(x + 46., y + 2., width - 180., 48.),
             title,
             14.,
-            if active { t.ink } else { t.muted },
-            true,
+            WHITE,
+            false,
         );
         for (index, (op, name)) in [
             (
@@ -221,17 +221,17 @@ impl Desktop {
             let cx = a.right()
                 - 21.
                 - if self.wm.mobile && index == 2 {
-                    34.
+                    42.
                 } else {
-                    index as f32 * 34.
+                    index as f32 * 42.
                 };
             let cy = y + 25.;
-            self.add(Some(i), r(cx - 15., cy - 18., 30., 36.), *op, name[i]);
+            self.add(Some(i), r(cx - 20., cy - 20., 40., 40.), *op, name[i]);
             let hot = self.hot(*op) && active;
-            let fg = if hot && *op == Op::Close {
-                WHITE
-            } else {
+            let fg = if hot && *op != Op::Close {
                 t.ink
+            } else {
+                WHITE
             };
             let c = &mut self.canvas;
             if hot {
@@ -248,13 +248,20 @@ impl Desktop {
             }
             match op {
                 Op::Min => stroke(c, cx, cy, &[(-4., 3.), (4., 3.)], fg),
-                Op::Max => stroke(
-                    c,
-                    cx,
-                    cy,
-                    &[(-4., -4.), (4., -4.), (4., 4.), (-4., 4.), (-4., -4.)],
-                    fg,
-                ),
+                Op::Max => {
+                    for dx in [-1., 1.] {
+                        for dy in [-1., 1.] {
+                            stroke(
+                                c,
+                                cx,
+                                cy,
+                                &[(dx * 2., dy * 6.), (dx * 6., dy * 6.), (dx * 6., dy * 2.)],
+                                fg,
+                            );
+                            stroke(c, cx, cy, &[(dx * 2., dy * 2.), (dx * 6., dy * 6.)], fg);
+                        }
+                    }
+                }
                 _ => {
                     stroke(c, cx, cy, &[(-3.5, -3.5), (3.5, 3.5)], fg);
                     stroke(c, cx, cy, &[(-3.5, 3.5), (3.5, -3.5)], fg);
@@ -274,8 +281,7 @@ impl Desktop {
                 FILES => self.files(a, t),
                 READER => self.article(a, t),
                 TERM => self.console(a),
-                MONITOR => self.monitor(a, t),
-                _ => self.preferences(a, t),
+                _ => self.settings_window(i, frame, t),
             }
         }
         if !self.wm.mobile && !self.wm.windows[i].max {
@@ -292,10 +298,6 @@ impl Desktop {
                 (r(u - 15., v - 15., 17., 17.), RIGHT | BOTTOM),
             ] {
                 self.add(Some(i), rect, Op::Size(side), "");
-            }
-            for k in [6., 10.] {
-                self.canvas
-                    .line(&[(u - 6. - k, v - 6.), (u - 6., v - 6. - k)], 1.2, t.line);
             }
         }
     }
@@ -357,7 +359,7 @@ impl Desktop {
                 let hot = self.hot(op);
                 let c = &mut self.canvas;
                 if active {
-                    c.panel(row, 8., 0x525acb);
+                    c.panel(row, 8., 0x178db8);
                 } else if hot {
                     c.alpha(row, 8., t.ink, 17);
                 }
@@ -431,7 +433,7 @@ impl Desktop {
                     let row = r(a.x + 10., group_y + 40. + idx as f32 * 37., side - 20., 34.);
                     let active = self.folder == Some(id) && !self.filter;
                     if active {
-                        self.canvas.panel(row, 8., 0x525acb);
+                        self.canvas.panel(row, 8., 0x178db8);
                     } else if self.hover == Some(Op::Folder(id)) {
                         self.canvas.alpha(row, 8., t.ink, 15);
                     }
@@ -898,8 +900,8 @@ impl Desktop {
         c.glass(
             area,
             radius,
-            if self.dark { 0x242557 } else { 0xdce1fa },
-            if self.dark { 194 } else { 122 },
+            if self.dark { 0x1e2a35 } else { 0xeff3f5 },
+            if self.dark { 214 } else { 232 },
         );
         c.alpha(
             r(area.x + radius, area.y, area.w - radius * 2., 1.),
@@ -933,123 +935,10 @@ impl Desktop {
             true,
         );
     }
-    fn preferences(&mut self, a: Rect, t: Theme) {
-        let previews = if a.h >= 346. {
-            (a.h * 0.27).min(118.)
-        } else {
-            0.
-        };
-        if previews > 0. {
-            let slot = (a.w - 28.) / 3.;
-            for (i, (name, n)) in [("알프스", 1), ("등대", 3), ("오팔", 2)]
-                .into_iter()
-                .enumerate()
-            {
-                let b = r(
-                    a.x + 17. + i as f32 * slot,
-                    a.y + 60.,
-                    slot - 6.,
-                    previews - 10.,
-                );
-                self.add(Some(PREFS), b, Op::WallpaperChoice(n), name);
-                if self.wallpaper == n || self.hot(Op::WallpaperChoice(n)) {
-                    self.canvas.panel(b.inset(-2.), 11., t.accent);
-                }
-                crate::widgets::cover(&mut self.canvas, &self.photos[i], b, 9.);
-            }
-        }
-        let height = ((a.h - 72. - previews) / 4.).min(75.);
-        for (i, (name, op, state)) in [
-            ("다크 모드", Op::Dark, Some(self.dark)),
-            ("동작 효과", Op::Motion, Some(self.wm.motion)),
-            ("파일과 뷰어 자동 배치", Op::Tile, Some(self.wm.tiled)),
-            ("배경화면 변경", Op::Wallpaper, None),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let row = r(
-                a.x + 14.,
-                a.y + 60. + previews + i as f32 * height,
-                a.w - 28.,
-                height - 4.,
-            );
-            self.add(Some(PREFS), row, op, name);
-            let hot = self.hot(op);
-            let c = &mut self.canvas;
-            c.panel(row, 12., if hot { t.hover } else { t.head });
-            c.text(
-                r(row.x + 15., row.y, row.w - 83., row.h),
-                name,
-                14.,
-                t.ink,
-                true,
-            );
-            if let Some(enabled) = state {
-                c.toggle(row.right() - 36., row.y + row.h * 0.5, enabled);
-            } else {
-                c.center(
-                    r(row.right() - 70., row.y, 60., row.h),
-                    crate::wallpaper::NAMES[self.wallpaper],
-                    14.,
-                    t.accent,
-                    true,
-                );
-            }
-        }
-    }
-    fn monitor(&mut self, a: Rect, t: Theme) {
-        let height = ((a.h - 70.) / N as f32).min(80.);
-        for (i, &name) in APPS.iter().enumerate() {
-            let row = r(
-                a.x + 14.,
-                a.y + 57. + i as f32 * height,
-                a.w - 28.,
-                height - 1.,
-            );
-            let info = self.kernel.info(i);
-            let c = &mut self.canvas;
-            let y = row.y + row.h * 0.5;
-            c.icon(i, row.x + 18., y, 29.);
-            c.panel(r(row.x, row.bottom(), row.w, 1.), 0., t.line);
-            let state = if self.kernel.failed[i] {
-                "오류"
-            } else if info.is_none() {
-                "종료됨"
-            } else if self.wm.visible(i) {
-                "실행 중"
-            } else {
-                "백그라운드"
-            };
-            c.text(
-                r(row.x + 42., y - 21., row.w - 101., 23.),
-                &format!("{name}   ·   {state}"),
-                13.,
-                t.ink,
-                true,
-            );
-            if let Some((pid, bytes, events)) = info {
-                c.text(
-                    r(row.x + 42., y, row.w - 98., 20.),
-                    &format!("PID {pid}   {} KiB   이벤트 {events}", bytes / 1024),
-                    11.,
-                    t.muted,
-                    false,
-                );
-            }
-            let action = r(row.right() - 52., y - 15., 52., 30.);
-            c.panel(action, 9., t.selected);
-            c.center(
-                action,
-                if info.is_some() { "종료" } else { "실행" },
-                13.,
-                t.accent,
-                true,
-            );
-            self.add(Some(MONITOR), action, Op::Process(i), "프로세스");
-        }
-    }
     pub(super) fn readable(&self) -> String {
+        if matches!(self.menu, 5 | 6) {
+            return "갈피 OS · 대시보드".into();
+        }
         if self.menu == 1 {
             return "애플리케이션".into();
         }

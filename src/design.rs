@@ -1,5 +1,5 @@
 pub const RADIUS: f32 = 11.;
-pub const WINDOW_RADIUS: f32 = 12.;
+pub const WINDOW_RADIUS: f32 = 25.;
 pub const DOCK_RADIUS: f32 = 15.;
 pub const BLOCK_GAP: f32 = 12.;
 pub const SMALL: f32 = 13.;
@@ -19,57 +19,54 @@ impl Theme {
     pub fn new(dark: bool) -> Self {
         if dark {
             Self {
-                bg: 0x222342,
-                head: 0x303263,
-                ink: 0xf0efff,
-                muted: 0xb6b8dc,
-                line: 0x41436a,
-                hover: 0x42457b,
-                selected: 0x45499b,
-                accent: 0xaaaaff,
+                bg: 0x1c2731,
+                head: 0x2b3846,
+                ink: 0xecf5fa,
+                muted: 0xb8c9d5,
+                line: 0x415461,
+                hover: 0x394e5c,
+                selected: 0x275570,
+                accent: 0x6bd8ff,
             }
         } else {
             Self {
-                bg: 0xe2e5fa,
-                head: 0xd1d6f2,
-                ink: 0x252d52,
-                muted: 0x565e85,
-                line: 0xc3c9e6,
-                hover: 0xcdd3f6,
-                selected: 0xbcc8ff,
-                accent: 0x354fb3,
+                bg: 0xf5fafd,
+                head: 0xeaf2f7,
+                ink: 0x18232a,
+                muted: 0x516571,
+                line: 0xc6d4dd,
+                hover: 0xe5f3fa,
+                selected: 0xb3e8fe,
+                accent: 0x0076a9,
             }
         }
     }
 }
 
 use crate::wm::Op;
-pub const DOCK: [Op; 10] = [
-    Op::Menu(1),
+pub const DOCK: [Op; 7] = [
+    Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),
     Op::Dock(2),
     Op::Dock(3),
     Op::Dock(4),
-    Op::Calendar,
-    Op::Saved,
-    Op::Desktop,
-    Op::Resume,
+    Op::Search,
 ];
 pub fn dock_step(w: f32) -> f32 {
-    (w * 0.03125).clamp(30., 48.)
+    (w / 7.7).min((w / 29.).clamp(51., 64.))
 }
 pub fn dock_x(w: f32, i: usize) -> f32 {
-    if i == 0 {
-        20.
+    let step = dock_step(w);
+    let pos = [-0.62, 1.63, 3.63, 4.63, 5.63, 0.63, 2.63][i];
+    let trim = if w < 575. {
+        2.5
+    } else if w < 680. {
+        1.25
     } else {
-        let slot = if w >= 900. {
-            [0, 4, 7, 1, 9, 6, 3, 2, 5, 8][i]
-        } else {
-            i
-        };
-        w * 0.5 + (slot as f32 - if w >= 900. { 5. } else { 3. }) * dock_step(w)
-    }
+        0.
+    };
+    w * 0.5 + (pos - trim) * step
 }
 pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {
     *value += (target - *value) * step;
@@ -86,6 +83,22 @@ pub fn transition(progress: &mut f32, visible: bool, dt: f32) -> bool {
     *progress = (*progress + direction * dt / 200.).clamp(0., 1.);
     *progress > 0. && *progress < 1.
 }
+
+pub const ACCENTS: [u32; 5] = [0xe42147, 0xeab713, 0x18c94a, 0x00afea, 0x8c1ce4];
+pub const PALETTES: [(&str, u32, u32, usize); 12] = [
+    ("Day", 0xeaf2fa, 0xe3edf5, 3),
+    ("Night", 0x73787b, 0x45494c, 3),
+    ("Midnight", 0x222428, 0x303233, 4),
+    ("Nord", 0x607589, 0x9ab3c8, 3),
+    ("Galaxy", 0x779fc4, 0xb29ec9, 4),
+    ("Ocean", 0xa2cef5, 0xafbff6, 3),
+    ("Sunset", 0xb17dc5, 0xffcd85, 0),
+    ("Fall", 0xe1b28f, 0xe8d087, 0),
+    ("Winter", 0xd0e2eb, 0xdceefa, 3),
+    ("Spring", 0x86f39d, 0xc5f0e6, 2),
+    ("Forest", 0x85b79a, 0x76958d, 2),
+    ("Bubblegum", 0xf29be9, 0xf5cce0, 4),
+];
 
 #[cfg(test)]
 mod tests {

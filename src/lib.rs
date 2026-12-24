@@ -1,4 +1,5 @@
 mod kernel;
+mod settings;
 mod shell;
 mod terminal;
 mod widgets;
@@ -37,6 +38,10 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    samples: std::collections::VecDeque<(usize, u64)>,
+    palette: usize,
+    accent: usize,
+    shortcuts: bool,
     lift: [f32; design::DOCK.len()],
     terminal: terminal::Terminal,
     context: (f32, f32),
@@ -101,7 +106,11 @@ impl Desktop {
             swipe: None,
             marks: vec![false; n],
             filter: false,
-            menu: 0,
+            menu: if path == "/" { 5 } else { 0 },
+            samples: Default::default(),
+            palette: 0,
+            accent: 3,
+            shortcuts: false,
             lift: [0.; design::DOCK.len()],
             terminal: Default::default(),
             context: (0., 0.),
@@ -124,7 +133,7 @@ impl Desktop {
 
             reveal: [0.; N],
             wallpaper: 0,
-            dark: true,
+            dark: false,
             time: String::new(),
             boot: true,
             dirty: true,
@@ -184,7 +193,7 @@ impl Desktop {
         self.animating = self.wm.tick(step);
         let rate = if self.wm.motion { step } else { 1. };
         for (i, op) in design::DOCK.iter().enumerate() {
-            let target = if self.menu == 0 && self.hot(*op) {
+            let target = if matches!(self.menu, 0 | 5 | 6) && self.hot(*op) {
                 1.
             } else {
                 0.
@@ -199,6 +208,20 @@ impl Desktop {
             );
         }
         self.dirty = false;
+        let events = (0..N)
+            .filter_map(|i| self.kernel.info(i))
+            .map(|v| v.2)
+            .sum::<u64>();
+        #[cfg(target_arch = "wasm32")]
+        let kb = core::arch::wasm32::memory_size(0) * 64;
+        #[cfg(not(target_arch = "wasm32"))]
+        let kb = 0;
+        if self.samples.back() != Some(&(kb, events)) {
+            if self.samples.len() >= 24 {
+                self.samples.pop_front();
+            }
+            self.samples.push_back((kb, events));
+        }
         self.draw();
         if self.boot {
             self.boot = false;
@@ -393,6 +416,9 @@ impl Desktop {
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         let f = self.wm.front;
+        if alt {
+            self.menu = 0;
+        }
         if self.menu == 1 && !alt && key != "Escape" {
             match key {
                 "Enter" => {
@@ -418,7 +444,7 @@ impl Desktop {
             return true;
         }
         match (key, alt) {
-            ("/", false) if self.menu == 0 => {
+            ("/", false) if matches!(self.menu, 0 | 5 | 6) => {
                 self.query.clear();
                 self.menu = 1;
             }
@@ -538,8 +564,7 @@ impl Desktop {
         match id {
             0 => {
                 self.dark = !self.dark;
-                self.canvas.mono = !self.dark;
-                self.canvas.set_wallpaper(self.wallpaper);
+                self.palette = usize::from(self.dark);
             }
             1 => self.wm.motion = !self.wm.motion,
             2 => self.wm.tile(),
@@ -580,6 +605,12 @@ impl Desktop {
         }
     }
     fn launch(&mut self, id: usize) {
+        if matches!(id, PREFS | MONITOR) {
+            let other = if id == PREFS { MONITOR } else { PREFS };
+            if self.wm.open(other) {
+                self.wm.hide(other, false);
+            }
+        }
         if self.kernel.info(id).is_none() {
             self.kernel.stop(id);
             match id {
@@ -630,6 +661,13 @@ impl Desktop {
         }
         self.dirty = true;
         match b.op {
+            Op::Palette(i) => {
+                self.palette = i;
+                self.dark = matches!(i, 1 | 2 | 3 | 4 | 10);
+                self.accent = design::PALETTES[i].3;
+            }
+            Op::Accent(i) => self.accent = i,
+            Op::Shortcuts => self.shortcuts = !self.shortcuts,
             Op::Calendar => {
                 self.menu = 4;
                 return;
@@ -645,7 +683,10 @@ impl Desktop {
                 self.wallpaper = if self.wallpaper == n { 0 } else { n };
                 self.canvas.set_wallpaper(self.wallpaper);
             }
-            Op::Save(i) => self.marks[i] = !self.marks[i],
+            Op::Save(i) => {
+                self.marks[i] = !self.marks[i];
+                return;
+            }
             Op::Saved => {
                 self.launch(FILES);
                 self.dispatch(FILES, abi::LIST, 1);
@@ -688,6 +729,15 @@ impl Desktop {
                 } else {
                     self.launch(id);
                 }
+            }
+            Op::Body if b.win.is_none() => return,
+            Op::DashboardTab(i) => {
+                self.menu = i;
+                return;
+            }
+            Op::Menu(5) if self.menu == 6 => {
+                self.menu = 0;
+                return;
             }
             Op::Menu(i) => {
                 self.query.clear();
@@ -732,7 +782,7 @@ impl Desktop {
                 } else {
                     self.configure(action)
                 }
-                if self.menu == 2 {
+                if matches!(self.menu, 2 | 5 | 6) {
                     return;
                 }
             }
@@ -747,6 +797,14 @@ impl Desktop {
                 self.boot = true;
                 self.scroll.fill(0.);
             }
+        }
+        if matches!(self.menu, 5 | 6)
+            && matches!(
+                b.op,
+                Op::Preview(_) | Op::Focus | Op::Space(_) | Op::WallpaperChoice(_)
+            )
+        {
+            return;
         }
         self.menu = 0;
     }
