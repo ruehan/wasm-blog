@@ -1,6 +1,16 @@
 use crate::graphics::mix;
 
-pub const NAMES: [&str; 7] = ["버블", "알프스", "오팔", "등대", "물결", "노을", "솔빛"];
+pub const PAPER: usize = 7;
+pub const NAMES: [&str; 8] = [
+    "버블",
+    "알프스",
+    "오팔",
+    "등대",
+    "물결",
+    "노을",
+    "솔빛",
+    "여백",
+];
 
 // Column geometry is reused across all scanlines. Each fold has a lit edge,
 // a diffuse reflection and a darker underside.
@@ -11,7 +21,81 @@ struct Fold {
     width: f32,
 }
 
+// Paper edges are computed once per column. Grain stays fixed between frames.
+fn paper(surface: &mut tiny_skia::Pixmap) {
+    let w = surface.width() as usize;
+    let h = surface.height() as f32;
+    let columns: Vec<_> = (0..w)
+        .map(|col| {
+            let x = col as f32 / w as f32;
+            let fold = (x - 0.64) * 3.4;
+            [
+                (
+                    0.403 + 0.086 * (x * 5.8 + 0.3).cos() - 0.21 * x,
+                    0x99c9b8,
+                    0x407e80,
+                ),
+                (
+                    0.485 - 0.133 * (x * 5.1 - 0.7).cos() - 0.25 * x,
+                    0x5baaa4,
+                    0x185868,
+                ),
+                (0.625 - 0.34 * x + 0.094 * fold.sin(), 0x307f81, 0x16415a),
+                (
+                    0.64 + 0.136 * (x * 5.1 - 1.7).sin() - 0.17 * x,
+                    0x215765,
+                    0x112f48,
+                ),
+                (0.816 + 0.17 * (x * 5.7 - 2.15).sin(), 0x143f4c, 0x102436),
+            ]
+        })
+        .collect();
+    let mut noise = 0xface4815u32;
+    let sun_x = 0.69 * w as f32;
+    let sun_y = 0.197 * h;
+    let radius = h.min(w as f32) * 0.061;
+    for (row, scan) in surface.data_mut().chunks_exact_mut(w * 4).enumerate() {
+        let y = row as f32 / h;
+        let sky = mix(0x286479, 0x9ccac0, (y * 2.6).sqrt());
+        let dy = (row as f32 - sun_y) / radius;
+        for (col, px) in scan.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let x = col as f32 / w as f32;
+            let dx = (col as f32 - sun_x) / radius;
+            let d = dx * dx + dy * dy;
+            let mut color = mix(sky, 0xffd3a3, 0.96 * (1. - d / 102.).max(0.).powi(4));
+            color = mix(
+                color,
+                0xfff0c9,
+                ((1. - d) * radius * 0.5 + 0.5).clamp(0., 1.),
+            );
+            for &(edge, light, dark) in &columns[col] {
+                let depth = y - edge;
+                if depth < -0.035 {
+                    continue;
+                }
+                if depth < 0. {
+                    color = mix(color, 0x103846, 0.19 * (1. + depth / 0.035).powi(3));
+                }
+                if depth * h >= -0.5 {
+                    let sheet = mix(light, dark, (depth * 2.2 + x * 0.37).clamp(0., 1.));
+                    let lit = mix(sheet, 0xffffd3, 0.34 * (1. - depth * h / 2.).clamp(0., 1.));
+                    color = mix(color, lit, depth * h + 0.5);
+                }
+            }
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            let grain = ((noise >> 28) as i16 - 8) / 2;
+            let tint = |v: u32| ((v & 255) as i16 + grain).clamp(0, 255) as u8;
+            px.copy_from_slice(&[tint(color >> 16), tint(color >> 8), tint(color), 255]);
+        }
+    }
+}
 pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
+    if variant == PAPER {
+        paper(surface);
+        return;
+    }
     if variant == 0 {
         let w = surface.width() as usize;
         let h = surface.height() as f32;

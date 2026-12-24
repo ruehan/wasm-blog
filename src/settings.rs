@@ -271,7 +271,7 @@ impl Desktop {
                 Some(PREFS),
                 b.inset(-3.),
                 Op::Accent(i),
-                ["빨강", "노랑", "초록", "하늘색", "보라"][i],
+                ["빨강", "노랑", "초록", "청록", "보라"][i],
             );
         }
         if small {
@@ -380,7 +380,7 @@ impl Desktop {
                 Some(PREFS),
                 b.inset(-3.),
                 Op::Accent(i),
-                ["빨강", "노랑", "초록", "하늘색", "보라"][i],
+                ["빨강", "노랑", "초록", "청록", "보라"][i],
             );
         }
         for (i, (name, op, on)) in [

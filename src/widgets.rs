@@ -127,8 +127,8 @@ impl Desktop {
                     menu - size * 0.5 - b.right() - 18.,
                     size,
                 );
-                cover(&mut self.canvas, &self.photos[2], b, 10.);
-                self.canvas.alpha(b, 10., 0xe0f5ff, 173);
+                cover(&mut self.canvas, &self.photos[3], b, 10.);
+                self.canvas.alpha(b, 10., 0xf9efda, 211);
                 self.canvas.text(
                     r(b.x + 10., b.y + 4., b.w - 14., size / 2. - 4.),
                     "최근 글",
@@ -161,10 +161,7 @@ impl Desktop {
             let b = r(x - size / 2., y - size / 2., size, size);
             if i == 0 {
                 card(&mut self.canvas, b, t);
-                for n in [-5., 0., 5.] {
-                    self.canvas
-                        .line(&[(x - 8., y + n), (x + 8., y + n)], 1.6, t.ink);
-                }
+                self.canvas.galpi(x, y, size * 0.67, t.ink);
             } else {
                 self.canvas
                     .icon([8, 0, 1, 2, 3, 4, 7][i], x, y - self.lift[i] * 2., size);
@@ -203,8 +200,23 @@ impl Desktop {
         let y = a.y + 53.;
         let w = a.w - 2. * pad;
         let h = a.bottom() - y - pad;
-        self.canvas
-            .text(r(x, a.y + 9., w - 90., 40.), "대시보드", 18., t.ink, true);
+        self.canvas.galpi(x + 13., a.y + 29., 27., t.ink);
+        self.canvas.text(
+            r(x + 34., a.y + 9., w - 125., 40.),
+            "갈피",
+            19.,
+            t.ink,
+            true,
+        );
+        if w > 360. {
+            self.canvas.text(
+                r(x + 80., a.y + 10., 130., 40.),
+                "대시보드",
+                12.,
+                t.muted,
+                false,
+            );
+        }
         for (i, (op, name)) in [(Op::None, "대시보드 닫기"), (Op::Menu(2), "빠른 설정")]
             .into_iter()
             .enumerate()
@@ -271,21 +283,51 @@ impl Desktop {
             }
             let tx = b.x + z + 11.;
             let tw = cx - tx - 12.;
-            c.text(
-                r(tx, cy - if dy > 50. { 20. } else { 12. }, tw, 24.),
-                &p.title,
-                12.,
-                t.ink,
-                false,
-            );
-            if dy > 50. {
+            if tw < 109. && dy > 59. {
+                // Keep short Korean words together in the narrow recent column.
+                let mid = p.title.len() / 2;
+                let split = p
+                    .title
+                    .match_indices(' ')
+                    .map(|(idx, _)| idx)
+                    .min_by_key(|idx| idx.abs_diff(mid));
+                if let Some(index) = split {
+                    let (first, last) = p.title.split_at(index);
+                    c.text(r(tx, cy - 24., tw, 17.), first, 11.5, t.ink, false);
+                    c.text(
+                        r(tx, cy - 7., tw, 17.),
+                        last.trim_start(),
+                        11.5,
+                        t.ink,
+                        false,
+                    );
+                } else {
+                    c.body(r(tx, cy - 24., tw, 38.), &p.title, 11.5, t.ink, false, 0.);
+                }
                 c.text(
-                    r(tx, cy + 2., tw, 18.),
+                    r(tx, cy + 14., tw, 14.),
                     p.meta.split('·').next_back().unwrap_or("").trim(),
-                    10.5,
+                    10.,
                     t.muted,
                     false,
                 );
+            } else {
+                c.text(
+                    r(tx, cy - if dy > 50. { 20. } else { 12. }, tw, 24.),
+                    &p.title,
+                    12.,
+                    t.ink,
+                    false,
+                );
+                if dy > 50. {
+                    c.text(
+                        r(tx, cy + 2., tw, 18.),
+                        p.meta.split('·').next_back().unwrap_or("").trim(),
+                        10.5,
+                        t.muted,
+                        false,
+                    );
+                }
             }
             c.line(
                 &[
@@ -389,25 +431,65 @@ impl Desktop {
             }
             self.add(None, b, op, label);
         }
+        if a.h - 48. - rows as f32 * dy >= 57.
+            && let Some(post) = self.posts.get(self.preview)
+            && let Some(block) = post
+                .blocks
+                .iter()
+                .find(|b| matches!(b.style, Style::Paragraph))
+        {
+            let sentence = block
+                .text
+                .split_inclusive(['.', '!', '?', '。'])
+                .next()
+                .unwrap_or("")
+                .trim();
+            let strip = r(a.x + 16., a.bottom() - 57., a.w - 32., 49.);
+            let c = &mut self.canvas;
+            c.alpha(r(strip.x, strip.y - 2., strip.w, 1.), 0., t.ink, 22);
+            c.panel(r(strip.x, strip.y + 9., 3., 32.), 1.5, 0xf78d52);
+            c.text(
+                r(strip.x + 12., strip.y + 3., strip.w - 20., 18.),
+                &post.title,
+                10.5,
+                t.muted,
+                false,
+            );
+            c.text(
+                r(strip.x + 12., strip.y + 21., strip.w - 25., 23.),
+                sentence,
+                12.,
+                t.ink,
+                false,
+            );
+            c.center(
+                r(strip.right() - 14., strip.y, 14., strip.h),
+                "›",
+                18.,
+                t.accent,
+                false,
+            );
+            self.add(None, strip, Op::Resume, "첫 문장으로 글 열기");
+        }
     }
 
     fn photo_panel(&mut self, a: Rect, t: Theme) {
         let dy = (a.h - 24.) / 3.;
         let b = r(a.x, a.y, a.w, dy);
-        cover(&mut self.canvas, &self.photos[2], b, 12.);
-        self.canvas.alpha(b, 12., 0xcbf4ff, 165);
+        cover(&mut self.canvas, &self.photos[3], b, 12.);
+        self.canvas.alpha(b, 12., 0x0d303b, 84);
         self.canvas.text(
             r(b.x + 14., b.y + 6., b.w - 26., dy * 0.55),
             &self.time,
             21.,
-            0x172f3d,
+            WHITE,
             false,
         );
         self.canvas.text(
             r(b.x + 14., b.y + dy * 0.5, b.w - 25., dy * 0.45),
             &self.date,
             12.,
-            0x172f3d,
+            WHITE,
             false,
         );
         self.add(None, b, Op::Calendar, "오늘 날짜");
@@ -491,9 +573,9 @@ impl Desktop {
             (
                 "선형 메모리",
                 format!("{:.1} MiB", kb as f32 / 1024.),
-                0x00afea,
+                0x139a88,
             ),
-            ("앱 이벤트", format!("{events}건"), 0x9129de),
+            ("앱 이벤트", format!("{events}건"), 0xe97844),
         ]
         .into_iter()
         .enumerate()

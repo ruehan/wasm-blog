@@ -123,7 +123,7 @@ impl Desktop {
             preview: selected,
             minutes: 0,
             focus_start: None,
-            photos: [1, 3, 2]
+            photos: [1, 3, 2, wallpaper::PAPER]
                 .map(|n| {
                     let mut p = tiny_skia::Pixmap::new(350, 210).unwrap();
                     wallpaper::paint(&mut p, n);
@@ -132,7 +132,7 @@ impl Desktop {
                 .into(),
 
             reveal: [0.; N],
-            wallpaper: 0,
+            wallpaper: wallpaper::PAPER,
             dark: false,
             time: String::new(),
             boot: true,
@@ -680,7 +680,11 @@ impl Desktop {
                 };
             }
             Op::WallpaperChoice(n) => {
-                self.wallpaper = if self.wallpaper == n { 0 } else { n };
+                self.wallpaper = if self.wallpaper == n {
+                    wallpaper::PAPER
+                } else {
+                    n
+                };
                 self.canvas.set_wallpaper(self.wallpaper);
             }
             Op::Save(i) => {

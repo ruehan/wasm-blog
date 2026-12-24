@@ -19,10 +19,10 @@ impl Theme {
     pub fn new(dark: bool) -> Self {
         if dark {
             Self {
-                bg: 0x1c2731,
-                head: 0x2b3846,
+                bg: 0x142b2d,
+                head: 0x213d3c,
                 ink: 0xecf5fa,
-                muted: 0xb8c9d5,
+                muted: 0xb6d6cc,
                 line: 0x415461,
                 hover: 0x394e5c,
                 selected: 0x275570,
@@ -30,12 +30,12 @@ impl Theme {
             }
         } else {
             Self {
-                bg: 0xf5fafd,
-                head: 0xeaf2f7,
-                ink: 0x18232a,
-                muted: 0x516571,
+                bg: 0xfffdf7,
+                head: 0xf3f4ec,
+                ink: 0x183b39,
+                muted: 0x546d68,
                 line: 0xc6d4dd,
-                hover: 0xe5f3fa,
+                hover: 0xe6f2ed,
                 selected: 0xb3e8fe,
                 accent: 0x0076a9,
             }
@@ -84,7 +84,7 @@ pub fn transition(progress: &mut f32, visible: bool, dt: f32) -> bool {
     *progress > 0. && *progress < 1.
 }
 
-pub const ACCENTS: [u32; 5] = [0xe42147, 0xeab713, 0x18c94a, 0x00afea, 0x8c1ce4];
+pub const ACCENTS: [u32; 5] = [0xe42147, 0xeab713, 0x18c94a, 0x169587, 0x8c1ce4];
 pub const PALETTES: [(&str, u32, u32, usize); 12] = [
     ("Day", 0xeaf2fa, 0xe3edf5, 3),
     ("Night", 0x73787b, 0x45494c, 3),

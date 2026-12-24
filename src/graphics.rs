@@ -279,9 +279,40 @@ impl Canvas {
         self.panel(
             r(x - 17., y - 10., 34., 20.),
             10.,
-            if on { 0x248aff } else { 0x778296 },
+            if on { 0x169587 } else { 0x778296 },
         );
         self.circle(x + if on { 7. } else { -7. }, y, 7., 0xffffff);
+    }
+    // Two open pages and the ribbon that marks the reader's place.
+    pub fn galpi(&mut self, x: f32, y: f32, d: f32, ink: u32) {
+        let u = d / 32.;
+        for side in [-1., 1.] {
+            let mut p = PathBuilder::new();
+            p.move_to(x + side * u, y - 7. * u);
+            p.quad_to(
+                x + side * 6. * u,
+                y - 11. * u,
+                x + side * 14. * u,
+                y - 10. * u,
+            );
+            p.line_to(x + side * 14. * u, y + 8. * u);
+            p.quad_to(x + side * 7. * u, y + 7. * u, x + side * u, y + 11. * u);
+            p.close();
+            self.fill(&p.finish().unwrap(), ink, if side > 0. { 255 } else { 191 });
+        }
+        let mut p = PathBuilder::new();
+        for (i, (dx, dy)) in [(5., -13.), (11., -13.), (11., 1.), (8., -2.), (5., 1.)]
+            .into_iter()
+            .enumerate()
+        {
+            if i == 0 {
+                p.move_to(x + dx * u, y + dy * u);
+            } else {
+                p.line_to(x + dx * u, y + dy * u);
+            }
+        }
+        p.close();
+        self.fill(&p.finish().unwrap(), 0xff9256, 255);
     }
     pub fn icon(&mut self, kind: usize, x: f32, y: f32, d: f32) {
         let a = r(x - d * 0.5, y - d * 0.5, d, d);

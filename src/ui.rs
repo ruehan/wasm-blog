@@ -50,13 +50,13 @@ impl Desktop {
         let (w, h) = (self.wm.w, self.wm.h);
         if self.boot {
             let c = &mut self.canvas;
-            c.panel(r(0., 0., w, h), 0., 0x408fba);
-            c.icon(1, w / 2., h / 2. - 19., 62.);
+            c.panel(r(0., 0., w, h), 0., 0x17545b);
+            c.galpi(w / 2., h / 2. - 19., 62., WHITE);
             c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
             return;
         }
         self.canvas.clear();
-        if self.wallpaper != 0 {
+        if self.wallpaper != 0 && (self.wallpaper != wallpaper::PAPER || self.dark) {
             self.canvas.alpha(
                 r(0., 0., w, h),
                 0.,
@@ -359,7 +359,7 @@ impl Desktop {
                 let hot = self.hot(op);
                 let c = &mut self.canvas;
                 if active {
-                    c.panel(row, 8., 0x178db8);
+                    c.panel(row, 8., 0x14766c);
                 } else if hot {
                     c.alpha(row, 8., t.ink, 17);
                 }
@@ -433,7 +433,7 @@ impl Desktop {
                     let row = r(a.x + 10., group_y + 40. + idx as f32 * 37., side - 20., 34.);
                     let active = self.folder == Some(id) && !self.filter;
                     if active {
-                        self.canvas.panel(row, 8., 0x178db8);
+                        self.canvas.panel(row, 8., 0x14766c);
                     } else if self.hover == Some(Op::Folder(id)) {
                         self.canvas.alpha(row, 8., t.ink, 15);
                     }
@@ -900,7 +900,7 @@ impl Desktop {
         c.glass(
             area,
             radius,
-            if self.dark { 0x1e2a35 } else { 0xeff3f5 },
+            if self.dark { 0x1e2a35 } else { 0xf6f5ee },
             if self.dark { 214 } else { 232 },
         );
         c.alpha(
