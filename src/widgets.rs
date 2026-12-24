@@ -55,6 +55,18 @@ pub(super) fn dashboard_bounds(w: f32, h: f32) -> Rect {
     let height = height.min(h - 95.);
     r((w - width) / 2., h - 78. - height, width, height)
 }
+fn ribbon(c: &mut Canvas, x: f32, y: f32, size: f32, color: u32) {
+    let mut path = tiny_skia::PathBuilder::new();
+    let w = size * 0.36;
+    let h = size * 0.5;
+    path.move_to(x - w, y - h);
+    path.line_to(x + w, y - h);
+    path.line_to(x + w, y + h);
+    path.line_to(x, y + h * 0.48);
+    path.line_to(x - w, y + h);
+    path.close();
+    c.fill(&path.finish().unwrap(), color, 255);
+}
 impl Desktop {
     pub(super) fn icon_area(&self, id: usize) -> Rect {
         let (x, y) = self.icons[id].unwrap_or((15., 18. + id as f32 * 94.));
@@ -80,73 +92,53 @@ impl Desktop {
         let size = step * 0.82;
         let y = h - 35.;
         let menu = dock_x(w, 0);
-        let left = if w >= 680. {
-            menu - step * 5.43
-        } else if w >= 575. {
-            menu - step * 2.61
-        } else {
-            menu - step * 0.56
-        };
-        let right = menu + step * 0.56;
-        for panel in [
-            r(left, y - 34., right - left, 88.),
-            r(dock_x(w, 5) - step * 0.56, y - 34., step * 6.14, 88.),
-        ] {
-            self.frosted(panel, DOCK_RADIUS);
-        }
+        let left = menu - step * 0.68;
+        let panel = r(left, y - 31., w - 2. * left, 62.);
+        self.frosted(panel, 24.);
         if w >= 575. {
-            let b = r(left + 9., y - size / 2., step * 1.85, size);
-            card(&mut self.canvas, b, t);
-            let c = &mut self.canvas;
-            c.text(
-                r(b.x + 11., b.y + 5., b.w - 28., size / 2. - 3.),
-                &self.time,
-                13.,
-                t.ink,
-                false,
+            let b = r(
+                panel.right() - step * 2.05,
+                y - size / 2.,
+                step * 1.85,
+                size,
             );
-            c.text(
-                r(b.x + 11., y, b.w - 24., size / 2. - 3.),
+            let c = &mut self.canvas;
+            c.center(
+                r(b.x, b.y + 2., b.w, size / 2.),
+                &self.time,
+                14.,
+                t.ink,
+                true,
+            );
+            c.center(
+                r(b.x, y, b.w, size / 2. - 1.),
                 &format!("{}월 {}일", self.calendar.1, self.calendar.2),
                 11.,
-                t.ink,
+                t.muted,
                 false,
             );
-            let x = b.right() - 18.;
-            let ring: Vec<_> = (0..=24)
-                .map(|j| {
-                    let a = j as f32 * std::f32::consts::TAU / 24.;
-                    (x + 8. * a.cos(), y + 8. * a.sin())
-                })
-                .collect();
-            c.line(&ring, 1.4, t.ink);
-            c.line(&[(x, y - 5.), (x, y), (x + 4., y)], 1.3, t.ink);
             self.add(None, b, Op::Calendar, "달력");
+            let divider = dock_x(w, 6) + step * 0.52;
+            self.canvas
+                .alpha(r(divider, y - 15., 1., 30.), 0., t.ink, 48);
             if w >= 680. {
-                let b = r(
-                    b.right() + 9.,
-                    b.y,
-                    menu - size * 0.5 - b.right() - 18.,
-                    size,
-                );
-                cover(&mut self.canvas, &self.photos[2], b, 10.);
-                self.canvas.alpha(b, 10., 0xe0f5ff, 173);
-                self.canvas.text(
-                    r(b.x + 10., b.y + 4., b.w - 14., size / 2. - 4.),
-                    "최근 글",
-                    11.,
-                    0x243c46,
-                    false,
-                );
+                let b = r(divider + 9., b.y, b.x - divider - 9., size);
                 let text = self
                     .posts
                     .get(self.preview)
                     .map_or("문서 보기", |p| p.title.as_str());
                 self.canvas.text(
-                    r(b.x + 10., y - 1., b.w - 14., size / 2. - 2.),
+                    r(b.x + 4., b.y + 1., b.w - 6., size / 2.),
+                    "최근 글",
+                    11.,
+                    t.accent,
+                    true,
+                );
+                self.canvas.text(
+                    r(b.x + 4., y - 1., b.w - 6., size / 2.),
                     text,
                     12.,
-                    0x142233,
+                    t.ink,
                     false,
                 );
                 self.add(None, b, Op::Resume, "최근 문서 열기");
@@ -155,7 +147,7 @@ impl Desktop {
         if matches!(self.menu, 0 | 5 | 6) {
             self.scene.dock = Some(compositor::Patch::capture(
                 &self.canvas,
-                r(menu - step * 1.5, h - 104., step * 8.5, 104.),
+                r(menu - step * 1.5, h - 104., step * 9., 104.),
             ));
         }
         self.dock_icons(t);
@@ -191,11 +183,8 @@ impl Desktop {
                 );
             }
             if i == 0 {
-                card(&mut self.canvas, b, t);
-                for n in [-5., 0., 5.] {
-                    self.canvas
-                        .line(&[(x - 8., y + n), (x + 8., y + n)], 1.6, t.ink);
-                }
+                self.canvas.enamel(b, size * 0.31, 0x44cbc9, 0x2463b6);
+                ribbon(&mut self.canvas, x, y, size * 0.51, WHITE);
             } else {
                 self.canvas.icon([8, 0, 1, 2, 3, 4, 7][i], x, y, size);
             }
@@ -222,7 +211,7 @@ impl Desktop {
             if let Op::Dock(n) = op
                 && self.kernel.info(n).is_some()
             {
-                self.canvas.circle(x, h - 5., 2., t.accent);
+                self.canvas.panel(r(x - 5., h - 9., 10., 3.), 1.5, t.accent);
             }
             self.add(
                 None,
@@ -249,8 +238,14 @@ impl Desktop {
         let y = a.y + 53.;
         let w = a.w - 2. * pad;
         let h = a.bottom() - y - pad;
-        self.canvas
-            .text(r(x, a.y + 9., w - 90., 40.), "대시보드", 18., t.ink, true);
+        ribbon(&mut self.canvas, x + 8., a.y + 29., 19., t.accent);
+        self.canvas.text(
+            r(x + 24., a.y + 9., w - 105., 40.),
+            "갈피",
+            18.,
+            t.ink,
+            true,
+        );
         for (i, (op, name)) in [(Op::None, "대시보드 닫기"), (Op::Menu(2), "빠른 설정")]
             .into_iter()
             .enumerate()
@@ -300,12 +295,13 @@ impl Desktop {
         let gap = 12.;
         if a.w >= 890. {
             let usable = w - 3. * gap;
+            let cover = usable * 0.237;
+            let recent = usable * 0.272;
             let apps = usable * 0.287;
-            let recent = usable * 0.273;
-            let column = (usable - apps - recent) * 0.5;
-            self.app_panel(r(x, y, apps, h), t);
-            self.recent_panel(r(x + apps + gap, y, recent, h), t);
-            self.photo_panel(r(x + w - column * 2. - gap, y, column, h));
+            let column = usable - cover - recent - apps;
+            self.photo_panel(r(x, y, cover, h));
+            self.recent_panel(r(x + cover + gap, y, recent, h), t);
+            self.app_panel(r(x + w - column - gap - apps, y, apps, h), t);
             self.status_panel(r(x + w - column, y, column, h), t);
         } else if a.w >= 575. {
             let b = (w - gap) * 0.5;
@@ -315,9 +311,9 @@ impl Desktop {
                 return;
             }
             let row = (h - gap) * 0.5;
-            self.app_panel(r(x, y, b, row), t);
+            self.photo_panel(r(x, y, b, row));
             self.recent_panel(r(x + b + gap, y, b, row), t);
-            self.photo_panel(r(x, y + row + gap, b, row));
+            self.app_panel(r(x, y + row + gap, b, row), t);
             self.status_panel(r(x + b + gap, y + row + gap, b, row), t);
         } else {
             let row = (h - gap) * 0.52;

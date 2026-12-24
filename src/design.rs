@@ -58,15 +58,14 @@ pub fn dock_step(w: f32) -> f32 {
 }
 pub fn dock_x(w: f32, i: usize) -> f32 {
     let step = dock_step(w);
-    let pos = [-0.62, 1.63, 3.63, 4.63, 5.63, 0.63, 2.63][i];
-    let trim = if w < 575. {
-        2.5
-    } else if w < 680. {
-        1.25
+    let extras = if w >= 680. {
+        4.65
+    } else if w >= 575. {
+        2.05
     } else {
         0.
     };
-    w * 0.5 + (pos - trim) * step
+    w * 0.5 + (i as f32 - 3. - extras * 0.5) * step
 }
 pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {
     *value += (target - *value) * step;

@@ -1,6 +1,6 @@
 use crate::graphics::mix;
 
-pub const NAMES: [&str; 7] = ["버블", "알프스", "오팔", "등대", "물결", "노을", "솔빛"];
+pub const NAMES: [&str; 7] = ["여울", "알프스", "오팔", "등대", "물결", "노을", "솔빛"];
 
 // Column geometry is reused across all scanlines. Each fold has a lit edge,
 // a diffuse reflection and a darker underside.
@@ -12,80 +12,8 @@ struct Fold {
 }
 
 pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
-    if variant == 0 {
-        let w = surface.width() as usize;
-        let h = surface.height() as f32;
-        let width = w as f32;
-        let scale = width.min(1.85 * h);
-        let soft = |v: f32| (1. - v.clamp(0., 1.)).powi(3);
-        for (i, pixel) in surface
-            .data_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
-            let x = (i % w) as f32;
-            let y = (i / w) as f32;
-            let mut color = 0x408fba;
-            for (cx, cy, radius) in [
-                (0.14, 0.38, 0.109),
-                (0.26, -0.03, 0.058),
-                (-0.01, 1.05, 0.14),
-            ] {
-                let u = (x - width * cx) / (radius * scale);
-                let v = (y - h * cy) / (radius * scale);
-                let d = u * u + v * v;
-                if d < 4.0 {
-                    color = mix(
-                        color,
-                        0x84cfff,
-                        0.9 * soft(((u + 0.36).powi(2) + (v + 0.42).powi(2)) / 1.95),
-                    );
-                    color = mix(color, 0x07559c, 0.89 * soft((d - 0.145) / 1.22));
-                }
-            }
-            for (cx, cy, radius) in [(0.88, 0.125, 0.24), (0.385, 0.87, 0.323)] {
-                let u = (x - width * cx) / (radius * scale);
-                let v = (y - h * cy) / (radius * scale);
-                let d2 = u * u + v * v;
-                if d2 > 1.6 {
-                    continue;
-                }
-                let dist = d2.sqrt();
-                let light =
-                    (0.56 - 0.48 * u + if cy > 0.5 { -0.31 * v } else { 0.41 * v }).clamp(0., 1.);
-                color = mix(color, 0xc1ddff, 0.22 * light * soft((dist - 1.) * 3.7));
-                if dist > 1.015 {
-                    continue;
-                }
-                let mut body = if cy < 0.5 { 0x156493 } else { 0x287eae };
-                body = mix(
-                    body,
-                    0x628cf5,
-                    0.73 * soft(((u + 0.49).powi(2) + (v - 0.35).powi(2)) * 0.65),
-                );
-                body = mix(
-                    body,
-                    0x50e2e0,
-                    0.87 * soft(((u - 0.45).powi(2) + (v - 0.37).powi(2)) * 0.72),
-                );
-                body = mix(
-                    body,
-                    0x629cff,
-                    0.52 * soft(((u + 0.47).powi(2) + (v + 0.51).powi(2)) * 0.84),
-                );
-                body = mix(body, 0x69d2fa, light * soft((1. - dist) * 1.6));
-                body = mix(body, 0xe1f5ff, light * soft((1. - dist) * 3.45));
-                body = mix(body, 0xf3fbff, light * 0.47 * soft((1. - dist) * 35.));
-                color = mix(color, body, ((1.008 - dist) * 68.).clamp(0., 1.));
-            }
-            pixel.copy_from_slice(&[(color >> 16) as u8, (color >> 8) as u8, color as u8, 255]);
-        }
-        return;
-    }
-    let variant = variant - 1;
-    if variant < 3 {
+    if (1..=3).contains(&variant) {
+        let variant = variant - 1;
         use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
         let scene = Pixmap::decode_png(if variant == 0 {
             include_bytes!("../assets/alpine.png")
@@ -119,9 +47,10 @@ pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
         );
         return;
     }
-    let [sky, glow, ice, blue, violet, deep] = match variant - 2 {
-        2 => [0x813b86, 0xffb49a, 0xffedb4, 0xfb897f, 0xb44079, 0x351e59],
-        3 => [0x10505d, 0x4ac8b3, 0xe2ffb1, 0x42c8a1, 0x0b777a, 0x082c46],
+    let [sky, glow, ice, blue, violet, deep] = match variant {
+        0 => [0x276bad, 0x86def4, 0xe3ffff, 0x46bde4, 0x838dda, 0x173c7f],
+        5 => [0x813b86, 0xffb49a, 0xffedb4, 0xfb897f, 0xb44079, 0x351e59],
+        6 => [0x10505d, 0x4ac8b3, 0xe2ffb1, 0x42c8a1, 0x0b777a, 0x082c46],
         _ => [0x292285, 0x55b8ff, 0xbafcff, 0x448aff, 0x6846e0, 0x121447],
     };
     let w = surface.width() as usize;
@@ -129,6 +58,37 @@ pub fn paint(surface: &mut tiny_skia::Pixmap, variant: usize) {
     let columns: Vec<_> = (0..w)
         .map(|col| {
             let x = col as f32 / w as f32;
+            if variant == 0 {
+                let bend = (x * 4.2 - 0.35).sin();
+                let base = mix(sky, glow, x);
+                let folds = [
+                    Fold {
+                        edge: 0.10 + 0.24 * bend,
+                        crest: mix(blue, ice, x),
+                        depth: mix(deep, sky, x),
+                        width: 0.62,
+                    },
+                    Fold {
+                        edge: 0.32 + 0.29 * (x * 4.4 - 0.9).sin(),
+                        crest: mix(ice, blue, x),
+                        depth: mix(sky, deep, x),
+                        width: 0.43,
+                    },
+                    Fold {
+                        edge: 0.51 + 0.24 * (x * 4.7 - 1.35).sin(),
+                        crest: mix(blue, 0x96f5ee, x),
+                        depth: mix(deep, 0x178fc2, x),
+                        width: 0.53,
+                    },
+                    Fold {
+                        edge: 0.79 - 0.22 * (x * 5.2 + 0.35).cos(),
+                        crest: mix(violet, ice, x),
+                        depth: mix(0x344491, blue, x),
+                        width: 0.42,
+                    },
+                ];
+                return (base, folds);
+            }
             let wave = (x * 4.6 + 0.25).cos();
             let base = mix(sky, glow, x);
             let folds = [
