@@ -83,6 +83,11 @@ impl Desktop {
             self.refresh_controls();
             return;
         }
+        if self.menu == welcome::MENU {
+            self.draw_welcome();
+            self.refresh_controls();
+            return;
+        }
         if self.menu == 0
             && self.wm.front == READER
             && self.wm.visible(READER)
@@ -923,6 +928,9 @@ impl Desktop {
     pub(super) fn readable(&self) -> String {
         if self.lock.active {
             return format!("잠금 화면 · {} {}", self.date, self.time);
+        }
+        if self.menu == welcome::MENU {
+            return "갈피 OS 시작 안내 · 먼저 열어 볼 앱을 선택하거나 Esc로 대시보드 열기".into();
         }
         if self.menu == 5 {
             return "갈피 OS · 대시보드".into();

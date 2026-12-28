@@ -21,6 +21,7 @@ mod share;
 mod storage;
 mod studio;
 mod toast;
+mod welcome;
 #[derive(Default)]
 struct Notes {
     index: bool,
@@ -142,6 +143,7 @@ pub struct Desktop {
     dark: bool,
     time: String,
     boot: bool,
+    welcome_phase: f32,
     dirty: bool,
     animating: bool,
     pressed: Option<Op>,
@@ -236,6 +238,7 @@ impl Desktop {
             dark: false,
             time: String::new(),
             boot: true,
+            welcome_phase: 1.,
             dirty: true,
             animating: false,
             pressed: None,
@@ -250,6 +253,8 @@ impl Desktop {
         }
         if path != "/" {
             desktop.menu = 0;
+        } else if cfg!(target_arch = "wasm32") {
+            desktop.first_home();
         }
         if let Some(op) = desktop.share.find(path) {
             desktop.open_content(op);
@@ -363,6 +368,9 @@ impl Desktop {
         self.scene.hover_only = false;
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
+        if self.menu == welcome::MENU && self.welcome_phase < 1. {
+            self.animating |= design::timed_transition(&mut self.welcome_phase, true, dt, 420.);
+        }
         self.tick_shell(dt);
         self.tick_preview(dt);
         let was_visible = self.toast.visible();
@@ -640,7 +648,7 @@ impl Desktop {
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
         self.clear_hint();
-        if self.lock.active {
+        if self.lock.active || self.menu == welcome::MENU {
             return;
         }
         if self.file_context(x, y) {
@@ -893,7 +901,7 @@ impl Desktop {
     }
     pub fn toggle_search(&mut self) {
         self.clear_hint();
-        if self.lock.active {
+        if self.lock.active || self.menu == welcome::MENU {
             return;
         }
         if self.menu == 1 {
@@ -917,6 +925,9 @@ impl Desktop {
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         self.clear_hint();
+        if self.menu == welcome::MENU {
+            return self.welcome_key(key, alt);
+        }
         if self.lock.active {
             if !alt && matches!(key, "Enter" | " ") {
                 self.lock_click(self.focus.unwrap_or(Op::Unlock));
@@ -1178,6 +1189,9 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if self.menu == welcome::MENU {
+            self.menu = 0;
+        }
         if let Some(op) = self.share.find(path) {
             self.menu = 0;
             self.open_content(op);
@@ -1555,6 +1569,10 @@ impl Desktop {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
+        if self.menu == welcome::MENU {
+            self.welcome_action(b.op);
+            return;
+        }
         self.clear_preview();
         if self.lock.active {
             self.lock_click(b.op);
