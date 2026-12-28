@@ -203,6 +203,12 @@ impl Desk {
 #[wasm_bindgen]
 impl Desktop {
     pub fn desktop_hold(&mut self, x: f32, y: f32) -> bool {
+        if let Some(Op::Dock(id)) = self.at(x, y).map(|b| b.op)
+            && self.start_preview(id, true)
+        {
+            self.pressed = None;
+            return true;
+        }
         if !self.lock.active && self.file_context(x, y) {
             return true;
         }

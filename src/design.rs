@@ -247,6 +247,12 @@ impl Desktop {
         let down = self.pressed == Some(op);
         let hot = self.hot_at(op, b);
         let a = if down { b.inset(1.) } else { b };
+        let rebound = self
+            .motion
+            .release
+            .filter(|(target, area, _)| *target == op && *area == b)
+            .map_or(0., |(_, _, value)| value * value);
+        let a = a.inset(rebound);
         let rad = (a.h * 0.29).clamp(8., CARD_RADIUS).min(a.h / 2.);
         let primary = tone == Tone::Primary;
         let (bg, fg) = match tone {
@@ -300,6 +306,10 @@ impl Desktop {
         if !down {
             c.reflection(a, rad, t.dark || primary);
         }
+        if rebound > 0. {
+            self.motion.release_drawn = true;
+            c.alpha(a, rad, edge, (rebound * 50.) as u8);
+        }
         fg
     }
     pub(super) fn close_button(&mut self, b: Rect, op: Op, name: &'static str, t: Theme) {
@@ -319,19 +329,16 @@ impl Canvas {
             self.line(&[(x - 5., y - d), (x + 5., y + d)], GLYPH_STROKE, ink);
         }
     }
-    pub(super) fn window_glass(&mut self, frame: Rect, active: bool, t: Theme) {
+    pub(super) fn window_glass(&mut self, frame: Rect, activation: f32, t: Theme) {
         let title = r(frame.x, frame.y - 42., frame.w, 40.);
-        if active {
+        if activation > 0.5 {
             self.shadow(frame, WINDOW_RADIUS);
         }
-        let color = if active {
-            crate::graphics::mix(0x142e46, t.accent, 0.15)
-        } else {
-            0x34465b
-        };
-        self.glass(title, CARD_RADIUS, color, if active { 196 } else { 164 });
+        let active = crate::graphics::mix(0x102a42, t.accent, 0.21);
+        let color = crate::graphics::mix(0x415267, active, activation);
+        self.glass(title, CARD_RADIUS, color, (162. + 42. * activation) as u8);
         self.glass(frame, WINDOW_RADIUS, t.head, if t.dark { 188 } else { 138 });
-        self.alpha(frame, WINDOW_RADIUS, t.bg, if active { 152 } else { 123 });
+        self.alpha(frame, WINDOW_RADIUS, t.bg, (123. + 29. * activation) as u8);
     }
     pub(super) fn field_face(&mut self, b: Rect, focused: bool, t: Theme) {
         if focused {

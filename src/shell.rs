@@ -23,7 +23,8 @@ impl Desktop {
         if self.motion.panel > 0. && (open || self.menu == 0) {
             self.dashboard_surface(t, open);
         }
-        let bounds = if (self.menu == 0 || open) && self.focus.is_none() {
+        let bounds = if (self.menu == 0 || open) && self.focus.is_none() && !self.preview_visible()
+        {
             r(0., h - 112., w, 112.)
         } else {
             r(0., 0., w, h)

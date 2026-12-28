@@ -259,7 +259,7 @@ impl Desktop {
             0.
         };
         let c = &mut self.canvas;
-        c.window_glass(frame, active, t);
+        c.window_glass(frame, self.motion.activation[i], t);
         c.icon(i, x + 28., y + 26., 22.);
         let title = if i == READER && !self.notes.index {
             self.posts

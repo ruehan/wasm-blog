@@ -131,7 +131,8 @@ impl Desktop {
             ));
         }
         self.dock_icons(t);
-        if w < 680. && !self.player.names.is_empty() && self.menu == 0 {
+        self.draw_preview(t);
+        if !self.preview_visible() && w < 680. && !self.player.names.is_empty() && self.menu == 0 {
             let b = r((w - 216.) / 2., h - 111., 216., 39.);
             self.canvas.panel(b, 13., t.head);
             self.mini_player(b, t);
@@ -186,7 +187,11 @@ impl Desktop {
             if active {
                 self.canvas.panel(r(x - 7., h - 9., 14., 3.), 1.5, t.accent);
             }
-            if !down && self.hot_at(op, a) && (!self.wm.motion || lift > 0.91) {
+            if !self.preview_visible()
+                && !down
+                && self.hot_at(op, a)
+                && (!self.wm.motion || lift > 0.91)
+            {
                 let label = match op {
                     Op::Dock(id) => APPS[id],
                     _ => "대시보드",

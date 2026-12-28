@@ -157,6 +157,17 @@ impl Desktop {
             );
         }
         let area = self.wm.windows[id].pos;
+        // A closing app fades in place. Minimized windows still return to the dock.
+        if self.wm.windows[id].state == State::Closed {
+            let scale = 0.94 + 0.06 * ease;
+            return (
+                scale,
+                (1. - scale) * (area.x + area.w * 0.5),
+                (1. - scale) * (area.y + area.h * 0.5) + 10. * (1. - ease),
+                ease,
+            );
+        }
+
         let dx =
             (1. - ease) * (design::dock_x(w, self.dock_slot(id)) - 0.14 * (area.x + area.w * 0.5));
         let dy = (1. - ease) * (h - 35. - 0.14 * (area.y + area.h * 0.5));
@@ -341,6 +352,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn closing_stays_near_the_window_while_minimizing_moves_to_the_dock() {
+        let mut os = Desktop::new("/", &[], false);
+        os.wm.size(1200., 800.);
+        os.launch(TERM);
+        os.wm.tick(1.);
+        os.reveal[TERM] = 0.5;
+        os.wm.hide(TERM, false);
+        let minimized = os.transform_for(TERM);
+        os.wm.hide(TERM, true);
+        let closed = os.transform_for(TERM);
+        assert!(closed.0 > minimized.0 && closed.2 < minimized.2);
+        os.reveal[TERM] = 1.;
+        assert_eq!(os.transform_for(TERM), (1., 0., 0., 1.));
+    }
     #[test]
     fn closing_reuses_dashboard_until_settled() {
         let mut data = Vec::new();

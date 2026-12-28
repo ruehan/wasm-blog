@@ -38,6 +38,7 @@ mod gpu;
 mod icons;
 mod kernel;
 mod motion;
+mod preview;
 mod search;
 mod session;
 mod settings;
@@ -274,6 +275,7 @@ impl Desktop {
         self.diagnostics.dpr = dpr;
         self.scene = compositor::Scene::default();
         self.motion.drag = None;
+        self.clear_preview();
         self.wm.size(w, h);
         self.reveal = std::array::from_fn(|i| u8::from(self.wm.visible(i)) as f32);
         self.canvas.resize(w, h, scale, self.wallpaper);
@@ -350,6 +352,8 @@ impl Desktop {
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
         self.tick_shell(dt);
+        self.tick_preview(dt);
+        let feedback = self.tick_feedback(dt);
         for (i, op) in self.dock_order().iter().enumerate() {
             let target = if self.wm.motion
                 && matches!(self.menu, 0 | 5)
@@ -377,7 +381,9 @@ impl Desktop {
         }
         self.dirty = false;
         self.tick_viewer(dt);
-        let stable = !self.gallery.view.full
+        let stable = !feedback
+            && !self.preview_visible()
+            && !self.gallery.view.full
             && !self.reading.focus
             && !layout
             && matches!(self.menu, 0 | 5)
@@ -396,7 +402,7 @@ impl Desktop {
         if reuse && stable && self.finish_transition() {
             return true;
         }
-        if !layout && reuse && self.reuse_transition() {
+        if !layout && !feedback && reuse && !self.preview_visible() && self.reuse_transition() {
             return true;
         }
         let partial = stable && (reuse || hover_only) && self.repaint_hover(old_lift);
@@ -589,6 +595,9 @@ impl Desktop {
         s.into()
     }
     pub fn leave(&mut self) {
+        if self.motion.preview.is_some_and(|p| !p.pinned) {
+            self.clear_preview();
+        }
         self.motion.pointer = None;
         if !self.dirty {
             self.scene.hover_only = true;
@@ -647,6 +656,9 @@ impl Desktop {
             self.lock_pointer(phase, op, x, y);
             return;
         }
+        if self.preview_pointer(phase, op, x, y) {
+            return;
+        }
         if phase == 0 {
             self.diagnostics.editing = false;
         }
@@ -673,6 +685,7 @@ impl Desktop {
         }
         match phase {
             0 => {
+                self.motion.release = None;
                 self.icon_drag = None;
                 self.moved = false;
                 self.selection = None;
@@ -777,6 +790,7 @@ impl Desktop {
                     self.wm.end(false);
                 } else if self.pressed == op {
                     if let Some(b) = hit {
+                        self.button_release(b);
                         self.run(b);
                         if matches!(b.op, Op::Mix(music::Action::Field(_))) {
                             self.music_cursor(b.area, x, y);
@@ -844,6 +858,13 @@ impl Desktop {
                 self.lock_click(self.focus.unwrap_or(Op::Unlock));
             }
             return key != "Tab";
+        }
+        if self.motion.preview.is_some() {
+            let consume = key == "Escape" && self.preview_visible();
+            self.clear_preview();
+            if consume {
+                return true;
+            }
         }
         if self.menu == explorer::INFO {
             if key == "Escape" {
@@ -1436,6 +1457,7 @@ impl Desktop {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
+        self.clear_preview();
         if self.lock.active {
             self.lock_click(b.op);
             return;

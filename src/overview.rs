@@ -543,7 +543,7 @@ impl Desktop {
 }
 
 impl Desktop {
-    fn mini_window(&mut self, b: Rect, id: usize, t: Theme) {
+    pub(super) fn mini_window(&mut self, b: Rect, id: usize, t: Theme) {
         let hot = self.hot(Op::Overview(Focus(id)));
         let c = &mut self.canvas;
         if hot {
@@ -602,6 +602,70 @@ impl Desktop {
         };
         if let Some(image) = picture {
             widgets::cover(c, image, a, 5.);
+        } else if id == GALLERY && self.gallery.album.is_none() && !self.gallery.albums.is_empty() {
+            let count = self
+                .gallery
+                .albums
+                .len()
+                .min(if a.w >= 140. { 2 } else { 1 });
+            let step = (a.w + 4.) / count as f32;
+            for (i, album) in self.gallery.albums.iter().take(count).enumerate() {
+                let tile = r(a.x + i as f32 * step, a.y, step - 4., a.h);
+                if let Some(image) = album.photos.first().and_then(|photo| photo.preview()) {
+                    widgets::cover(c, image, tile, 5.);
+                } else {
+                    c.title_line(tile, &album.title, 10., t.ink, true);
+                }
+            }
+        } else if id == PREFS && a.w >= 100. && a.h >= 40. {
+            let step = a.w / 4.;
+            let row = (a.h / 3.).min(32.);
+            for (i, &(_, top, base, _)) in PALETTES.iter().enumerate() {
+                let swatch = r(
+                    a.x + (i % 4) as f32 * step,
+                    a.y + (i / 4) as f32 * row,
+                    step,
+                    row,
+                )
+                .inset(2.);
+                if i == self.palette {
+                    c.panel(swatch.inset(-1.5), 5., t.accent);
+                }
+                c.enamel(swatch, 4., top, base);
+            }
+        } else if id == PROJECTS && self.projects.selected.is_none() {
+            for (i, item) in self
+                .profile
+                .projects()
+                .iter()
+                .take((a.h / 18.) as usize)
+                .enumerate()
+            {
+                c.title_line(
+                    r(a.x, a.y + i as f32 * 18., a.w, 18.),
+                    &item.title,
+                    11.,
+                    t.ink,
+                    true,
+                );
+            }
+        } else if id == MONITOR && a.h >= 18. {
+            let mut y = a.y;
+            for (i, name) in APPS.iter().enumerate() {
+                if let Some((_, bytes, _)) = self.kernel.info(i) {
+                    c.title_line(
+                        r(a.x, y, a.w, 17.),
+                        &format!("{}   {} KiB", name, bytes / 1024),
+                        10.,
+                        t.ink,
+                        true,
+                    );
+                    y += 17.;
+                    if y + 17. > a.bottom() {
+                        break;
+                    }
+                }
+            }
         } else if id == TERM {
             c.title_line(
                 r(a.x + 2., a.y, a.w - 4., 17.),

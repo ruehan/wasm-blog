@@ -32,6 +32,7 @@ impl Desktop {
         self.boot = false;
         self.wm.end(true);
         self.motion.drag = None;
+        self.clear_preview();
         self.icon_drag = None;
         self.swipe = None;
         self.hover = None;
