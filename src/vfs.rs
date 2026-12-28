@@ -25,7 +25,40 @@ fn slug(title: &str) -> String {
     if name.is_empty() { "item".into() } else { name }
 }
 
+pub(super) const HOME: &str = "home/galpi";
+const MOUNTS: [(&str, &str); 4] = [
+    ("home/galpi/Documents/개발 노트/", "posts/"),
+    ("home/galpi/Documents/프로젝트/", "projects/"),
+    ("home/galpi/Pictures/", "gallery/"),
+    ("home/galpi/Music/", "music/"),
+];
+fn canonical(path: &str) -> String {
+    if path == "home/galpi/profile.json" {
+        return "profile.json".into();
+    }
+    for (alias, base) in MOUNTS {
+        if let Some(rest) = path.strip_prefix(alias) {
+            return format!("{base}{rest}");
+        }
+    }
+    path.into()
+}
 impl Volume {
+    pub fn home(&self) -> usize {
+        self.folder(HOME).unwrap()
+    }
+    pub fn display_path(&self, i: usize) -> String {
+        let path = &self.files[i].path;
+        if path == "profile.json" {
+            return format!("/{HOME}/{path}");
+        }
+        for (alias, base) in MOUNTS {
+            if let Some(rest) = path.strip_prefix(base) {
+                return format!("/{alias}{rest}");
+            }
+        }
+        format!("/{path}")
+    }
     fn push(&mut self, path: String, title: &str, icon: usize, target: Op) {
         let mut name = path.clone();
         let mut n = 1;
@@ -87,11 +120,34 @@ impl Volume {
             PROFILE,
             Op::Board(Bio),
         );
+        for (id, name) in [
+            (PREFS, "Settings"),
+            (MONITOR, "Monitor"),
+            (TERM, "Terminal"),
+        ] {
+            v.push(
+                format!("{HOME}/System/{name}.app"),
+                APPS[id],
+                id,
+                Op::Launch(id),
+            );
+        }
         v.sync_music(music);
         v.folders = vec![String::new(), "music/".into()];
         for file in &v.files {
             for (i, _) in file.path.match_indices('/') {
                 v.folders.push(file.path[..=i].to_string());
+            }
+        }
+        // Mount aliases without creating a second file ID or reader handle.
+        let originals = v.folders.clone();
+        v.folders.push(format!("{HOME}/Documents/"));
+        for (alias, base) in MOUNTS {
+            v.folders.push(alias.into());
+            for path in &originals {
+                if let Some(rest) = path.strip_prefix(base) {
+                    v.folders.push(format!("{alias}{rest}"));
+                }
             }
         }
         v.folders.sort();
@@ -119,10 +175,13 @@ impl Volume {
             .position(|f| f.trim_end_matches('/') == path)
     }
     pub fn find(&self, path: &str) -> Option<usize> {
-        self.paths.get(path).copied()
+        self.paths
+            .get(&canonical(path.trim_start_matches('/')))
+            .copied()
     }
     pub fn children(&self, id: usize) -> impl Iterator<Item = Op> + '_ {
         let prefix = &self.folders[id];
+        let source = canonical(prefix);
         let child = move |path: &str| {
             path.strip_prefix(prefix)
                 .is_some_and(|s| !s.is_empty() && !s.trim_end_matches('/').contains('/'))
@@ -131,12 +190,16 @@ impl Volume {
             .iter()
             .enumerate()
             .filter_map(move |(i, f)| child(f).then_some(Op::Folder(i)))
-            .chain(
-                self.files
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(i, f)| child(&f.path).then_some(Op::Pick(i))),
-            )
+            .chain(self.files.iter().enumerate().filter_map(move |(i, f)| {
+                (if prefix == "home/galpi/" {
+                    f.path == "profile.json"
+                } else {
+                    f.path
+                        .strip_prefix(&source)
+                        .is_some_and(|s| !s.contains('/'))
+                })
+                .then_some(Op::Pick(i))
+            }))
     }
     pub fn name(&self, op: Op) -> &str {
         match op {
@@ -181,6 +244,7 @@ impl Desktop {
                 serde_json::to_string_pretty(&self.profile.projects()[i]).unwrap()
             }
             Op::Board(Bio) => self.profile.json(),
+            Op::Launch(id) => format!("Galpi OS · {}", APPS[id]),
             _ => unreachable!(),
         }
     }
@@ -215,7 +279,14 @@ mod tests {
         };
         assert_eq!(
             names(""),
-            ["gallery/", "music/", "posts/", "projects/", "profile.json"]
+            [
+                "gallery/",
+                "home/",
+                "music/",
+                "posts/",
+                "projects/",
+                "profile.json"
+            ]
         );
         assert_eq!(names("posts/dev"), ["entry.md"]);
         assert_eq!(

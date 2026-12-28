@@ -102,6 +102,7 @@ impl Window {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Op {
+    File(usize, crate::explorer::Action),
     Widget(crate::desk::Action),
     Brightness,
     Lock,
@@ -115,9 +116,6 @@ pub enum Op {
     Close,
     Pick(usize),
     Folder(usize),
-    Browse,
-    Home,
-    Grid(bool),
     Overview(crate::overview::Action),
     Inbox,
     Notice(crate::notifications::Action),
@@ -125,11 +123,8 @@ pub enum Op {
     Found(usize),
     SearchStep(i32),
     Result(usize),
-    Up,
-    Page(i32),
     Link(usize),
     Pin(usize),
-    Filter,
     Cycle(i32),
     Notes,
     Note(usize),

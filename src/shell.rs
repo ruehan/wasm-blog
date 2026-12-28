@@ -35,6 +35,10 @@ impl Desktop {
             return;
         }
         self.dock(t);
+        if self.menu == explorer::INFO {
+            self.file_info(t);
+            return;
+        }
         if self.menu == 0 || open {
             return;
         }

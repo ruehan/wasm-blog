@@ -1,5 +1,6 @@
 mod dashboard;
 mod desk;
+mod explorer;
 mod gallery;
 mod lock;
 mod music;
@@ -72,6 +73,7 @@ pub struct Desktop {
     focus: Option<Op>,
     posts: Vec<Post>,
     vfs: vfs::Volume,
+    explorer: explorer::Explorer,
     folder: Option<usize>,
     page: usize,
     list_view: bool,
@@ -162,6 +164,7 @@ impl Desktop {
             music,
             selected,
             posts,
+            explorer: explorer::Explorer::load(&vfs),
             vfs,
             folder: None,
             page: 0,
@@ -442,6 +445,21 @@ impl Desktop {
         let hit = self.controls[index];
         match hit.op {
             Op::Widget(desk::Action::Page(i)) => format!("바탕화면 위젯 {}쪽으로 이동", i + 1),
+            Op::File(_, explorer::Action::Open(i)) if hit.name == "바로가기" => {
+                format!("{} 바로가기", self.vfs.files[i].title)
+            }
+            Op::File(_, explorer::Action::Open(i)) if hit.name == "항목" => {
+                self.vfs.files[i].title.clone()
+            }
+            Op::File(_, explorer::Action::Info(i)) => format!("{} 속성", self.vfs.files[i].title),
+            Op::File(_, explorer::Action::Go(explorer::Place::Dir(i))) if hit.name == "항목" => {
+                self.vfs.folders[i].clone()
+            }
+            Op::File(_, explorer::Action::Go(explorer::Place::Dir(i)))
+                if hit.name == "폴더 바로가기" =>
+            {
+                format!("{} 바로가기", self.vfs.folders[i])
+            }
             Op::Brightness => format!("화면 밝기 {}%", self.brightness),
             Op::Overview(a) => self.overview.label(a, hit.name),
             Op::Space(i) => self.overview.name(i),
@@ -500,7 +518,10 @@ impl Desktop {
         self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
-        if self.wm.moving() || (self.menu == desk::EDIT && self.desk.dragging()) {
+        if self.explorer.dragging()
+            || self.wm.moving()
+            || (self.menu == desk::EDIT && self.desk.dragging())
+        {
             return "grabbing".into();
         }
         let s = match self.at(x, y).map(|b| b.op) {
@@ -526,6 +547,9 @@ impl Desktop {
         if self.lock.active {
             return;
         }
+        if self.file_context(x, y) {
+            return;
+        }
         self.context = (x, y);
         self.menu = 3;
         self.invalidate();
@@ -536,6 +560,9 @@ impl Desktop {
         self.motion.pointer = Some((x, y));
         if self.lock.active {
             self.lock_pointer(phase, op, x, y);
+            return;
+        }
+        if self.file_pointer(phase, hit, x, y) {
             return;
         }
         if self.menu == desk::EDIT && self.desk_pointer(phase, hit, x, y) {
@@ -710,6 +737,7 @@ impl Desktop {
             return false;
         }
         (self.menu == overview::MENU && self.overview.editing.is_some())
+            || self.file_input()
             || self.music_input()
             || self.gallery_input()
             || self.note_input()
@@ -722,6 +750,16 @@ impl Desktop {
                 self.lock_click(self.focus.unwrap_or(Op::Unlock));
             }
             return key != "Tab";
+        }
+        if self.menu == explorer::INFO {
+            if key == "Escape" {
+                self.menu = 0;
+                self.invalidate();
+            }
+            return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if !alt && self.file_input() {
+            return self.file_key(key);
         }
         if self.menu == desk::EDIT {
             if key == "Escape" {
@@ -837,6 +875,7 @@ impl Desktop {
             ("ArrowLeft", true) => self.switch_space((self.wm.space + 2) % 3),
             ("Escape", _) => {
                 self.board.exit_edit();
+                self.explorer.cancel();
                 self.menu = 0;
                 self.pressed = None;
                 self.swipe = None;
@@ -862,7 +901,7 @@ impl Desktop {
         if self.lock.active {
             return;
         }
-        if matches!(self.menu, 2 | desk::EDIT) {
+        if matches!(self.menu, 2 | desk::EDIT | explorer::INFO) {
             return;
         }
         if self.menu == notifications::MENU {
@@ -992,6 +1031,9 @@ impl Desktop {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
     fn stop(&mut self, id: usize) {
+        if id == FILES {
+            self.explorer.cancel();
+        }
         self.kernel.stop(id);
         if id == PROJECTS {
             self.projects = Default::default();
@@ -1017,7 +1059,7 @@ impl Desktop {
     fn home_folder(&mut self) {
         self.launch(FILES);
         self.dispatch(FILES, abi::LIST, 0);
-        self.dispatch(FILES, abi::FOLDER, 0);
+        self.dispatch(FILES, abi::FOLDER, self.vfs.home() as i32);
     }
     fn documents(&mut self) {
         self.launch(FILES);
@@ -1033,11 +1075,18 @@ impl Desktop {
             2 => self.wm.tile(),
             _ => {
                 self.wallpaper = (self.wallpaper + 1) % wallpaper::NAMES.len();
+                self.explorer.reset_wallpaper();
                 self.canvas.set_wallpaper(self.wallpaper);
             }
         }
     }
     fn dispatch(&mut self, id: usize, op: i32, value: i32) {
+        self.send_event(id, op, value);
+        if id == FILES && op != abi::OPEN {
+            self.explorer.sync(self.folder, self.filter, self.page);
+        }
+    }
+    fn send_event(&mut self, id: usize, op: i32, value: i32) {
         for effect in self.kernel.send(id, op, value) {
             match effect {
                 Effect::Command(id) => self.command(id),
@@ -1055,8 +1104,12 @@ impl Desktop {
                 Effect::Profile(tab) => self.profile.select(tab),
                 Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
-                Effect::Resource(i) => self.open_content(self.vfs.files[i].target),
+                Effect::Resource(i) => {
+                    self.explorer.opened(&self.vfs.files[i].path);
+                    self.open_content(self.vfs.files[i].target)
+                }
                 Effect::Open(i) => {
+                    self.explorer.opened(&self.vfs.files[i].path);
                     self.notes.index = false;
                     self.notes.choosing = false;
                     self.notes.editing = false;
@@ -1094,7 +1147,7 @@ impl Desktop {
         if self.kernel.info(id).is_none() {
             self.kernel.stop(id);
             match id {
-                FILES => self.dispatch(FILES, abi::FOLDER, 0),
+                FILES => self.dispatch(FILES, abi::FOLDER, self.vfs.home() as i32),
                 READER => {
                     self.notes = Notes {
                         index: true,
@@ -1256,7 +1309,12 @@ impl Desktop {
                 }
             }
             Op::WallpaperChoice(n) => {
-                self.wallpaper = if self.wallpaper == n { 0 } else { n };
+                self.wallpaper = if !self.explorer.custom_wallpaper() && self.wallpaper == n {
+                    0
+                } else {
+                    n
+                };
+                self.explorer.reset_wallpaper();
                 self.canvas.set_wallpaper(self.wallpaper);
             }
             Op::Save(i) => {
@@ -1276,11 +1334,10 @@ impl Desktop {
                     self.pick(self.preview)
                 }
             }
-            Op::Grid(list) => {
-                self.list_view = list;
-                self.dispatch(FILES, abi::LIMIT, 0);
+            Op::File(p, action) => {
+                self.file_action(p, action);
+                return;
             }
-            Op::Home => self.home_folder(),
             Op::Inbox => {
                 self.toggle_inbox();
                 return;
@@ -1410,21 +1467,7 @@ impl Desktop {
             }
             Op::Cycle(d) => self.cycle(d),
             Op::Pin(_) => self.dispatch(READER, abi::PIN, 0),
-            Op::Filter => self.dispatch(FILES, abi::FILTER, 0),
-            Op::Browse => self.dispatch(FILES, abi::BROWSE, 0),
             Op::Folder(i) => self.dispatch(FILES, abi::FOLDER, i as i32),
-            Op::Up => {
-                let name = self.vfs.folders[self.folder.unwrap_or_default()].trim_end_matches('/');
-                let parent = name.rfind('/').map(|idx| &name[..=idx]).unwrap_or("");
-                let index = self
-                    .vfs
-                    .folders
-                    .iter()
-                    .position(|s| s == parent)
-                    .unwrap_or_default();
-                self.dispatch(FILES, abi::FOLDER, index as i32);
-            }
-            Op::Page(d) => self.dispatch(FILES, abi::PAGE, d),
             Op::Link(i) => self.follow(i),
             Op::Launch(i) => {
                 self.hover = None;

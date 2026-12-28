@@ -112,8 +112,9 @@ impl Desktop {
         for (i, name) in APPS.iter().enumerate() {
             s.push(name, "앱", aliases[i], i, Op::Launch(i));
         }
-        for file in &self.vfs.files {
+        for (id, file) in self.vfs.files.iter().enumerate() {
             let (kind, body) = match file.target {
+                Op::Launch(_) => continue,
                 Op::Result(i) => {
                     let p = &self.posts[i];
                     let body = p
@@ -154,6 +155,7 @@ impl Desktop {
                 }
                 _ => unreachable!(),
             };
+            let body = format!("{}\n{body}", self.vfs.display_path(id));
             s.push(
                 &file.title,
                 kind,

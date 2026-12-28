@@ -52,6 +52,12 @@ impl Photo {
     pub(super) fn preview(&self) -> Option<&Pixmap> {
         self.get().map(|p| &p.image)
     }
+    pub(super) fn metadata(&self) -> (usize, &[String]) {
+        (
+            self.bytes.len(),
+            self.get().map_or(&[], |p| p.details.as_slice()),
+        )
+    }
     fn get(&self) -> Option<&Picture> {
         self.decoded.get_or_init(|| decode(&self.bytes)).as_ref()
     }

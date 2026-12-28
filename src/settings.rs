@@ -303,7 +303,7 @@ impl Desktop {
             let width = (a.right() - x) / 3.;
             for (i, n) in [1, 3, 2].into_iter().enumerate() {
                 let b = r(x + i as f32 * width, sy, width - 6., 35.);
-                if self.wallpaper == n {
+                if !self.explorer.custom_wallpaper() && self.wallpaper == n {
                     self.canvas.panel(b.inset(-2.), 9., t.accent);
                 }
                 widgets::cover(&mut self.canvas, &self.photos[i], b, 7.);
@@ -371,7 +371,7 @@ impl Desktop {
         let width = right - left - 32.;
         for (i, n) in [1, 3, 2].into_iter().enumerate() {
             let b = r(left + width / 3. * i as f32, y + 32., width / 3. - 6., 52.);
-            if self.wallpaper == n {
+            if !self.explorer.custom_wallpaper() && self.wallpaper == n {
                 self.canvas.panel(b.inset(-2.), 10., t.accent);
             }
             widgets::cover(&mut self.canvas, &self.photos[i], b, 8.);

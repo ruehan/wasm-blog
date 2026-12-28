@@ -212,6 +212,9 @@ impl Desk {
 #[wasm_bindgen]
 impl Desktop {
     pub fn desktop_hold(&mut self, x: f32, y: f32) -> bool {
+        if !self.lock.active && self.file_context(x, y) {
+            return true;
+        }
         if self.lock.active
             || self.menu != 0
             || y >= self.wm.h - 72.

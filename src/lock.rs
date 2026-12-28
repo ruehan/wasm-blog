@@ -28,6 +28,7 @@ impl Desktop {
             active: true,
             ..Default::default()
         };
+        self.explorer.cancel();
         self.boot = false;
         self.wm.end(true);
         self.motion.drag = None;
