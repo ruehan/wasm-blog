@@ -40,6 +40,7 @@ impl Plan {
                 match *id {
                     FILES => 250.,
                     READER => 360.,
+                    PROFILE => 320.,
                     _ => 340.,
                 },
                 266.,
@@ -115,7 +116,7 @@ pub fn arrange(ids: &[usize], screen: Rect, ratios: &[f32; N - 1]) -> Option<Lay
     if ids.len() < 2 {
         return None;
     }
-    // Five apps give at most sixteen choices of horizontal/vertical cuts.
+    // Each internal node contributes one horizontal/vertical choice.
     let mut selected = None;
     let mut best = u32::MAX;
     for flips in 0usize..1 << (ids.len() - 1) {

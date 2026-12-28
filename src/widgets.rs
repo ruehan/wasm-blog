@@ -135,7 +135,12 @@ impl Desktop {
         if self.canvas.gpu.is_none() && matches!(self.menu, 0 | 5 | 6) {
             self.scene.dock = Some(compositor::Patch::capture(
                 &self.canvas,
-                r(menu - step * 1.5, h - 104., step * 11., 104.),
+                r(
+                    menu - step * 1.5,
+                    h - 104.,
+                    step * (DOCK.len() as f32 + 2.),
+                    104.,
+                ),
             ));
         }
         self.dock_icons(t);
@@ -170,7 +175,16 @@ impl Desktop {
                     (lift * 50.) as u8,
                 );
             }
-            self.canvas.icon([8, 0, 1, 2, 3, 4, 5, 6, 7][i], x, y, size);
+            self.canvas.icon(
+                match op {
+                    Op::Dock(id) => id,
+                    Op::Search => 13,
+                    _ => 8,
+                },
+                x,
+                y,
+                size,
+            );
             if active || self.hot_at(op, a) {
                 self.canvas.alpha(
                     b,
@@ -217,6 +231,7 @@ impl Desktop {
                     "시스템 설정 열기",
                     "갤러리 열기",
                     "음악 큐레이션 열기",
+                    "프로필 열기",
                     "앱 및 문서 검색",
                 ][i],
             );
@@ -472,6 +487,8 @@ impl Desktop {
             (12, Op::Calendar, "캘린더"),
             (9, Op::Focus, "집중"),
             (MUSIC, Op::Launch(MUSIC), "음악"),
+            (PROFILE, Op::Launch(PROFILE), "프로필"),
+            (13, Op::Search, "검색"),
         ];
         let cols = if list {
             if a.h >= 268. { 1 } else { 2 }

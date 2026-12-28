@@ -7,7 +7,8 @@ pub const MONITOR: usize = 3;
 pub const PREFS: usize = 4;
 pub const GALLERY: usize = 5;
 pub const MUSIC: usize = 6;
-pub const N: usize = 7;
+pub const PROFILE: usize = 7;
+pub const N: usize = 8;
 pub const APPS: [&str; N] = [
     "파일",
     "개발 노트",
@@ -16,6 +17,7 @@ pub const APPS: [&str; N] = [
     "시스템 설정",
     "갤러리",
     "음악 큐레이션",
+    "프로필",
 ];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
@@ -131,6 +133,8 @@ pub enum Op {
     CaptionSave,
     CaptionCancel,
     Mix(crate::music::Action),
+    ProfileTab(usize),
+    ProfileLink(bool, usize),
     NoteSearch,
     ClearSearch,
     Topics,
@@ -254,6 +258,7 @@ impl Manager {
                     (w * 0.76).max(660.),
                     960.,
                     900.,
+                    800.,
                 ][i]
                     .min(desk.w);
                 let height = [
@@ -264,6 +269,7 @@ impl Manager {
                     desk.h * 0.98,
                     690.,
                     680.,
+                    664.,
                 ][i]
                     .min(desk.h);
 

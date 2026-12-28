@@ -44,7 +44,7 @@ impl Theme {
 }
 
 use crate::wm::Op;
-pub const DOCK: [Op; 9] = [
+pub const DOCK: [Op; 10] = [
     Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),
@@ -53,6 +53,7 @@ pub const DOCK: [Op; 9] = [
     Op::Dock(4),
     Op::Dock(5),
     Op::Dock(6),
+    Op::Dock(7),
     Op::Search,
 ];
 pub fn dock_step(w: f32) -> f32 {

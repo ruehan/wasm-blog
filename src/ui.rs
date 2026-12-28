@@ -256,6 +256,7 @@ impl Desktop {
                     "설정 닫기",
                     "갤러리 닫기",
                     "음악 큐레이션 닫기",
+                    "프로필 닫기",
                 ],
             ),
             (
@@ -268,6 +269,7 @@ impl Desktop {
                     "설정 최대화",
                     "갤러리 최대화",
                     "음악 큐레이션 최대화",
+                    "프로필 최대화",
                 ],
             ),
             (
@@ -280,6 +282,7 @@ impl Desktop {
                     "설정 최소화",
                     "갤러리 최소화",
                     "음악 큐레이션 최소화",
+                    "프로필 최소화",
                 ],
             ),
         ]
@@ -354,6 +357,7 @@ impl Desktop {
                 TERM => self.console(a),
                 GALLERY => self.gallery_window(a, t),
                 MUSIC => self.music_window(a, t),
+                PROFILE => self.profile_window(a, t),
                 _ => self.settings_window(i, frame, t),
             }
         }
@@ -1146,6 +1150,7 @@ impl Desktop {
                 .get(self.selected)
                 .map(|p| p.source.clone())
                 .unwrap_or_else(|| "문서 없음".into()),
+            PROFILE => self.profile.description(),
             MUSIC => self.music.description(),
             TERM => format!(
                 "{}\n{}{}",

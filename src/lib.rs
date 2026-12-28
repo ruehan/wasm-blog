@@ -1,6 +1,7 @@
 mod gallery;
 mod music;
 mod notes;
+mod profile;
 mod storage;
 #[derive(Default)]
 struct Notes {
@@ -69,6 +70,7 @@ pub struct Desktop {
     limit: f32,
     swipe: Option<(usize, f32)>,
     music: music::Music,
+    profile: profile::Profile,
     gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
@@ -134,6 +136,7 @@ impl Desktop {
             focus: None,
             notes: Notes::default(),
             gallery: gallery::Gallery::mount(data),
+            profile: profile::Profile::mount(data),
             music: music::Music::mount(data),
             selected,
             posts,
@@ -188,7 +191,9 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
-        if path == "/music/" {
+        if path == "/profile/" {
+            desktop.launch(PROFILE);
+        } else if path == "/music/" {
             desktop.launch(MUSIC);
         } else if path == "/gallery/" {
             desktop.launch(GALLERY);
@@ -353,6 +358,12 @@ impl Desktop {
         self.canvas.size.1
     }
     pub fn active(&self) -> usize {
+        if self.wm.visible(PROFILE)
+            && (self.wm.front == PROFILE
+                || !(self.wm.visible(READER) || self.wm.visible(GALLERY) || self.wm.visible(MUSIC)))
+        {
+            return self.posts.len() + 4;
+        }
         if self.wm.visible(MUSIC)
             && (self.wm.front == MUSIC || !(self.wm.visible(READER) || self.wm.visible(GALLERY)))
         {
@@ -376,6 +387,7 @@ impl Desktop {
         let hit = self.controls[index];
         match hit.op {
             Op::Mix(action) => self.music.label(action, hit.name),
+            Op::ProfileLink(project, i) => self.profile.label(project, i),
             Op::Album(i) => self.gallery.albums[i].title.clone(),
             Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
@@ -477,8 +489,9 @@ impl Desktop {
                 self.pressed = op;
                 self.swipe = hit
                     .filter(|b| {
-                        (b.win == Some(MUSIC)
-                            && matches!(b.op, Op::Body | Op::Mix(music::Action::Track(_))))
+                        (b.win == Some(PROFILE) && matches!(b.op, Op::Body | Op::ProfileLink(..)))
+                            || (b.win == Some(MUSIC)
+                                && matches!(b.op, Op::Body | Op::Mix(music::Action::Track(_))))
                             || b.op == Op::Body
                                 && (b.win == Some(READER)
                                     || (b.win == Some(GALLERY) && self.gallery.info))
@@ -506,11 +519,15 @@ impl Desktop {
                         self.invalidate();
                     }
                 } else if let Some((win, previous)) = self.swipe {
-                    if win == MUSIC {
+                    if matches!(win, MUSIC | PROFILE) {
                         if !self.moved && (previous - y).abs() < 4. {
                             return;
                         }
-                        self.music_scroll(previous - y);
+                        if win == PROFILE {
+                            self.profile_scroll(previous - y)
+                        } else {
+                            self.music_scroll(previous - y)
+                        }
                         self.moved = true;
                     } else if win == GALLERY {
                         self.gallery_scroll(previous - y);
@@ -668,6 +685,9 @@ impl Desktop {
             ("5", true) => self.launch(PREFS),
             ("6", true) => self.launch(GALLERY),
             ("7", true) => self.launch(MUSIC),
+            ("8", true) => self.launch(PROFILE),
+            ("ArrowDown", false) if f == PROFILE => self.profile_scroll(48.),
+            ("ArrowUp", false) if f == PROFILE => self.profile_scroll(-48.),
             ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
             ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
@@ -696,6 +716,9 @@ impl Desktop {
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
         let win = self.at(x, y).and_then(|b| b.win);
+        if win == Some(PROFILE) {
+            self.profile_scroll(dy);
+        }
         if win == Some(MUSIC) {
             self.music_scroll(dy);
         }
@@ -711,6 +734,9 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.active() == self.posts.len() + 4 {
+            return "/profile/".into();
+        }
         if self.active() == self.posts.len() + 3 {
             return "/music/".into();
         }
@@ -732,6 +758,15 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if path == "/profile/" {
+            self.launch(PROFILE);
+            self.menu = 0;
+            self.invalidate();
+            return;
+        }
+        if self.wm.visible(PROFILE) {
+            self.wm.hide(PROFILE, false);
+        }
         if path == "/music/" {
             self.launch(MUSIC);
             self.menu = 0;
@@ -785,6 +820,9 @@ impl Desktop {
     }
     fn stop(&mut self, id: usize) {
         self.kernel.stop(id);
+        if id == PROFILE {
+            self.profile.select(0);
+        }
         if id == GALLERY {
             self.gallery.navigate(None, None);
         }
@@ -808,7 +846,7 @@ impl Desktop {
     fn matches(&self) -> Vec<Op> {
         let term = self.query.to_lowercase();
         let aliases = [
-            "files", "reader", "terminal", "monitor", "settings", "gallery", "music",
+            "files", "reader", "terminal", "monitor", "settings", "gallery", "music", "profile",
         ];
         let mut results = Vec::new();
         for (index, name) in APPS.iter().enumerate() {
@@ -854,6 +892,7 @@ impl Desktop {
                     }
                 }
                 Effect::Mix(i) => self.music.navigate(i),
+                Effect::Profile(tab) => self.profile.select(tab),
                 Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
                 Effect::Open(i) => {
@@ -1085,6 +1124,8 @@ impl Desktop {
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Notes => self.show_notes(),
             Op::Mix(action) => self.music_action(action),
+            Op::ProfileTab(tab) => self.dispatch(PROFILE, abi::OPEN, tab as i32),
+            Op::ProfileLink(project, i) => self.profile_link(project, i),
             Op::Album(i) => self.dispatch(GALLERY, abi::FOLDER, i as i32),
             Op::Photo(i) => self.dispatch(GALLERY, abi::OPEN, i as i32),
             Op::GalleryBack => self.dispatch(GALLERY, abi::BACK, 0),
