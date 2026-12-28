@@ -94,7 +94,7 @@ impl Desktop {
             p.play(index + 1);
             self.invalidate();
         } else if before != (p.seconds, p.duration, p.playing, p.error)
-            && (p.open || before.2 != p.playing || before.3 != p.error)
+            && (p.open || self.desk.music || before.2 != p.playing || before.3 != p.error)
         {
             self.invalidate();
         }
@@ -153,7 +153,7 @@ impl Desktop {
             let active = act == Toggle;
             let pause = active && self.player.playing;
             let radius = (w * 0.44).min(b.h * 0.46);
-            if self.hot(op) || active {
+            if self.hot_at(op, area) || active {
                 self.canvas.circle(x, y, radius, t.selected);
             }
             let k = (radius / 14.).min(1.);
@@ -194,6 +194,69 @@ impl Desktop {
                 },
             );
         }
+    }
+    pub(super) fn player_widget(&mut self, b: Rect, t: Theme) {
+        let p = &self.player;
+        let tall = b.h > 230.;
+        let d = if tall {
+            (b.h - 146.).min(b.w - 38.).min(180.)
+        } else {
+            46.
+        };
+        let mid = b.y + b.h / 2.;
+        let art = if tall {
+            r(b.x + (b.w - d) / 2., mid - d / 2. - 56., d, d)
+        } else {
+            r(b.x + 12., mid - 57., d, d)
+        };
+        music::sleeve(&mut self.canvas, art, p.index % 6);
+        let (x, y) = if tall {
+            (b.x + 14., art.bottom() + 8.)
+        } else {
+            (art.right() + 9., art.y)
+        };
+        let w = b.right() - x - 12.;
+        self.canvas.title_line(
+            r(x, y, w, 20.),
+            &format!(
+                "{} · {}/{}",
+                if p.error {
+                    "재생 오류"
+                } else if p.playing {
+                    "재생 중"
+                } else {
+                    "일시 정지"
+                },
+                p.index + 1,
+                p.names.len()
+            ),
+            12.,
+            t.accent,
+            true,
+        );
+        self.canvas
+            .title_line(r(x, y + 21., w, 25.), &p.names[p.index], 15., t.ink, true);
+        let track = r(b.x + 14., y + 58., b.w - 28., 4.);
+        self.canvas.panel(track, 2., t.line);
+        if p.duration > 0 && p.seconds > 0 {
+            self.canvas.panel(
+                r(
+                    track.x,
+                    track.y,
+                    track.w * (p.seconds as f32 / p.duration as f32).min(1.),
+                    4.,
+                ),
+                2.,
+                t.accent,
+            );
+        }
+        self.add(None, b, Op::Player(Queue), "재생목록 열기");
+        let width = (b.w - 20.).min(196.);
+        self.transport(
+            None,
+            r(b.x + (b.w - width) / 2., track.bottom() + 6., width, 46.),
+            t,
+        );
     }
     pub(super) fn mini_player(&mut self, b: Rect, t: Theme) {
         let w = b.w.min(112.);

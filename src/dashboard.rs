@@ -469,6 +469,33 @@ impl Desktop {
         if let Some(pic) = p.preview() {
             widgets::cover(&mut self.canvas, pic, b, 16.);
         }
+        if self.menu != 5 {
+            let counter = r(b.x + 10., b.y + 10., 65., 29.);
+            if b.w >= 300. {
+                let album = r(
+                    counter.right() + 6.,
+                    counter.y,
+                    (b.w - 140.).min(170.),
+                    counter.h,
+                );
+                self.canvas.alpha(album, 12., 0x091629, 162);
+                self.canvas.title_line(
+                    r(album.x + 10., album.y, album.w - 20., album.h),
+                    &self.gallery.albums[a].title,
+                    12.,
+                    WHITE,
+                    true,
+                );
+            }
+            self.canvas.alpha(counter, 12., 0x091629, 162);
+            self.canvas.center(
+                counter,
+                &format!("{} / {}", self.board.slide + 1, self.slide_count()),
+                12.,
+                WHITE,
+                true,
+            );
+        }
         let bar = r(b.x + 9., b.bottom() - 46., b.w - 18., 37.);
         self.canvas.alpha(bar, 12., 0x091629, 146);
         self.canvas.title_line(

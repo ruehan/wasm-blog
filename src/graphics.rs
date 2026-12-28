@@ -111,15 +111,56 @@ impl Canvas {
                         self.wallpaper.height() as f32 * zoom / z,
                     ))
                 } else {
-                    self.wallpaper = Pixmap::new(1, 1).unwrap();
+                    // A small luminance map avoids GPU readback for widget contrast.
+                    self.wallpaper = Pixmap::new(96, 64).unwrap();
+                    crate::wallpaper::paint(&mut self.wallpaper, variant);
                     None
                 };
             return;
         }
+        self.source = None;
         if (self.wallpaper.width(), self.wallpaper.height()) != self.size {
             self.wallpaper = Pixmap::new(self.size.0, self.size.1).unwrap();
         }
         crate::wallpaper::paint(&mut self.wallpaper, variant);
+    }
+    pub(super) fn wallpaper_light(&self, b: Rect, custom: Option<&Pixmap>) -> f32 {
+        let screen = r(
+            0.,
+            0.,
+            self.size.0 as f32 / self.scale,
+            self.size.1 as f32 / self.scale,
+        );
+        let (image, area) = if let Some(pic) = custom {
+            let w = pic.width() as f32;
+            let h = pic.height() as f32;
+            let s = (screen.w / w).max(screen.h / h);
+            (
+                pic,
+                r(
+                    (screen.w - w * s) / 2.,
+                    (screen.h - h * s) / 2.,
+                    w * s,
+                    h * s,
+                ),
+            )
+        } else {
+            (&self.wallpaper, self.source.unwrap_or(screen))
+        };
+        let mut total = 0.;
+        for col in 0..5 {
+            for row in 0..4 {
+                let u = (b.x + (col as f32 + 0.5) * b.w / 5. - area.x) / area.w;
+                let v = (b.y + (row as f32 + 0.5) * b.h / 4. - area.y) / area.h;
+                let x = ((u * image.width() as f32) as u32).min(image.width() - 1);
+                let y = ((v * image.height() as f32) as u32).min(image.height() - 1);
+                let pixel = image.pixel(x, y).unwrap();
+                total += 0.213 * pixel.red() as f32
+                    + 0.715 * pixel.green() as f32
+                    + 0.072 * pixel.blue() as f32;
+            }
+        }
+        total / (255. * 20.)
     }
     pub fn begin_layer(&mut self) {
         let layer = if let Some(mut cached) = self.layer.take() {

@@ -209,7 +209,7 @@ impl Canvas {
 }
 
 impl Canvas {
-    pub fn dial(&mut self, x: f32, y: f32, minutes: u32, size: f32) {
+    pub fn dial(&mut self, x: f32, y: f32, minutes: u32, size: f32, theme: design::Theme) {
         let u = size / 48.;
         let hand = |turn: f32, length: f32| {
             let angle = TAU * turn;
@@ -224,22 +224,27 @@ impl Canvas {
         self.alpha(
             r(x - 24. * u, y - 24. * u, size, size),
             size / 2.,
-            WHITE,
-            208,
+            theme.bg,
+            245,
         );
-        for i in 0..12 {
-            let t = i as f32 / 12.;
-            self.line(
-                &[hand(t, if i % 3 == 0 { 16. } else { 18. }), hand(t, 19.)],
-                1.4 * u,
-                0x72899b,
-            );
+        for i in 0..60 {
+            let turn = i as f32 / 60.;
+            let (inner, weight, ink) = match i % 15 {
+                0 => (16., 1.25, theme.ink),
+                5 | 10 => (18., 0.85, theme.muted),
+                _ if size >= 110. => (19.4, 0.35, theme.line),
+                _ => continue,
+            };
+            self.line(&[hand(turn, inner), hand(turn, 20.5)], weight * u, ink);
         }
-        for (period, length, weight) in [(720, 10., 2.8), (60, 15., 2.)] {
+        for (period, length, weight, ink) in
+            [(720, 10., 2.6, theme.ink), (60, 15., 1.8, theme.accent)]
+        {
             let tip = hand((minutes % period) as f32 / period as f32, length);
-            self.line(&[(x, y), tip], weight * u, 0x22344e);
+            self.line(&[(x, y), tip], weight * u, ink);
         }
-        self.circle(x, y, 2.3 * u, 0x119ab2);
+        self.circle(x, y, 2.1 * u, theme.ink);
+        self.circle(x, y, 0.95 * u, theme.bg);
     }
     pub fn quick_symbol(&mut self, op: Op, x: f32, y: f32, ink: u32) {
         match op {

@@ -509,6 +509,7 @@ impl Desktop {
                 }
             }
             Op::Timeline(timeline::Action::Open(i)) => self.timeline.items[i].title.clone(),
+            Op::Widget(desk::Action::Place(x, y)) => format!("{}행 {}열로 이동", y + 1, x + 1),
             Op::Widget(desk::Action::Page(i)) => format!("바탕화면 위젯 {}쪽으로 이동", i + 1),
             Op::File(_, explorer::Action::Open(i)) if hit.name == "바로가기" => {
                 format!("{} 바로가기", self.vfs.files[i].title)
@@ -890,6 +891,10 @@ impl Desktop {
                 self.desk_action(desk::Action::Done);
             }
             return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if alt && matches!(key, "H" | "h") && matches!(self.menu, 0 | 5) {
+            self.desk_action(desk::Action::Visibility);
+            return true;
         }
         if alt && matches!(key, "E" | "e") {
             self.desk_action(desk::Action::Edit);

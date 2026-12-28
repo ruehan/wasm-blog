@@ -36,6 +36,9 @@ impl Desktop {
     // minimizing use the compositor's own transform and cached surfaces.
     pub(super) fn tick_feedback(&mut self, dt: f32) -> bool {
         let mut changed = false;
+        let before = self.desk.conceal;
+        self.animating |= self.desk.tick(dt, self.wm.motion);
+        changed |= before != self.desk.conceal;
         for i in 0..N {
             let target = f32::from(self.wm.front == i && self.wm.visible(i));
             let level = &mut self.motion.activation[i];

@@ -379,10 +379,27 @@ impl Desktop {
             self.invalidate();
         }
     }
+    fn wallpaper_photo(&self) -> Option<(usize, usize)> {
+        let i = self.vfs.find(self.explorer.saved.wallpaper.as_ref()?)?;
+        if let Op::Board(Photo(a, b)) = self.vfs.files[i].target {
+            Some((a, b))
+        } else {
+            None
+        }
+    }
+    pub(super) fn widget_light(&self, area: Rect) -> f32 {
+        let custom = self
+            .wallpaper_photo()
+            .and_then(|(a, b)| self.gallery.albums[a].photos[b].preview());
+        let light = self.canvas.wallpaper_light(area, custom);
+        if self.wallpaper != 0 && custom.is_none() {
+            light * if self.dark { 0.44 } else { 0.70 }
+        } else {
+            light
+        }
+    }
     pub(super) fn draw_photo_wallpaper(&mut self) {
-        if let Some(path) = &self.explorer.saved.wallpaper
-            && let Some(i) = self.vfs.find(path)
-            && let Op::Board(Photo(a, b)) = self.vfs.files[i].target
+        if let Some((a, b)) = self.wallpaper_photo()
             && let Some(pic) = self.gallery.albums[a].photos[b].preview()
         {
             widgets::cover(&mut self.canvas, pic, r(0., 0., self.wm.w, self.wm.h), 0.);

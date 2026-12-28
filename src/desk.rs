@@ -26,6 +26,8 @@ pub enum Action {
     Add(usize),
     Select(usize),
     Size,
+    Place(usize, usize),
+    Visibility,
     Remove,
     Page(usize),
     Clock,
@@ -53,12 +55,18 @@ impl Item {
 struct Layout {
     items: Vec<Item>,
     analog: bool,
+    #[serde(default)]
+    split_clock: bool,
+    #[serde(default)]
+    hidden: bool,
 }
 impl Default for Layout {
     fn default() -> Self {
         Self {
             items: vec![Item::new(0), Item::new(3)],
             analog: false,
+            split_clock: false,
+            hidden: false,
         }
     }
 }
@@ -71,7 +79,7 @@ impl Layout {
                 || used[item.kind]
                 || item.x > 100
                 || item.y > 100
-                || item.size > 2
+                || item.size > 3
             {
                 return None;
             }
@@ -92,6 +100,8 @@ pub(super) struct Desk {
     preview: Option<(usize, u8, u8)>,
     pub monitor: bool,
     pub photo: bool,
+    pub music: bool,
+    pub conceal: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -122,10 +132,13 @@ impl Grid {
         }
     }
     fn span(self, item: Item) -> (usize, usize) {
-        (
-            (1 + usize::from(item.size > 0)).min(self.cols),
-            (1 + usize::from(item.size == 2 || (item.size == 1 && self.cols == 1))).min(self.rows),
-        )
+        let (cols, rows) = match item.size {
+            1 if self.cols > 1 => (2, 1),
+            1 | 3 => (1, 2),
+            2 => (2, 2),
+            _ => (1, 1),
+        };
+        (cols.min(self.cols), rows.min(self.rows))
     }
     fn position(self, item: Item, x: f32, y: f32) -> (u8, u8) {
         let (cols, rows) = self.span(item);
@@ -187,10 +200,26 @@ impl Desk {
         self.drag.is_some()
     }
     pub fn load() -> Self {
+        let layout = Layout::parse(&storage::read(KEY)).unwrap_or_default();
         Self {
-            layout: Layout::parse(&storage::read(KEY)).unwrap_or_default(),
+            conceal: f32::from(layout.hidden),
+            layout,
             ..Self::default()
         }
+    }
+    pub fn visibility_label(&self) -> &'static str {
+        if self.layout.hidden {
+            "위젯 표시"
+        } else {
+            "위젯 숨기기"
+        }
+    }
+    pub fn tick(&mut self, dt: f32, motion: bool) -> bool {
+        design::transition(
+            &mut self.conceal,
+            self.layout.hidden,
+            if motion { dt } else { 200. },
+        )
     }
     fn persist(&mut self) {
         self.failed = !storage::write(KEY, &serde_json::to_string(&self.layout).unwrap());
@@ -257,6 +286,7 @@ impl Desktop {
                 return;
             }
             Add(k) => {
+                d.layout.hidden = false;
                 if d.index(k).is_none() {
                     d.layout.items.push(Item::new(k));
                 }
@@ -272,7 +302,34 @@ impl Desktop {
                 d.selected = None;
                 return;
             }
-            Clock => d.layout.analog = !d.layout.analog,
+            Clock => {
+                (d.layout.analog, d.layout.split_clock) =
+                    match (d.layout.analog, d.layout.split_clock) {
+                        (true, _) => (false, true),
+                        (false, true) => (false, false),
+                        _ => (true, false),
+                    };
+            }
+            Visibility => {
+                d.layout.hidden = !d.layout.hidden;
+                d.persist();
+                self.menu = 0;
+                return;
+            }
+            Place(col, row) => {
+                let Some(i) = d.selected.and_then(|k| d.index(k)) else {
+                    return;
+                };
+                let (grid, cells) = self.grid();
+                let item = self.desk.layout.items[i];
+                let (px, py) = grid.position(
+                    item,
+                    grid.x + col as f32 * grid.w,
+                    grid.y + row as f32 * grid.h,
+                );
+                self.move_widget(i, px, py, grid, &cells);
+                return;
+            }
             Play => {
                 if let Some(url) = self.music.featured_link() {
                     self.link = url;
@@ -290,8 +347,8 @@ impl Desktop {
                     let grid = self.grid().0;
                     let item = &mut self.desk.layout.items[i];
                     let old = grid.span(*item);
-                    for _ in 0..3 {
-                        item.size = (item.size + 1) % 3;
+                    for _ in 0..4 {
+                        item.size = (item.size + 1) % 4;
                         if grid.span(*item) != old {
                             break;
                         }
@@ -335,32 +392,36 @@ impl Desktop {
         }
         if phase >= 2 {
             if let Some((_, px, py)) = self.desk.preview.take() {
-                // Freeze the current page's resolved positions before moving its
-                // first-priority tile. Otherwise every auto-placed tile follows it.
-                let page = cells[i].0;
-                let first = cells.iter().position(|c| c.0 == page).unwrap();
-                let items = &mut self.desk.layout.items;
-                let mut moving = items[i];
-                moving.x = px;
-                moving.y = py;
-                items[i] = moving;
-                let target = grid.place(&[moving])[0].1;
-                for (j, (p, b)) in cells.iter().enumerate() {
-                    if *p != page || j == i {
-                        continue;
-                    }
-                    let at = if overlaps(target, *b) { origin } else { *b };
-                    let item = &mut items[j];
-                    (item.x, item.y) = grid.position(*item, at.x - 6., at.y - 6.);
-                }
-                items[first..=i].rotate_right(1);
-                self.desk.page = self.grid().1[first].0;
-                self.desk.persist();
+                self.move_widget(i, px, py, grid, &cells);
             }
             self.desk.drag = None;
         }
         self.invalidate();
         true
+    }
+    fn move_widget(&mut self, i: usize, px: u8, py: u8, grid: Grid, cells: &[(usize, Rect)]) {
+        let origin = cells[i].1;
+        // Freeze the current page's resolved positions before moving its
+        // first-priority tile. Otherwise every auto-placed tile follows it.
+        let page = cells[i].0;
+        let first = cells.iter().position(|c| c.0 == page).unwrap();
+        let items = &mut self.desk.layout.items;
+        let mut moving = items[i];
+        moving.x = px;
+        moving.y = py;
+        items[i] = moving;
+        let target = grid.place(&[moving])[0].1;
+        for (j, (p, b)) in cells.iter().enumerate() {
+            if *p != page || j == i {
+                continue;
+            }
+            let at = if overlaps(target, *b) { origin } else { *b };
+            let item = &mut items[j];
+            (item.x, item.y) = grid.position(*item, at.x - 6., at.y - 6.);
+        }
+        items[first..=i].rotate_right(1);
+        self.desk.page = self.grid().1[first].0;
+        self.desk.persist();
     }
     fn desk_button(&mut self, b: Rect, action: Action, label: &'static str, on: bool, t: Theme) {
         let op = Op::Widget(action);
@@ -375,8 +436,11 @@ impl Desktop {
         let pages = 1 + cells.iter().map(|c| c.0).max().unwrap_or(0);
         self.desk.page = self.desk.page.min(pages - 1);
         self.desk.photo = false;
+        self.desk.music = false;
         self.desk.monitor = false;
-        if self.menu == 5 || (self.desk.layout.items.is_empty() && !editing) {
+        if self.menu == 5
+            || ((self.desk.layout.items.is_empty() || self.desk.conceal == 1.) && !editing)
+        {
             return;
         }
         self.gpu_layer(N + 2, r(0., 0., w, h));
@@ -394,10 +458,36 @@ impl Desktop {
                     )
                     .inset(6.);
                     self.canvas.alpha(b, 22., WHITE, 23);
+                    if let Some(index) = self.desk.selected.and_then(|k| self.desk.index(k)) {
+                        let (cw, ch) = grid.span(self.desk.layout.items[index]);
+                        let target =
+                            r(b.x, b.y, grid.w * cw as f32 - 12., grid.h * ch as f32 - 12.);
+                        if col + cw <= grid.cols
+                            && row + ch <= grid.rows
+                            && !cells.iter().enumerate().any(|(j, (p, a))| {
+                                *p == self.desk.page && j != index && overlaps(*a, target)
+                            })
+                            && !overlaps(b, cells[index].1)
+                        {
+                            let op = Op::Widget(Place(col, row));
+                            if self.hot(op) {
+                                self.canvas.alpha(target, 22., t.selected, 135);
+                            }
+                            let (x, y) = (b.x + b.w / 2., b.y + b.h / 2.);
+                            self.canvas
+                                .alpha(r(x - 13., y - 13., 26., 26.), 13., 0x132e46, 95);
+                            for dir in [true, false] {
+                                let (dx, dy) = if dir { (6., 0.) } else { (0., 6.) };
+                                self.canvas
+                                    .line(&[(x - dx, y - dy), (x + dx, y + dy)], 1.6, WHITE);
+                            }
+                            self.add(None, b, op, "빈 칸으로 이동");
+                        }
+                    }
                 }
             }
         }
-        if pages > 1 {
+        if pages > 1 && (editing || self.desk.conceal == 0.) {
             let p = self.desk.page;
             let bar = r(w / 2. - 78., 7., 156., 44.);
             self.frosted(bar, CARD_RADIUS, t);
@@ -422,6 +512,12 @@ impl Desktop {
             if p != self.desk.page || (!editing && self.wm.overlaps_window(b)) {
                 continue;
             }
+            let light = self.widget_light(b);
+            let mut b = b;
+            if !editing {
+                let v = self.desk.conceal;
+                b.x += (w - b.x + 24.) * v * v * (3. - 2. * v);
+            }
             let k = self.desk.layout.items[i].kind;
             let start = self.hits.len();
             if editing && self.desk.selected == Some(k) {
@@ -430,14 +526,84 @@ impl Desktop {
             }
             if k != 2 {
                 self.frosted(b, WINDOW_RADIUS, t);
-                self.canvas.alpha(b, 21., t.bg, 85);
+                let boost = if t.dark { light } else { 1. - light };
+                self.canvas
+                    .alpha(b, WINDOW_RADIUS, t.bg, (52. + 116. * boost) as u8);
             }
             let cx = b.x + b.w / 2.;
             let cy = b.y + b.h / 2.;
             match k {
                 0 => {
                     if self.desk.layout.analog {
-                        self.canvas.dial(cx, cy, self.minutes, b.h.min(b.w) - 24.);
+                        let wide = b.w > b.h * 1.9;
+                        let tall = b.h > b.w + 48.;
+                        let dial_x = if wide { b.x + b.h / 2. } else { cx };
+                        self.canvas.dial(
+                            dial_x,
+                            cy - if tall { 18. } else { 0. },
+                            self.minutes,
+                            b.h.min(b.w) - 24.,
+                            t,
+                        );
+                        if wide {
+                            self.canvas.center(
+                                r(b.x + b.h, cy - 34., b.w - b.h - 10., 42.),
+                                &self.time,
+                                30.,
+                                t.ink,
+                                true,
+                            );
+                            self.canvas.center(
+                                r(b.x + b.h, cy + 10., b.w - b.h - 10., 24.),
+                                &self.date,
+                                13.,
+                                t.muted,
+                                false,
+                            );
+                        } else if tall {
+                            self.canvas.center(
+                                r(b.x, cy + b.w / 2. - 16., b.w, 26.),
+                                &self.date,
+                                14.,
+                                t.ink,
+                                true,
+                            );
+                        }
+                    } else if self.desk.layout.split_clock {
+                        let stacked = b.h > b.w * 1.2;
+                        let d = if stacked {
+                            (b.w * 0.72).min((b.h - 66.) / 2.).min(152.)
+                        } else {
+                            (b.w * 0.42).min(b.h * 0.59).min(152.)
+                        };
+                        let height = if stacked { 2. * d + 8. } else { d };
+                        let y = cy - height * 0.5 - 13.;
+                        for (i, value) in [self.minutes / 60, self.minutes % 60]
+                            .into_iter()
+                            .enumerate()
+                        {
+                            let x = if stacked {
+                                cx - d / 2.
+                            } else if i == 0 {
+                                cx - d - 4.
+                            } else {
+                                cx + 4.
+                            };
+                            let y = if stacked && i == 1 { y + d + 8. } else { y };
+                            let face = r(x, y, d, d);
+                            self.canvas.enamel(face, d * 0.16, 0x354862, 0x152339);
+                            self.canvas
+                                .center(face, &format!("{value:02}"), d * 0.62, WHITE, true);
+                            self.canvas
+                                .alpha(r(x, y + d / 2., d, 1.5), 0., 0x0b1424, 184);
+                        }
+                        self.canvas.center(
+                            r(b.x, y + height + 6., b.w, 24.),
+                            &self.date,
+                            13.,
+                            t.ink,
+                            true,
+                        );
                     } else {
                         let size = (b.w * 0.29).min(b.h * 0.44).min(105.);
                         self.canvas.center(
@@ -464,21 +630,26 @@ impl Desktop {
                 }
                 3 => self.notes_tile(b, t),
                 4 => {
-                    self.music_tile(b, t);
-                    if self.music.featured_link().is_some() {
-                        let a = r(b.x + 14., cy - 20., 40., 40.);
-                        self.canvas.alpha(a, 20., 0x09162a, 188);
-                        self.canvas.line(
-                            &[
-                                (a.x + 17., cy - 7.),
-                                (a.x + 27., cy),
-                                (a.x + 17., cy + 7.),
-                                (a.x + 17., cy - 7.),
-                            ],
-                            2.,
-                            WHITE,
-                        );
-                        self.add(None, a, Op::Widget(Play), "YouTube에서 첫 곡 재생");
+                    if !self.player.names.is_empty() {
+                        self.desk.music = !editing;
+                        self.player_widget(b, t);
+                    } else {
+                        self.music_tile(b, t);
+                        if self.music.featured_link().is_some() {
+                            let a = r(b.x + 14., cy - 20., 40., 40.);
+                            self.canvas.alpha(a, 20., 0x09162a, 188);
+                            self.canvas.line(
+                                &[
+                                    (a.x + 17., cy - 7.),
+                                    (a.x + 27., cy),
+                                    (a.x + 17., cy + 7.),
+                                    (a.x + 17., cy - 7.),
+                                ],
+                                2.,
+                                WHITE,
+                            );
+                            self.add(None, a, Op::Widget(Play), "YouTube에서 첫 곡 재생");
+                        }
                     }
                 }
                 5 => {
@@ -541,6 +712,9 @@ impl Desktop {
                     self.add(None, b, Op::Focus, label);
                 }
             }
+            if !editing && self.desk.conceal > 0. {
+                self.hits.truncate(start);
+            }
             if editing {
                 self.hits.truncate(start);
                 self.add(None, b, Op::Widget(Select(k)), NAMES[k]);
@@ -570,7 +744,11 @@ impl Desktop {
                 (Done, "완료"),
             ]
         } else {
-            vec![(Choose, "＋ 위젯 추가"), (Done, "완료")]
+            vec![
+                (Choose, "＋ 위젯 추가"),
+                (Visibility, self.desk.visibility_label()),
+                (Done, "완료"),
+            ]
         };
         let step = (width - 10.) / actions.len() as f32;
         for (i, (action, name)) in actions.into_iter().enumerate() {
@@ -619,7 +797,7 @@ impl Desktop {
                 self.canvas
                     .alpha(a, 15., if on { t.selected } else { t.bg }, 215);
                 if k == 0 {
-                    self.canvas.dial(a.x + 23., a.y + 30., self.minutes, 27.);
+                    self.canvas.dial(a.x + 23., a.y + 30., self.minutes, 27., t);
                 } else {
                     self.canvas.icon(ICONS[k], a.x + 23., a.y + 30., 27.);
                 }
@@ -699,6 +877,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_clock_and_visibility() {
+        let mut os = Desktop::new("/", &[], true);
+        os.desk.layout =
+            Layout::parse(r#"{"items":[{"kind":0,"x":100,"y":0,"size":0}],"analog":true}"#)
+                .unwrap();
+        assert!(!os.desk.layout.hidden && !os.desk.layout.split_clock);
+        os.desk_action(Clock);
+        assert!(os.desk.layout.split_clock && !os.desk.layout.analog);
+        os.desk_action(Visibility);
+        assert!(os.desk.tick(100., true));
+        assert_eq!(os.desk.conceal, 0.5);
+        os.desk_action(Visibility);
+        assert!(!os.desk.tick(1., false));
+        assert_eq!(os.desk.conceal, 0.);
+    }
+
+    #[test]
+    fn tap_to_place_vertical_widget() {
+        let mut os = Desktop::new("/", &[], true);
+        os.resize(1024., 768., 1.);
+        os.desk_action(Edit);
+        os.desk_action(Select(0));
+        os.desk_action(Place(0, 0));
+        for _ in 0..3 {
+            os.desk_action(Size);
+        }
+        let (grid, cells) = os.grid();
+        assert_eq!(grid.span(os.desk.layout.items[0]), (1, 2));
+        assert_eq!(cells[0].1.x, grid.x + 6.);
+        assert_eq!(cells[0].1.y, grid.y + 6.);
+    }
+
+    #[test]
     fn grid_keeps_every_widget_clear_of_dock_and_neighbors() {
         for (w, h) in [
             (300., 440.),
@@ -708,7 +919,7 @@ mod tests {
             (2560., 1440.),
         ] {
             for icons in [true, false] {
-                for size in 0..3 {
+                for size in 0..4 {
                     let items = (0..NAMES.len())
                         .map(|kind| Item {
                             size,
@@ -766,7 +977,7 @@ mod tests {
                 ..Item::new(2)
             },
             Item {
-                size: 3,
+                size: 4,
                 ..Item::new(2)
             },
         ] {
