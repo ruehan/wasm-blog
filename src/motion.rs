@@ -4,6 +4,9 @@ use design::transition;
 #[derive(Default)]
 pub(super) struct Motion {
     pub activation: [f32; N],
+    pub origin: Option<Hit>,
+    pub hover_level: f32,
+    pub hover_drawn: bool,
     pub release: Option<(Op, Rect, f32)>,
     pub release_drawn: bool,
     pub preview: Option<preview::Preview>,
@@ -19,6 +22,29 @@ impl Desktop {
     pub(super) fn hot_at(&self, op: Op, area: Rect) -> bool {
         self.focus == Some(op)
             || (self.hover == Some(op) && self.motion.pointer.is_some_and(|(x, y)| area.has(x, y)))
+    }
+    pub(super) fn pressed_at(&self, op: Op, area: Rect) -> bool {
+        self.pressed == Some(op)
+            && self
+                .motion
+                .origin
+                .is_some_and(|h| h.op == op && h.area == area)
+            && self.motion.pointer.is_some_and(|(x, y)| area.has(x, y))
+    }
+    // Only animate surfaces that actually painted a hover state.
+    pub(super) fn hover_strength(&mut self, op: Op, area: Rect) -> f32 {
+        if !self.hot_at(op, area) {
+            return 0.;
+        }
+        if !self.wm.motion || self.focus == Some(op) {
+            return 1.;
+        }
+        let level = self.motion.hover_level;
+        if level < 1. {
+            self.animating = true;
+            self.motion.hover_drawn = true;
+        }
+        1. - (1. - level).powi(3)
     }
     pub(super) fn button_release(&mut self, hit: Hit) {
         if self.wm.motion
@@ -36,6 +62,10 @@ impl Desktop {
     // minimizing use the compositor's own transform and cached surfaces.
     pub(super) fn tick_feedback(&mut self, dt: f32) -> bool {
         let mut changed = false;
+        if std::mem::take(&mut self.motion.hover_drawn) {
+            changed = true;
+            self.motion.hover_level = (self.motion.hover_level + dt / 125.).min(1.);
+        }
         let before = self.desk.conceal;
         self.animating |= self.desk.tick(dt, self.wm.motion);
         changed |= before != self.desk.conceal;
@@ -142,6 +172,43 @@ mod tests {
         os.button_release(hit);
         assert!(os.motion.release.is_none());
         assert_eq!(os.motion.activation[TERM], 1.);
+    }
+    #[test]
+    fn repeated_actions_only_respond_at_the_pressed_location() {
+        let mut os = Desktop::new("/", &[], true);
+        let a = r(10., 10., 60., 40.);
+        let b = r(110., 10., 60., 40.);
+        for rect in [a, b] {
+            os.add(None, rect, Op::Dark, "다크 모드");
+        }
+        let old = os.dark;
+        os.pointer(0, 30., 30.);
+        assert!(os.pressed_at(Op::Dark, a));
+        assert!(!os.pressed_at(Op::Dark, b));
+        os.pointer(1, 130., 30.);
+        assert!(!os.pressed_at(Op::Dark, a));
+        assert!(!os.pressed_at(Op::Dark, b));
+        os.pointer(2, 130., 30.);
+        assert_eq!(old, os.dark);
+        os.touch(0, 130., 30.);
+        os.touch(2, 130., 30.);
+        assert_ne!(old, os.dark);
+        assert!(os.hover.is_none());
+    }
+    #[test]
+    fn hover_settles_without_continuous_frames() {
+        let mut os = Desktop::new("/", &[], false);
+        let b = r(10., 10., 80., 40.);
+        os.add(None, b, Op::Dark, "다크 모드");
+        os.pointer(1, 30., 30.);
+        let start = os.hover_strength(Op::Dark, b);
+        assert!(start > 0. && start < 1.);
+        os.tick_feedback(130.);
+        assert_eq!(os.hover_strength(Op::Dark, b), 1.);
+        assert!(!os.motion.hover_drawn);
+        os.motion.hover_level = 0.;
+        os.wm.motion = false;
+        assert_eq!(os.hover_strength(Op::Dark, b), 1.);
     }
     #[test]
     fn only_horizontal_swipes_turn_pages() {

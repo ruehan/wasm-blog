@@ -522,9 +522,9 @@ root.onpointermove = (e) => {
   }
   if (!e.isPrimary) return;
   const p = point(e);
-  root.style.cursor = os.cursor(...p);
   if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) cancelHold();
   if (!held) os.pointer(1, ...p);
+  if (e.pointerType !== "touch") root.style.cursor = os.cursor(...p);
   wake();
 };
 root.onpointerup = (e) => {

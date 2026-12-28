@@ -151,7 +151,23 @@ impl Desktop {
                 _ => self.menu == 5,
             };
             let lift = self.lift[i];
-            let down = self.pressed == Some(op);
+            let down = self.pressed_at(op, a);
+            if self.explorer.dragging()
+                && let Some((px, py)) = self.motion.pointer
+                && a.has(px, py)
+            {
+                let color = if self.dock_accepts_file(op, a) {
+                    t.accent
+                } else {
+                    t.danger()
+                };
+                self.canvas.alpha(
+                    r(x - step * 0.48, y - step * 0.48, step * 0.96, step * 0.96),
+                    12.,
+                    color,
+                    108,
+                );
+            }
             let size = if down {
                 size * 0.91
             } else {

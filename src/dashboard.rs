@@ -277,11 +277,18 @@ impl Desktop {
                 self.canvas
                     .alpha(r(b.x, b.y + 11., 1., b.h - 22.), 0., t.ink, 44);
             }
-            let hot = self.hot_at(op, b) || self.pressed == Some(op);
-            if hot {
-                self.canvas.alpha(b.inset(2.), RADIUS - 1., t.selected, 240);
+            let down = self.pressed_at(op, b);
+            let strength = if down { 1. } else { self.hover_strength(op, b) };
+            if strength > 0. {
+                let inset = if down && self.wm.motion { 4. } else { 2. };
+                self.canvas.alpha(
+                    b.inset(inset),
+                    RADIUS - 1.,
+                    t.selected,
+                    (240. * strength) as u8,
+                );
             }
-            let ink = if hot { t.accent } else { t.ink };
+            let ink = crate::graphics::mix(t.ink, t.accent, strength);
             let mut text = b;
             if width >= 90. {
                 let x = b.x + width / 2. - if label.chars().count() > 2 { 30. } else { 19. };
@@ -417,16 +424,22 @@ impl Desktop {
                 self.hits.truncate(first);
                 let op = Op::Board(Select(id));
                 let chosen = self.board.selected == Some(id) || self.pressed == Some(op);
+                let swapping = matches!(self.pressed,Some(Op::Board(Select(src))) if src!=id)
+                    && self.motion.pointer.is_some_and(|(x, y)| b.has(x, y));
+                if swapping {
+                    self.canvas.panel(b.inset(-3.), 18., t.accent);
+                }
+                let hover = self.hover_strength(op, b);
                 self.canvas.alpha(
                     b,
                     16.,
                     if chosen { t.accent } else { 0x102038 },
                     if chosen {
                         220
-                    } else if self.hot(op) {
-                        149
+                    } else if swapping {
+                        206
                     } else {
-                        178
+                        (178. - hover * 42.) as u8
                     },
                 );
                 self.canvas.center(
@@ -437,6 +450,12 @@ impl Desktop {
                     true,
                 );
                 self.add(None, b, op, "위치 선택");
+                if swapping {
+                    let pill = r(b.x + b.w / 2. - 52., b.y + b.h / 2. + 4., 104., 36.);
+                    self.canvas.panel(pill, 12., t.selected);
+                    self.canvas.center(pill, "맞바꾸기", 13., t.ink, true);
+                    continue;
+                }
                 self.widget_button(
                     r(b.x + b.w / 2. - 40., b.y + b.h / 2. + 4., 80., 36.),
                     Size(id),

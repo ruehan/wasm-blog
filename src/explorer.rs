@@ -97,6 +97,25 @@ struct Drag {
     y: f32,
     moving: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Destination {
+    Terminal,
+    Wallpaper,
+    Open,
+    Shortcut,
+    Reject,
+}
+impl Destination {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Terminal => "터미널에 경로 입력",
+            Self::Wallpaper => "배경화면으로 지정",
+            Self::Open => "앱에서 열기",
+            Self::Shortcut => "바탕화면 바로가기",
+            Self::Reject => "여기에 놓을 수 없음",
+        }
+    }
+}
 pub(super) struct Explorer {
     panes: [Pane; 2],
     active: usize,
@@ -760,12 +779,24 @@ impl Desktop {
             };
             let target = Op::File(p, action);
             self.add(Some(FILES), cell, target, "항목");
-            let hot = self.hot(target);
+            let hover = self.hover_strength(target, cell);
+            let down = self.pressed_at(target, cell);
+            let selected = matches!(op,Op::Pick(id) if self.vfs.files[id].target==Op::Result(self.selected) && self.wm.open(READER));
             let c = &mut self.canvas;
-            let selected =
-                op == Op::Pick(self.selected) && !self.posts.is_empty() && self.wm.open(READER);
-            if hot || selected {
-                c.alpha(cell, 9., t.accent, if hot { 39 } else { 28 });
+            if down || selected || hover > 0. {
+                c.alpha(
+                    cell,
+                    9.,
+                    t.accent,
+                    if down {
+                        74
+                    } else {
+                        (hover * 36.) as u8 + if selected { 30 } else { 0 }
+                    },
+                );
+                if selected || down {
+                    c.panel(r(cell.x, cell.y + 8., 3., cell.h - 16.), 1.5, t.accent);
+                }
             } else if list && slot % 2 == 0 {
                 c.alpha(cell, 7., t.ink, 10);
             }
@@ -1046,6 +1077,47 @@ impl Desktop {
         }
         false
     }
+    // Use the same rules for the drag preview, cursor and committed drop.
+    fn destination(&self, id: usize, hit: Option<Hit>, y: f32) -> Destination {
+        let f = &self.vfs.files[id];
+        let app = hit.and_then(|h| {
+            if let Op::Dock(n) = h.op {
+                Some(n)
+            } else {
+                h.win
+            }
+        });
+        match app {
+            Some(TERM) if f.icon != TERM => Destination::Terminal,
+            Some(PREFS) if matches!(f.target, Op::Board(Photo(a,b)) if self.gallery.albums[a].photos[b].preview().is_some()) => {
+                Destination::Wallpaper
+            }
+            Some(n) if n == f.icon => Destination::Open,
+            None if y < self.wm.h - 72.
+                && self.menu == 0
+                && hit.is_none_or(|h| matches!(h.op, Op::None | Op::Body)) =>
+            {
+                Destination::Shortcut
+            }
+            _ => Destination::Reject,
+        }
+    }
+    pub(super) fn dock_accepts_file(&self, op: Op, area: Rect) -> bool {
+        let hit = Hit {
+            op,
+            area,
+            win: None,
+            name: "",
+        };
+        self.explorer
+            .drag
+            .is_some_and(|d| self.destination(d.id, Some(hit), area.y) != Destination::Reject)
+    }
+    pub(super) fn accepts_drop(&self, x: f32, y: f32) -> bool {
+        self.explorer
+            .drag
+            .is_some_and(|d| self.destination(d.id, self.at(x, y), y) != Destination::Reject)
+    }
     pub(super) fn file_pointer(&mut self, phase: u8, hit: Option<Hit>, x: f32, y: f32) -> bool {
         if phase == 0 {
             self.explorer.editing = false;
@@ -1080,16 +1152,8 @@ impl Desktop {
         if phase == 2 {
             self.pressed = None;
             let id = drag.id;
-            let file = &self.vfs.files[id];
-            let app = hit.and_then(|b| {
-                if let Op::Dock(n) = b.op {
-                    Some(n)
-                } else {
-                    b.win
-                }
-            });
-            match app {
-                Some(TERM) if file.icon != TERM => {
+            match self.destination(id, hit, y) {
+                Destination::Terminal => {
                     if self.terminal.line.is_empty() {
                         self.terminal.line.push_str("open ");
                     } else if !self.terminal.line.ends_with(' ') {
@@ -1098,12 +1162,10 @@ impl Desktop {
                     self.terminal.line.push_str(&self.vfs.display_path(id));
                     self.launch(TERM);
                 }
-                Some(PREFS) if matches!(file.target, Op::Board(Photo(..))) => {
-                    self.photo_wallpaper(id)
-                }
-                Some(n) if n == file.icon => self.file_action(0, Open(id)),
-                None if y < self.wm.h - 72. && self.menu == 0 => self.link_at(id, x, y),
-                _ => {}
+                Destination::Wallpaper => self.photo_wallpaper(id),
+                Destination::Open => self.file_action(0, Open(id)),
+                Destination::Shortcut => self.link_at(id, x, y),
+                Destination::Reject => {}
             }
         }
         true
@@ -1112,18 +1174,36 @@ impl Desktop {
         if let Some(d) = self.explorer.drag.filter(|d| d.moving)
             && let Some((x, y)) = self.motion.pointer
         {
+            let dest = self.destination(d.id, self.at(x, y), y);
             let b = r(
-                (x + 10.).min(self.wm.w - 196.),
-                (y + 10.).min(self.wm.h - 52.),
-                190.,
-                46.,
+                (x - 102.).clamp(6., (self.wm.w - 210.).max(6.)),
+                if y >= 95. { y - 88. } else { y + 22. },
+                204.,
+                60.,
             );
             self.gpu_layer(N * 2 + 5, b);
             let f = &self.vfs.files[d.id];
-            self.canvas.alpha(b, 16., 0x10233d, 227);
-            self.canvas.icon(f.icon, b.x + 22., b.y + 23., 26.);
-            self.canvas
-                .title_line(r(b.x + 44., b.y, 137., 46.), &f.title, 13., WHITE, true);
+            self.canvas.alpha(b, 16., 0x10233d, 239);
+            self.canvas.icon(f.icon, b.x + 24., b.y + 30., 28.);
+            self.canvas.title_line(
+                r(b.x + 47., b.y + 7., 145., 23.),
+                &f.title,
+                13.,
+                WHITE,
+                true,
+            );
+            let color = if dest == Destination::Reject {
+                0xffb5b9
+            } else {
+                0x8befe2
+            };
+            self.canvas.title_line(
+                r(b.x + 47., b.y + 30., 145., 22.),
+                dest.label(),
+                12.,
+                color,
+                true,
+            );
         }
     }
 }
@@ -1207,6 +1287,33 @@ mod tests {
         os.link_at(id, 60., 80.);
         assert_eq!(os.explorer.saved.links.len(), 1);
         os.file_action(0, Link(id));
+        assert!(os.explorer.saved.links.is_empty());
+    }
+    #[test]
+    fn file_drop_preview_and_escape() {
+        let mut os = fixture();
+        os.menu = 0;
+        let dock = |id| {
+            Some(Hit {
+                win: None,
+                area: Rect::default(),
+                op: Op::Dock(id),
+                name: "",
+            })
+        };
+        assert_eq!(os.destination(0, dock(TERM), 790.), Destination::Terminal);
+        assert_eq!(os.destination(0, dock(READER), 790.), Destination::Open);
+        assert_eq!(os.destination(0, dock(PREFS), 790.), Destination::Reject);
+        assert_eq!(os.destination(0, None, 100.), Destination::Shortcut);
+        os.explorer.drag = Some(Drag {
+            id: 0,
+            x: 30.,
+            y: 50.,
+            moving: true,
+        });
+        assert!(os.key("Escape", false));
+        assert!(!os.explorer.dragging());
+        os.pointer(2, 12., 120.);
         assert!(os.explorer.saved.links.is_empty());
     }
     #[test]

@@ -244,33 +244,46 @@ impl Desktop {
         self.canvas.center(b, label, size, fg, true);
     }
     pub(super) fn control_surface(&mut self, b: Rect, op: Op, tone: Tone, t: Theme) -> u32 {
-        let down = self.pressed == Some(op);
-        let hot = self.hot_at(op, b);
-        let a = if down { b.inset(1.) } else { b };
+        let down = self.pressed_at(op, b);
+        let hover = self.hover_strength(op, b);
+        let hot = hover > 0.;
+        let depth = if self.wm.motion {
+            (b.h * 0.05).clamp(1., 2.)
+        } else {
+            0.
+        };
+        let a = if down { b.inset(depth) } else { b };
         let rebound = self
             .motion
             .release
             .filter(|(target, area, _)| *target == op && *area == b)
             .map_or(0., |(_, _, value)| value * value);
-        let a = a.inset(rebound);
+        let a = a.inset(rebound * depth);
         let rad = (a.h * 0.29).clamp(8., CARD_RADIUS).min(a.h / 2.);
         let primary = tone == Tone::Primary;
         let (bg, fg) = match tone {
             Tone::Primary => (
                 if hot || down {
-                    crate::graphics::mix(t.accent, t.ink, 0.16)
+                    crate::graphics::mix(t.accent, t.ink, if down { 0.23 } else { 0.16 * hover })
                 } else {
                     t.accent
                 },
                 t.on_accent(),
             ),
             Tone::Danger => (
-                crate::graphics::mix(t.bg, t.danger(), if hot || down { 0.15 } else { 0.05 }),
+                crate::graphics::mix(
+                    t.bg,
+                    t.danger(),
+                    if down { 0.2 } else { 0.05 + hover * 0.1 },
+                ),
                 t.danger(),
             ),
             Tone::Selected => (t.selected, t.ink),
             Tone::Normal if down => (t.selected, t.ink),
-            Tone::Normal if hot => (t.hover, t.accent),
+            Tone::Normal if hot => (
+                crate::graphics::mix(t.bg, t.hover, hover),
+                crate::graphics::mix(t.ink, t.accent, hover),
+            ),
             Tone::Normal => (t.bg, t.ink),
         };
         let edge = if tone == Tone::Danger {
@@ -295,10 +308,14 @@ impl Desktop {
             } else {
                 t.line
             },
-            if hot || down { 190 } else { 108 },
+            if down || tone == Tone::Selected {
+                225
+            } else {
+                (108. + 82. * hover) as u8
+            },
         );
         c.alpha(
-            a.inset(0.85),
+            a.inset(if tone == Tone::Selected { 1.5 } else { 0.85 }),
             rad - 0.85,
             bg,
             if primary || hot { 255 } else { 221 },

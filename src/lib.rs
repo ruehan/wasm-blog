@@ -587,14 +587,29 @@ impl Desktop {
         self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
-        if self.explorer.dragging()
-            || self.wm.moving()
+        if self.explorer.dragging() {
+            return if self.accepts_drop(x, y) {
+                "grabbing"
+            } else {
+                "not-allowed"
+            }
+            .into();
+        }
+        if matches!(
+            self.pressed,
+            Some(Op::Board(dashboard::Action::Select(_))) | Some(Op::DeskIcon(_))
+        ) || self.wm.moving()
             || (self.menu == desk::EDIT && self.desk.dragging())
         {
             return "grabbing".into();
         }
         let s = match self.at(x, y).map(|b| b.op) {
-            Some(Op::Widget(desk::Action::Select(_))) => "grab",
+            Some(
+                Op::Widget(desk::Action::Select(_))
+                | Op::Board(dashboard::Action::Select(_))
+                | Op::DeskIcon(_)
+                | Op::File(_, explorer::Action::Open(_)),
+            ) => "grab",
             Some(Op::Split(_, true) | Op::Size(1 | 2)) => "ew-resize",
             Some(Op::Split(_, false) | Op::Size(4 | 8)) => "ns-resize",
             Some(Op::Size(5 | 10)) => "nwse-resize",
@@ -628,6 +643,9 @@ impl Desktop {
     }
     // Grow tap targets only into unused space within the same window.
     pub fn touch(&mut self, phase: u8, x: f32, y: f32) {
+        if phase == 0 {
+            self.hover = None;
+        }
         if matches!(phase, 0 | 2)
             && !self.lock.active
             && self.menu == 0
@@ -658,11 +676,23 @@ impl Desktop {
         } else {
             self.pointer(phase, x, y);
         }
+        if phase == 2 && self.hover.take().is_some() {
+            self.invalidate();
+        }
     }
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
-        self.motion.pointer = Some((x, y));
+        let old_pointer = self.motion.pointer.replace((x, y));
+        if phase == 0 {
+            self.motion.origin = hit;
+        } else if phase == 1
+            && let Some(origin) = self.motion.origin
+            && self.pressed.is_some()
+            && origin.area.has(x, y) != old_pointer.is_some_and(|(px, py)| origin.area.has(px, py))
+        {
+            self.invalidate();
+        }
         if self.lock.active {
             self.lock_pointer(phase, op, x, y);
             return;
@@ -770,7 +800,10 @@ impl Desktop {
                     if !self.wm.tiled || !self.wm.moving() || previous != self.wm.swap_preview() {
                         self.invalidate();
                     }
-                } else if self.hover != op {
+                } else if self.hover != op
+                    || hit.is_some_and(|h| old_pointer.is_none_or(|(px, py)| !h.area.has(px, py)))
+                {
+                    self.motion.hover_level = 0.18;
                     self.hover = op;
                     if !self.dirty {
                         self.scene.hover_only = true;
@@ -799,7 +832,11 @@ impl Desktop {
                 if self.wm.dragging() {
                     self.wm.update(x, y);
                     self.wm.end(false);
-                } else if self.pressed == op {
+                } else if self.pressed == op
+                    && self.motion.origin.is_none_or(|start| {
+                        hit.is_some_and(|end| start.win == end.win && start.area.has(x, y))
+                    })
+                {
                     if let Some(b) = hit {
                         self.button_release(b);
                         self.run(b);
@@ -883,6 +920,13 @@ impl Desktop {
                 self.invalidate();
             }
             return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if key == "Escape"
+            && (self.explorer.dragging()
+                || matches!(self.pressed, Some(Op::Board(dashboard::Action::Select(_)))))
+        {
+            self.pointer(3, 0., 0.);
+            return true;
         }
         if key == "Escape" && self.wm.dragging() {
             self.wm.end(true);
