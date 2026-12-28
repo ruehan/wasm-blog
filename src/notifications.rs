@@ -365,13 +365,8 @@ impl Desktop {
         let (w, h) = (self.wm.w, self.wm.h);
         let width = (w - 24.).min(400.);
         let height = (h - 100.).min(530.);
-        let anchor = dock_x(w, DOCK.len() - 1);
-        let panel = r(
-            (anchor - width * 0.70).clamp(12., w - width - 12.),
-            h - height - 78.,
-            width,
-            height,
-        );
+        let anchor = w * 0.5;
+        let panel = r(anchor - width * 0.5, h - height - 78., width, height);
         self.frosted(panel, 25.);
         self.add(None, panel, Op::Body, "");
         let a = panel.inset(14.);

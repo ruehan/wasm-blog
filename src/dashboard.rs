@@ -258,12 +258,48 @@ impl Desktop {
         self.control_face(b, op, name, Tone::Normal, t);
         self.add(None, b, op, name);
     }
+    fn dashboard_shortcuts(&mut self, bar: Rect, t: Theme) {
+        let items = [
+            (Op::Search, "검색", "통합 검색"),
+            (Op::Launch(TIMELINE), "타임라인", "타임라인 열기"),
+            (
+                Op::Overview(overview::Action::Toggle),
+                "작업 공간",
+                "작업 공간 한눈에 보기",
+            ),
+            (Op::Inbox, "알림", "알림 센터"),
+        ];
+        self.canvas.alpha(bar, 14., t.bg, 128);
+        let width = bar.w / items.len() as f32;
+        for (i, (op, label, name)) in items.into_iter().enumerate() {
+            let b = r(bar.x + i as f32 * width, bar.y, width, bar.h);
+            if i > 0 {
+                self.canvas
+                    .alpha(r(b.x, b.y + 11., 1., b.h - 22.), 0., t.ink, 44);
+            }
+            if self.hot(op) || self.pressed == Some(op) {
+                self.canvas.alpha(b.inset(2.), 12., t.selected, 210);
+            }
+            self.canvas
+                .center(b, label, if width < 74. { 12. } else { 13. }, t.ink, true);
+            if op == Op::Inbox {
+                self.notice_badge(r(b.right() - 42., b.y + 5., 35., 35.));
+            }
+            self.add(None, b, op, name);
+        }
+    }
     pub(super) fn widget_dashboard(&mut self, t: Theme) {
         let a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
         self.frosted(a, 28.);
         self.add(None, a, Op::Body, "");
         let pad = if a.w >= 860. { 22. } else { 12. };
-        let content = r(a.x + pad, a.y + 57., a.w - 2. * pad, a.h - 57. - pad);
+        let stacked = a.w - 2. * pad < 560.;
+        let top = if stacked && !self.board.editing {
+            104.
+        } else {
+            57.
+        };
+        let content = r(a.x + pad, a.y + top, a.w - 2. * pad, a.h - top - pad);
         let (pages, cells) = self.board.layout.cells(content, self.board.page);
         self.board.page = self.board.page.min(pages - 1);
         let x = content.x;
@@ -331,15 +367,13 @@ impl Desktop {
                 );
             }
         } else {
-            if content.w > 620. && self.saved_session.is_empty() {
-                self.canvas.center(
-                    r(x + 110., y, content.w - 312., 35.),
-                    "아래 독에서 앱을 열거나 Ctrl + K로 검색하세요",
-                    13.,
-                    t.muted,
-                    false,
-                );
-            }
+            let bar = if stacked {
+                r(x, a.y + 52., content.w, 42.)
+            } else {
+                let width = (content.w - 270.).min(392.);
+                r(x + (content.w - width) * 0.5 - 15., y - 2., width, 39.)
+            };
+            self.dashboard_shortcuts(bar, t);
             let b = r(right - 133., y, 35., 35.);
             self.canvas.alpha(
                 b,

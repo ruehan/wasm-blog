@@ -147,9 +147,6 @@ impl Desktop {
             let a = r(x - step / 2., y - 32., step, 64.);
             let active = match op {
                 Op::Dock(n) => self.wm.visible(n) && self.wm.front == n,
-                Op::Search => self.menu == 1,
-                Op::Overview(_) => self.menu == overview::MENU,
-                Op::Inbox => self.menu == notifications::MENU,
                 _ => self.menu == 5,
             };
             let lift = self.lift[i];
@@ -172,18 +169,12 @@ impl Desktop {
             self.canvas.icon(
                 match op {
                     Op::Dock(id) => id,
-                    Op::Search => 13,
-                    Op::Overview(_) => 16,
-                    Op::Inbox => 15,
                     _ => 14,
                 },
                 x,
                 y,
                 size,
             );
-            if op == Op::Inbox {
-                self.notice_badge(b);
-            }
             if active || self.hot_at(op, a) {
                 self.canvas.alpha(
                     b,
@@ -198,9 +189,6 @@ impl Desktop {
             if !down && self.hot_at(op, a) && (!self.wm.motion || lift > 0.91) {
                 let label = match op {
                     Op::Dock(id) => APPS[id],
-                    Op::Search => "검색",
-                    Op::Overview(_) => "작업 공간",
-                    Op::Inbox => "알림 센터",
                     _ => "대시보드",
                 };
                 let width = label.chars().count() as f32 * 12. + 22.;
@@ -234,10 +222,6 @@ impl Desktop {
                     "음악 큐레이션 열기",
                     "프로필 열기",
                     "포트폴리오 열기",
-                    "타임라인 열기",
-                    "작업 공간 한눈에 보기",
-                    "통합 검색",
-                    "알림 센터",
                 ][if let Op::Dock(id) = op { id + 1 } else { i }],
             );
         }

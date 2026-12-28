@@ -22,6 +22,10 @@ impl Default for Finish {
     }
 }
 impl Finish {
+    // Keep the stored ten-app permutation compatible with existing sessions and themes.
+    fn dock_indices(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..N).filter(|&i| self.order[i] != TIMELINE)
+    }
     pub fn valid(&self) -> bool {
         let mut ids = self.order;
         ids.sort_unstable();
@@ -93,22 +97,19 @@ impl Desktop {
 }
 impl Desktop {
     pub(super) fn dock_order(&self) -> [Op; DOCK.len()] {
-        DOCK.map(|o| {
-            if let Op::Dock(i) = o {
-                Op::Dock(self.personal.finish.order[i])
-            } else {
-                o
-            }
-        })
+        let finish = &self.personal.finish;
+        let mut order = DOCK;
+        for (slot, i) in order[1..].iter_mut().zip(finish.dock_indices()) {
+            *slot = Op::Dock(finish.order[i]);
+        }
+        order
     }
     pub(super) fn dock_slot(&self, id: usize) -> usize {
-        1 + self
-            .personal
-            .finish
-            .order
+        // Apps launched from the dashboard animate toward its ribbon.
+        self.dock_order()
             .iter()
-            .position(|&i| i == id)
-            .unwrap_or(id)
+            .position(|&op| op == Op::Dock(id))
+            .unwrap_or(0)
     }
     pub(super) fn apply_finish(&mut self) {
         let f = &self.personal.finish;
@@ -400,16 +401,17 @@ impl Desktop {
             false,
             t,
         );
-        let cols = if a.w >= 770. { 10 } else { 5 };
+        let cols = if a.w >= 770. { DOCK.len() - 1 } else { 5 };
         let dx = a.w / cols as f32;
-        let dy = ((a.bottom() - y - head) / N.div_ceil(cols) as f32).clamp(20., 96.);
+        let dy = ((a.bottom() - y - head) / (DOCK.len() - 1).div_ceil(cols) as f32).clamp(20., 96.);
         let labels = dy > 64. && dx > 51.;
         let size = (dy - if labels { 28. } else { 5. }).min(dx - 8.).min(46.);
-        for i in 0..N {
-            let id = self.personal.finish.order[i];
+        let finish = self.personal.finish.clone();
+        for (slot, i) in finish.dock_indices().enumerate() {
+            let id = finish.order[i];
             let b = r(
-                a.x + (i % cols) as f32 * dx,
-                y + head + (i / cols) as f32 * dy,
+                a.x + (slot % cols) as f32 * dx,
+                y + head + (slot / cols) as f32 * dy,
                 dx - 4.,
                 dy - 2.,
             );
@@ -440,7 +442,6 @@ impl Desktop {
                         "음악",
                         "프로필",
                         "프로젝트",
-                        "활동",
                     ][id],
                     11.,
                     t.ink,
@@ -525,15 +526,29 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn legacy_timeline_position_is_skipped_without_reordering_other_apps() {
+        let mut os = Desktop::new("/", &[], false);
+        os.personal.finish.order.swap(0, TIMELINE);
+        assert!(os.personal.finish.valid());
+        assert_eq!(os.dock_slot(TIMELINE), 0);
+        assert_eq!(os.dock_slot(READER), 1);
+        assert_eq!(os.dock_slot(FILES), 9);
+        os.personal_action(Swap(1));
+        os.personal_action(Swap(9));
+        assert_eq!(os.dock_slot(FILES), 1);
+        assert_eq!(os.dock_slot(READER), 9);
+        assert_eq!(os.dock_slot(TERM), 2);
+    }
+    #[test]
     fn saved_theme_restores_renderer_and_app_positions() {
         let mut os = Desktop::new("/", &[], false);
-        for a in [Tint(2), Blur(2), Swap(0), Swap(9), Save, Reset] {
+        for a in [Tint(2), Blur(2), Swap(0), Swap(PROJECTS), Save, Reset] {
             os.personal_action(a);
         }
         assert_eq!(os.dock_slot(FILES), 1);
         os.personal_action(Apply);
-        assert_eq!(os.dock_order()[1], Op::Dock(TIMELINE));
-        assert_eq!(os.dock_slot(FILES), 10);
+        assert_eq!(os.dock_order()[1], Op::Dock(PROJECTS));
+        assert_eq!(os.dock_slot(FILES), 9);
         assert_eq!((os.canvas.tint, os.canvas.blur), (64, 18.));
         let mut bad = os.personal.finish.clone();
         bad.order[1] = bad.order[0];
