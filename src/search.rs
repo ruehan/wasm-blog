@@ -365,6 +365,7 @@ impl Desktop {
             h,
         );
         self.frosted(panel, 24.);
+        self.canvas.alpha(panel, 24., t.bg, 135);
         self.add(None, panel, Op::Body, "");
         let a = panel.inset(13.);
         let bar = r(a.x, a.y, a.w, 50.);

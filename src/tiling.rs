@@ -44,7 +44,7 @@ impl Plan {
                     TIMELINE => 300.,
                     _ => 340.,
                 },
-                266.,
+                min_height(*id),
             );
         }
         let mid = middle(ids);

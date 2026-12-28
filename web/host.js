@@ -27,15 +27,17 @@ input.onpaste = (e) => {
     os.key(ch, false);
   wake();
 };
-input.oninput = (event) => {
-  if (event.isComposing) return;
+function commitInput() {
+  if (!input.value) return;
   for (const ch of input.value) os.key(ch, false);
   input.value = "";
   wake();
+}
+input.oninput = (event) => {
+  if (!event.isComposing) commitInput();
 };
-input.oncompositionend = () => {
-  if (input.value) input.oninput({ isComposing: false });
-};
+// Chromium can send the final input while isComposing is still true.
+input.addEventListener("compositionend", commitInput);
 input.onbeforeinput = (event) => {
   if (!event.isComposing && event.inputType === "deleteContentBackward") {
     event.preventDefault();
@@ -242,6 +244,7 @@ function controls() {
       };
       button.onclick = () => {
         os.activate(i);
+        syncKeyboard();
         openLink();
         wake();
       };
@@ -454,6 +457,8 @@ function endContact(e,cancel) {
 }
 root.onpointerdown = (e) => {
   if(e.pointerType==="touch"){
+    // A compatibility mousedown after pointerup would blur the IME bridge.
+    e.preventDefault();
     contacts.set(e.pointerId,point(e));
     root.setPointerCapture(e.pointerId);
     if(contacts.size>=2){

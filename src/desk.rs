@@ -420,7 +420,7 @@ impl Desktop {
             );
         }
         for (i, (p, b)) in cells.into_iter().enumerate() {
-            if p != self.desk.page {
+            if p != self.desk.page || (!editing && self.wm.overlaps_window(b)) {
                 continue;
             }
             let k = self.desk.layout.items[i].kind;

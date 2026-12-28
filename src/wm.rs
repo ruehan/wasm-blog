@@ -47,9 +47,9 @@ impl Rect {
     pub fn inset(self, d: f32) -> Rect {
         r(self.x + d, self.y + d, self.w - 2. * d, self.h - 2. * d)
     }
-    fn fit(self, desk: Rect, min: f32) -> Rect {
-        let w = self.w.max(min).min(desk.w);
-        let h = self.h.max(266.).min(desk.h);
+    fn fit(self, desk: Rect, id: usize) -> Rect {
+        let w = self.w.max(min_width(id)).min(desk.w);
+        let h = self.h.max(min_height(id)).min(desk.h);
         r(
             self.x.clamp(desk.x, (desk.right() - w).max(desk.x)),
             self.y.clamp(desk.y, (desk.bottom() - h).max(desk.y)),
@@ -311,7 +311,7 @@ impl Manager {
             a.free = if a.free.w == 0. || (changed && (a.state == State::Closed || i >= MONITOR)) {
                 let width = [
                     865_f32,
-                    800.,
+                    920.,
                     1000.,
                     890.,
                     (w * 0.82).max(660.),
@@ -346,7 +346,7 @@ impl Manager {
             } else {
                 a.free
             }
-            .fit(desk, min_width(i));
+            .fit(desk, i);
             if !self.open(i) {
                 self.windows[i].pos = Rect::default();
             }
@@ -367,6 +367,13 @@ impl Manager {
     }
     pub fn open(&self, i: usize) -> bool {
         self.windows[i].state == State::Open && self.windows[i].space == self.space
+    }
+    pub fn overlaps_window(&self, b: Rect) -> bool {
+        self.layout
+            .tiles
+            .iter()
+            .flatten()
+            .any(|a| a.x < b.right() && a.right() > b.x && a.y < b.bottom() && a.bottom() > b.y)
     }
     pub fn visible(&self, i: usize) -> bool {
         self.layout.tiles[i].is_some()
@@ -451,7 +458,11 @@ impl Manager {
                 ids.retain(|&i| i != oldest);
             }
             if let Some(&i) = ids.first() {
-                layout.tiles[i] = Some(self.windows[i].free);
+                layout.tiles[i] = Some(if desk.h > desk.w && matches!(i, READER | GALLERY) {
+                    desk
+                } else {
+                    self.windows[i].free
+                });
             }
         } else {
             for (i, win) in self.windows.iter().enumerate() {
@@ -674,7 +685,7 @@ impl Manager {
                         a.w = (a.w + dx).min(desk.right() - a.x);
                     }
                     if mask & TOP != 0 {
-                        let k = dy.clamp(desk.y - a.y, (a.h - 266.).max(0.));
+                        let k = dy.clamp(desk.y - a.y, (a.h - min_height(i)).max(0.));
                         a.y += k;
                         a.h -= k;
                     }
@@ -684,7 +695,7 @@ impl Manager {
                 }
                 _ => {}
             }
-            self.windows[i].free = a.fit(desk, min_width(i));
+            self.windows[i].free = a.fit(desk, i);
         }
         self.reflow();
         self.tick(1.);
@@ -704,6 +715,13 @@ impl Manager {
             self.places[self.space].swap(d.id, target);
         }
         self.reflow();
+    }
+}
+pub(super) fn min_height(id: usize) -> f32 {
+    match id {
+        READER => 350.,
+        GALLERY => 324.,
+        _ => 266.,
     }
 }
 fn min_width(i: usize) -> f32 {
@@ -736,6 +754,28 @@ mod tests {
         m.show(READER);
         m.size(1200., 800.);
         m
+    }
+    #[test]
+    fn portrait_reader_and_gallery_use_available_space_and_keep_usable_heights() {
+        let mut m = Manager::new();
+        m.size(768., 1024.);
+        m.show(READER);
+        assert_eq!(m.layout.tiles[READER], Some(m.screen));
+        m.show(GALLERY);
+        assert!(!m.dividers()[0].unwrap().vertical);
+        for dy in [-1200., 1200.] {
+            m.begin(GALLERY, Op::Split(0, false), 0., 0.);
+            m.update(0., dy);
+            m.end(false);
+            for id in [READER, GALLERY] {
+                assert!(m.layout.tiles[id].unwrap().h >= min_height(id));
+            }
+        }
+        m.hide(READER, false);
+        assert_eq!(m.layout.tiles[GALLERY], Some(m.screen));
+        assert!(m.overlaps_window(m.screen));
+        m.hide(GALLERY, false);
+        assert!(!m.overlaps_window(m.screen));
     }
     #[test]
     fn monocle_survives_session_and_preserves_splits() {

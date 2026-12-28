@@ -13,6 +13,7 @@ pub enum Action {
 #[derive(Default)]
 pub(super) struct Reading {
     pub focus: bool,
+    pub viewport: f32,
     pub options: bool,
     pub size: i8,
     leading: i8,
@@ -80,8 +81,7 @@ impl Desktop {
             "Home" => self.scroll_by(-self.limit),
             "End" => self.scroll_by(self.limit),
             "PageDown" | "PageUp" => self.scroll_by(
-                (self.wm.windows[READER].pos.h - 233.).max(36.)
-                    * if key == "PageDown" { 1. } else { -1. },
+                (self.reading.viewport - 28.).max(1.) * if key == "PageDown" { 1. } else { -1. },
             ),
             _ => return false,
         }

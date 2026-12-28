@@ -453,6 +453,10 @@ mod tests {
         choose(&mut app, Op::Jump(None));
         assert_eq!(app.scroll[0], 0.);
         assert!(app.controls.iter().any(|h| h.op == Op::Outline));
+        app.resize(768., 1024., 1.);
+        app.frame(35.);
+        assert!(app.controls.iter().any(|h| h.op == Op::Outline));
+        assert!(!app.controls.iter().any(|h| h.op == Op::Jump(Some(idx))));
         app.resize(1440., 900., 1.);
         app.wm.maximize(READER);
         app.frame(50.);

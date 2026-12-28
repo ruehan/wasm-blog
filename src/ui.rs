@@ -259,23 +259,6 @@ impl Desktop {
         if active {
             self.canvas.shadow(frame, WINDOW_RADIUS);
         }
-        let over_widget = self.hits.iter().any(|hit| {
-            hit.win.is_none()
-                && hit.area.y < header.bottom()
-                && hit.area.bottom() > header.y
-                && hit.area.right() > header.x
-                && hit.area.x < header.right()
-                && !matches!(hit.op, Op::Body | Op::None)
-        });
-        let overlap = over_widget
-            || self.wm.order.iter().take_while(|&&j| j != i).any(|&j| {
-                let b = self.wm.windows[j].pos;
-                self.wm.visible(j)
-                    && header.y < b.bottom()
-                    && header.bottom() > b.y
-                    && header.x < b.right()
-                    && header.right() > b.x
-            });
         let share = self.share_url(i).is_some();
         let solo = self.wm.solo() && !self.wm.mobile && active;
         let mode_width = if solo {
@@ -286,9 +269,13 @@ impl Desktop {
             0.
         };
         let c = &mut self.canvas;
-        if overlap {
-            c.glass(r(x, y + 4., width, 40.), 17., 0x274860, 209);
-        }
+        // Keep white controls legible even on bright photos and overlapping windows.
+        c.glass(
+            r(x, y + 4., width, 40.),
+            17.,
+            if active { 0x153650 } else { 0x34465b },
+            if active { 184 } else { 160 },
+        );
         c.glass(
             frame,
             WINDOW_RADIUS,
@@ -546,26 +533,25 @@ impl Desktop {
             .blocks
             .iter()
             .any(|b| matches!(b.style, Style::Heading));
-        let sidebar = toc && !self.reading.focus && a.w >= 700. && a.h >= 330.;
+        let rail_width = (a.w * 0.26).clamp(204., 264.);
+        let sidebar =
+            toc && !self.reading.focus && a.w - 56. - rail_width - 32. >= 520. && a.h >= 500.;
         let pad = if sidebar {
             28.
         } else {
-            (a.w * 0.064).clamp(19., 50.)
+            (a.w * 0.05).clamp(16., 40.)
         };
-        let rail = if sidebar {
-            (a.w * 0.28).clamp(204., 264.)
-        } else {
-            0.
-        };
+        let rail = if sidebar { rail_width } else { 0. };
         let gap = if sidebar { 32. } else { 0. };
         let inner = (a.w - 2. * pad - rail - gap).min(735.);
         let x = a.x + (a.w - inner - rail - gap) * 0.5;
         if sidebar {
             self.notes.choosing = false;
         }
-        let y = a.y + if a.h < 420. { 60. } else { 74. };
+        let compact = a.h < 500.;
+        let y = a.y + if compact { 61. } else { 74. };
         let pinned = self.marks[i];
-        let b = r(x + inner - 34., y - 4., 36., 36.);
+        let b = r(x + inner - 40., y - 6., 42., 42.);
         self.add(
             Some(READER),
             b,
@@ -580,7 +566,7 @@ impl Desktop {
             self.canvas.panel(b, 10., t.hover);
         }
         if toc && !sidebar {
-            let button = r(b.x - 77., b.y, 74., 36.);
+            let button = r(b.x - 77., b.y, 74., b.h);
             let fill = if self.hot(Op::Outline) || self.notes.choosing {
                 t.selected
             } else {
@@ -588,12 +574,12 @@ impl Desktop {
             };
             self.canvas.panel(button, 11., fill);
             for d in [-5., 0., 5.] {
-                let y = button.y + 18. + d;
+                let y = button.y + b.h / 2. + d;
                 self.canvas
                     .line(&[(button.x + 12., y), (button.x + 25., y)], 1.5, t.ink);
             }
             self.canvas.center(
-                r(button.x + 26., button.y, 44., 36.),
+                r(button.x + 26., button.y, 44., b.h),
                 if self.notes.choosing {
                     "닫기"
                 } else {
@@ -616,14 +602,14 @@ impl Desktop {
         }
         let tools = b.x - if toc && !sidebar { 77. } else { 0. };
         self.read_button(
-            r(tools - 47., b.y, 43., 36.),
+            r(tools - 47., b.y, 43., b.h),
             reading::Action::Options,
             "Aa",
             "읽기 설정",
             t,
         );
         self.read_button(
-            r(tools - 101., b.y, 50., 36.),
+            r(tools - 101., b.y, 50., b.h),
             reading::Action::Focus,
             if self.reading.focus {
                 "종료"
@@ -640,30 +626,50 @@ impl Desktop {
         let c = &mut self.canvas;
         bookmark(
             c,
-            b.x + 18.,
-            b.y + 18.,
+            b.x + b.w / 2.,
+            b.y + b.h / 2.,
             if pinned { t.accent } else { t.muted },
             pinned,
         );
+        let title_space = tools - 110. - x;
+        let inline = compact && title_space >= 320.;
+        let post = &self.posts[i];
         c.title_line(
-            r(x, y, (tools - 105. - x).max(0.), 25.),
-            &self.posts[i].meta,
-            SMALL,
+            if inline {
+                r(x, b.y - 1., title_space, 17.)
+            } else {
+                r(x, y, title_space, 30.)
+            },
+            if title_space < 120. {
+                &post.tag
+            } else {
+                &post.meta
+            },
+            if inline { 12. } else { SMALL },
             t.accent,
             true,
         );
         self.notes.headings.clear();
-        let size = (inner / 12.).clamp(18., 30.);
+        let size = if compact {
+            21.
+        } else {
+            (inner / 12.).clamp(18., 30.)
+        };
         c.title_line(
-            r(x, y + 26., inner, 43.),
+            if inline {
+                r(x, b.y + 17., title_space, 28.)
+            } else {
+                r(x, y + 33., inner, 40.)
+            },
             &self.posts[i].title,
             size,
             t.ink,
             true,
         );
-        let top = y + 79.;
+        let top = y + if inline { 47. } else { 79. };
         let footer = a.bottom() - 52.;
         let available = (footer - top - 10.).max(1.);
+        self.reading.viewport = available;
         let fs = (if inner < 380. { 15. } else { 16. }) + self.reading.size as f32;
         let mut used = 0.;
         for (idx, block) in self.posts[i].blocks.iter().enumerate() {
@@ -836,14 +842,14 @@ impl Desktop {
                 100
             };
             c.center(
-                r(x + inner * 0.5 + 44., footer + 6., 56., 36.),
+                r(x + inner * 0.5 + 44., footer + 5., 56., 42.),
                 &format!("{percent}%"),
                 12.,
                 t.muted,
                 true,
             );
         }
-        let back = r(x + inner * 0.5 - 40., footer + 6., 80., 36.);
+        let back = r(x + inner * 0.5 - 40., footer + 5., 80., 42.);
         self.add(Some(READER), back, Op::Notes, "개발 글 목록");
         let fill = if self.hot(Op::Notes) {
             t.selected
@@ -857,9 +863,9 @@ impl Desktop {
             let label = if prev { "이전 글" } else { "다음 글" };
             let a = r(
                 if prev { x - 6. } else { x + inner - 80. },
-                footer + 7.,
+                footer + 5.,
                 86.,
-                34.,
+                42.,
             );
             self.add(Some(READER), a, Op::Cycle(n), label);
             if self.hot(Op::Cycle(n)) {
@@ -868,7 +874,7 @@ impl Desktop {
             chevron(
                 &mut self.canvas,
                 a.x + if prev { 14. } else { 72. },
-                a.y + 17.,
+                a.y + a.h * 0.5,
                 n as f32,
                 t.muted,
             );
@@ -882,7 +888,7 @@ impl Desktop {
             } else {
                 x + inner - w
             };
-            let start = if sidebar { y } else { y + 38. };
+            let start = if sidebar { y } else { b.bottom() + 4. };
             let header = if sidebar { 44. } else { 8. };
             let h = (header + rows * 44. + 10.).min(a.bottom() - start - 14.);
             let panel = r(left, start, w, h);
@@ -909,7 +915,10 @@ impl Desktop {
             self.note_choices(r(left + 8., start + header, w - 16., h - header - 8.), t);
         }
         if self.reading.options {
-            self.read_options(r(x, y + 36., inner, a.bottom() - y - 38.), t);
+            self.read_options(
+                r(x, b.bottom() + 4., inner, a.bottom() - b.bottom() - 6.),
+                t,
+            );
         }
     }
 
