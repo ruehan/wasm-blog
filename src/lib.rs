@@ -19,6 +19,7 @@ mod quick;
 mod share;
 mod storage;
 mod studio;
+mod toast;
 #[derive(Default)]
 struct Notes {
     index: bool,
@@ -112,6 +113,7 @@ pub struct Desktop {
     player: player::Player,
     personal: personal::Personal,
     share: share::Share,
+    toast: toast::Toast,
     timeline: timeline::Timeline,
     diagnostics: diagnostics::Diagnostics,
     monitor: monitor::Monitor,
@@ -198,6 +200,7 @@ impl Desktop {
             player: Default::default(),
             personal: personal::Personal::load(),
             share: Default::default(),
+            toast: Default::default(),
             timeline: Default::default(),
             diagnostics: Default::default(),
             monitor: Default::default(),
@@ -290,7 +293,12 @@ impl Desktop {
             .is_some_and(|start| (self.minutes + 1440 - start) % 1440 >= 25)
         {
             self.focus_start = None;
-            self.session_notice(PREFS, "25분 집중을 마쳤습니다", Op::Menu(2));
+            self.session_notice(
+                toast::Kind::Info,
+                PREFS,
+                "25분 집중을 마쳤습니다",
+                Op::Menu(2),
+            );
         }
         self.date = format!(
             "{month}월 {day}일  {}",
@@ -353,7 +361,9 @@ impl Desktop {
         let rate = if self.wm.motion { step } else { 1. };
         self.tick_shell(dt);
         self.tick_preview(dt);
-        let feedback = self.tick_feedback(dt);
+        let was_visible = self.toast.visible();
+        self.animating |= self.toast.tick(dt, self.wm.motion);
+        let feedback = self.tick_feedback(dt) || was_visible || self.toast.visible();
         for (i, op) in self.dock_order().iter().enumerate() {
             let target = if self.wm.motion
                 && matches!(self.menu, 0 | 5)
@@ -1255,13 +1265,35 @@ impl Desktop {
             0 => {
                 self.dark = !self.dark;
                 self.palette = usize::from(self.dark);
+                self.notify(
+                    toast::Kind::Info,
+                    if self.dark {
+                        "다크 모드를 켰습니다"
+                    } else {
+                        "다크 모드를 껐습니다"
+                    },
+                );
             }
-            1 => self.wm.motion = !self.wm.motion,
+            1 => {
+                self.wm.motion = !self.wm.motion;
+                self.notify(
+                    toast::Kind::Info,
+                    if self.wm.motion {
+                        "동작 효과를 켰습니다"
+                    } else {
+                        "동작 효과를 껐습니다"
+                    },
+                );
+            }
             2 => self.wm.tile(),
             _ => {
                 self.wallpaper = (self.wallpaper + 1) % wallpaper::NAMES.len();
                 self.explorer.reset_wallpaper();
                 self.canvas.set_wallpaper(self.wallpaper);
+                self.notify(
+                    toast::Kind::Info,
+                    &format!("배경화면 변경 · {}", wallpaper::NAMES[self.wallpaper]),
+                );
             }
         }
     }
@@ -1489,8 +1521,15 @@ impl Desktop {
                 self.palette = i;
                 self.dark = matches!(i, 1 | 2 | 3 | 4 | 10);
                 self.accent = design::PALETTES[i].3;
+                self.notify(
+                    toast::Kind::Info,
+                    &format!("{} 테마를 적용했습니다", design::PALETTES[i].0),
+                );
             }
-            Op::Accent(i) => self.accent = i,
+            Op::Accent(i) => {
+                self.accent = i;
+                self.notify(toast::Kind::Info, "강조 색상을 변경했습니다");
+            }
             Op::Shortcuts => self.shortcuts = !self.shortcuts,
             Op::Calendar => {
                 self.menu = 4;

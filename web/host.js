@@ -260,7 +260,19 @@ function controls() {
     });
   }
 }
-let saveTimer;
+let saveTimer, toastTimer, toastId = 0;
+const statusLine = root.querySelector('[role="status"]');
+function syncToast() {
+  const id = os.toast_id();
+  if (id === toastId) return;
+  toastId = id;
+  clearTimeout(toastTimer);
+  statusLine.textContent = id ? os.toast_text() : "";
+  if (id) toastTimer = setTimeout(() => {
+    os.dismiss_toast(id);
+    wake();
+  }, os.toast_delay());
+}
 function saveSession() {
   clearTimeout(saveTimer);
   if (display) os.save_session();
@@ -269,6 +281,7 @@ function draw(now) {
   scheduled = false;
   if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
+    syncToast();
     mediaCommand();
     const level = os.brightness();
     const filter = level === 100 ? "" : `brightness(${level}%)`;
@@ -388,8 +401,8 @@ function openLink() {
   mediaCommand();
   const code = os.take_code();
   if(code){
-    const manual = () => {os.reset_copy();window.prompt("코드 복사",code);wake();};
-    if(navigator.clipboard) navigator.clipboard.writeText(code).catch(manual);
+    const manual = () => {os.reset_copy();os.code_result(false);window.prompt("코드 복사",code);wake();};
+    if(navigator.clipboard) navigator.clipboard.writeText(code).then(() => { os.code_result(true); wake(); }, manual);
     else manual();
     clearTimeout(codeTimer);
     codeTimer=setTimeout(()=>{os.reset_copy();wake();},1600);
@@ -409,14 +422,20 @@ function openLink() {
   }
   const mix = os.take_mix_export();
   if (mix) {
-    const file = URL.createObjectURL(
-      new Blob([mix], { type: "application/json" }),
-    );
-    const a = document.createElement("a");
-    a.href = file;
-    a.download = "curation.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(file), 1000);
+    let file;
+    try {
+      file = URL.createObjectURL(new Blob([mix], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = file;
+      a.download = "curation.json";
+      a.click();
+      os.export_result(true);
+    } catch {
+      os.export_result(false);
+    } finally {
+      if (file) setTimeout(() => URL.revokeObjectURL(file), 1000);
+      wake();
+    }
   }
   const url = os.take_link();
   if (url) window.open(url, "_blank", "noopener,noreferrer");

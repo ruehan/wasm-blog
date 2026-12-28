@@ -24,6 +24,7 @@ pub(super) fn padlock(c: &mut Canvas, x: f32, y: f32, color: u32) {
 
 impl Desktop {
     pub(super) fn lock_screen(&mut self) {
+        self.toast = Default::default();
         self.lock = Screen {
             active: true,
             ..Default::default()

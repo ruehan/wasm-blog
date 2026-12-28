@@ -106,6 +106,13 @@ impl Desktop {
         std::mem::take(&mut self.share.pending)
     }
     pub fn copy_result(&mut self, path: &str, ok: bool) {
+        if !path.is_empty() {
+            if ok {
+                self.notify(toast::Kind::Success, "링크를 복사했습니다");
+            } else {
+                self.notify(toast::Kind::Error, "링크를 자동으로 복사할 수 없습니다");
+            }
+        }
         self.share.feedback = (0..N)
             .find(|&i| self.share_url(i) == Some(path.split('#').next().unwrap_or_default()))
             .map(|i| (i, ok));

@@ -59,7 +59,7 @@ struct Entry {
 pub(super) struct Inbox {
     entries: Vec<Entry>,
     only_unread: bool,
-    quiet: bool,
+    pub(super) quiet: bool,
     selected: usize,
     previous: u8,
     failed: bool,
@@ -228,7 +228,7 @@ impl Desktop {
             inbox.failed = !storage::write(KEY, &snapshot);
         }
     }
-    pub(super) fn session_notice(&mut self, icon: usize, title: &str, op: Op) {
+    pub(super) fn session_notice(&mut self, kind: toast::Kind, icon: usize, title: &str, op: Op) {
         let inbox = &mut self.inbox;
         let key = format!("session:{icon}");
         inbox.entries.retain(|e| e.state.source.key != key);
@@ -244,6 +244,7 @@ impl Desktop {
         entry.state.unread = true;
         inbox.entries.insert(0, entry);
         inbox.selected = 0;
+        self.notify(kind, title);
         self.invalidate();
     }
     pub(super) fn notice_badge(&mut self, b: Rect) {
@@ -562,8 +563,8 @@ mod tests {
     fn session_events_are_private_and_not_persisted() {
         let mut os = Desktop::new("/", &[], true);
         let before = os.inbox.snapshot();
-        os.session_notice(MUSIC, "재생 종료", Op::Launch(MUSIC));
-        os.session_notice(MUSIC, "재생 오류", Op::Launch(MUSIC));
+        os.session_notice(toast::Kind::Info, MUSIC, "재생 종료", Op::Launch(MUSIC));
+        os.session_notice(toast::Kind::Info, MUSIC, "재생 오류", Op::Launch(MUSIC));
         assert_eq!(os.inbox.unread(), 1);
         assert_eq!(before, os.inbox.snapshot());
         os.inbox.quiet = true;

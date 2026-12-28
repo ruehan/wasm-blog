@@ -45,6 +45,10 @@ impl Desktop {
         self.hover == Some(op) || self.focus == Some(op)
     }
     pub(super) fn draw(&mut self) {
+        self.draw_scene();
+        self.draw_toast();
+    }
+    fn draw_scene(&mut self) {
         self.hits.clear();
         self.controls.clear();
         let (w, h) = (self.wm.w, self.wm.h);
