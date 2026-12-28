@@ -351,20 +351,28 @@ function renderer(device, ctx, format) {
         (h * s) / height,
         opacity,
       ]);
+      // Only glass samples the layers behind it. A changing desktop must
+      // not invalidate opaque surfaces, text, or split handles.
+      const changed = !same(l.batch, batch);
+      if (changed) {
+        l.glass = false;
+        for (let k = 5; k < batch.length; k += 12) {
+          if (batch[k] === 7) { l.glass = true; break; }
+        }
+      }
       if (
-        l.blurSize !== blurSize ||
+        (l.glass && (l.blurSize !== blurSize || l.background !== background)) ||
         l.x !== x ||
         l.y !== y ||
-        l.background !== background ||
-        !same(l.batch, batch)
+        changed
       ) {
         l.blurSize = blurSize;
         l.x = x;
         l.y = y;
-        l.batch = batch.slice();
+        if (changed) l.batch = batch.slice();
         l.background = background;
         l.serial = ++serial;
-        if (visible.length) {
+        if (l.glass && visible.length) {
           blit(
             encoder,
             small,
@@ -407,7 +415,7 @@ function renderer(device, ctx, format) {
         flush(last);
         p.end();
       }
-      background += "/" + l.serial;
+      background += "/" + [l.serial, s, dx, dy, opacity].join(",");
       visible.push(l);
     }
     for (const [id, l] of layers)

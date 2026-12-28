@@ -155,7 +155,8 @@ impl Desktop {
                 };
                 let g = div.area;
                 let op = Op::Split(idx, div.vertical);
-                self.gpu_layer(N + 4 + idx, g);
+                let resizing = self.pressed == Some(op);
+                self.gpu_layer(N + 4 + idx, if resizing { g.inset(-48.) } else { g });
                 let touch = if div.vertical {
                     r(g.x - 4., g.y, g.w + 8., g.h)
                 } else {
@@ -171,6 +172,18 @@ impl Desktop {
                 };
                 self.canvas
                     .alpha(bar, 2., WHITE, if active { 255 } else { 142 });
+                if resizing {
+                    let ratio = (100. * div.offset / div.span).round() as i32;
+                    let badge = r(g.x + g.w * 0.5 - 43., g.y + g.h * 0.5 - 15., 86., 30.);
+                    self.canvas.alpha(badge, 15., 0x142637, 240);
+                    self.canvas.center(
+                        badge,
+                        &format!("{ratio} : {}", 100 - ratio),
+                        13.,
+                        WHITE,
+                        true,
+                    );
+                }
             }
         }
         if let Some((source, target)) = self.wm.swap_preview() {
@@ -264,6 +277,14 @@ impl Desktop {
                     && header.right() > b.x
             });
         let share = self.share_url(i).is_some();
+        let solo = self.wm.solo() && !self.wm.mobile && active;
+        let mode_width = if solo {
+            158.
+        } else if self.wm.tiled && active && width >= 336. && !self.wm.mobile {
+            44.
+        } else {
+            0.
+        };
         let c = &mut self.canvas;
         if overlap {
             c.glass(r(x, y + 4., width, 40.), 17., 0x274860, 209);
@@ -296,7 +317,7 @@ impl Desktop {
             r(
                 x + 46.,
                 y + 2.,
-                width - if share { 213. } else { 180. },
+                width - mode_width - if share { 213. } else { 180. },
                 48.,
             ),
             title,
@@ -304,6 +325,46 @@ impl Desktop {
             WHITE,
             false,
         );
+        if mode_width > 0. {
+            let left = a.right() - if share { 166. } else { 126. } - mode_width;
+            let b = r(left, y + 7., mode_width - 4., 36.);
+            if solo {
+                let count = (0..N).filter(|&id| self.wm.open(id)).count();
+                let index = (0..i).filter(|&id| self.wm.open(id)).count() + 1;
+                self.canvas.alpha(b, 18., 0x102a42, 144);
+                for (forward, symbol, label) in [(false, "‹", "이전 창"), (true, "›", "다음 창")]
+                {
+                    let arrow = r(if forward { b.right() - 38. } else { left }, b.y, 38., 36.);
+                    let op = Op::CycleWindow(forward);
+                    if self.hot(op) {
+                        self.canvas.alpha(arrow, 18., WHITE, 44);
+                    }
+                    self.canvas.center(arrow, symbol, 22., WHITE, false);
+                    self.add(Some(i), arrow, op, label);
+                }
+                let mid = r(left + 38., b.y, b.w - 76., 36.);
+                self.canvas
+                    .center(mid, &format!("분할  {index}/{count}"), 12., WHITE, true);
+                self.add(Some(i), mid, Op::Monocle, "모노클 종료");
+            } else {
+                if self.hot(Op::Monocle) {
+                    self.canvas.alpha(b, 11., WHITE, 64);
+                }
+                let cx = left + 20.;
+                let cy = y + 25.;
+                for dx in [-1., 1.] {
+                    stroke(
+                        &mut self.canvas,
+                        cx,
+                        cy,
+                        &[(dx * 4., -6.), (dx * 9., -6.), (dx * 9., 6.), (dx * 4., 6.)],
+                        WHITE,
+                    );
+                }
+                self.canvas.circle(cx, cy, 2.6, WHITE);
+                self.add(Some(i), b, Op::Monocle, "모노클 모드");
+            }
+        }
         if share {
             let bx = a.right() - if self.wm.mobile { 124. } else { 166. };
             let b = r(bx, y + 6., 40., 38.);

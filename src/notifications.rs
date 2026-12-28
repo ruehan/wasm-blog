@@ -13,6 +13,7 @@ pub enum Action {
     Open(usize),
     Filter,
     ReadAll,
+    Quiet,
     Page(i32),
 }
 
@@ -58,6 +59,7 @@ struct Entry {
 pub(super) struct Inbox {
     entries: Vec<Entry>,
     only_unread: bool,
+    quiet: bool,
     selected: usize,
     previous: u8,
     failed: bool,
@@ -65,6 +67,9 @@ pub(super) struct Inbox {
 }
 impl Inbox {
     pub(super) fn preview(&self, i: usize) -> Option<(usize, &str, &str, bool)> {
+        if self.quiet {
+            return None;
+        }
         self.entries
             .get(i)
             .map(|e| (e.icon, e.kind, e.title.as_str(), e.state.unread))
@@ -123,7 +128,15 @@ impl Inbox {
             .sort_by_key(|e| std::cmp::Reverse(e.state.generation));
     }
     fn snapshot(&self) -> String {
-        serde_json::to_string(&self.entries.iter().map(|e| &e.state).collect::<Vec<_>>()).unwrap()
+        serde_json::to_string(
+            &self
+                .entries
+                .iter()
+                .filter(|e| !e.state.source.key.starts_with("session:"))
+                .map(|e| &e.state)
+                .collect::<Vec<_>>(),
+        )
+        .unwrap()
     }
     fn save(&mut self) {
         self.failed = !storage::write(KEY, &self.snapshot());
@@ -207,6 +220,7 @@ impl Desktop {
                 Op::Board(dashboard::Action::Project(i)),
             );
         }
+        inbox.quiet = storage::read("galpi:quiet") == "1";
         let raw = storage::read(KEY);
         inbox.reconcile(&raw);
         let snapshot = inbox.snapshot();
@@ -214,7 +228,28 @@ impl Desktop {
             inbox.failed = !storage::write(KEY, &snapshot);
         }
     }
+    pub(super) fn session_notice(&mut self, icon: usize, title: &str, op: Op) {
+        let inbox = &mut self.inbox;
+        let key = format!("session:{icon}");
+        inbox.entries.retain(|e| e.state.source.key != key);
+        inbox.push(
+            Source::new(&key, &[]),
+            title,
+            if icon == MUSIC { "음악" } else { "시스템" },
+            &self.time,
+            icon,
+            op,
+        );
+        let mut entry = inbox.entries.pop().unwrap();
+        entry.state.unread = true;
+        inbox.entries.insert(0, entry);
+        inbox.selected = 0;
+        self.invalidate();
+    }
     pub(super) fn notice_badge(&mut self, b: Rect) {
+        if self.inbox.quiet {
+            return;
+        }
         let n = self.inbox.unread();
         if n == 0 {
             return;
@@ -284,6 +319,10 @@ impl Desktop {
                 inbox.only_unread = !inbox.only_unread;
                 inbox.selected = 0;
             }
+            Quiet => {
+                inbox.quiet = !inbox.quiet;
+                inbox.failed = !storage::write("galpi:quiet", if inbox.quiet { "1" } else { "0" });
+            }
             ReadAll => {
                 for e in &mut inbox.entries {
                     e.state.unread = false;
@@ -350,6 +389,31 @@ impl Desktop {
             self.canvas
                 .center(badge, &n.min(999).to_string(), 12., t.accent, true);
         }
+        let quiet = r(a.right() - 116., y, 76., 34.);
+        let muted = self.inbox.quiet;
+        self.canvas.alpha(
+            quiet,
+            15.,
+            if muted { t.accent } else { t.bg },
+            if muted { 240 } else { 165 },
+        );
+        self.canvas.center(
+            quiet,
+            "방해 금지",
+            12.,
+            if muted { WHITE } else { t.ink },
+            true,
+        );
+        self.add(
+            None,
+            quiet,
+            Op::Notice(Quiet),
+            if muted {
+                "방해 금지 해제"
+            } else {
+                "방해 금지 켜기"
+            },
+        );
         let close = r(a.right() - 34., y, 34., 34.);
         self.canvas.alpha(close, 17., t.bg, 177);
         for d in [-5., 5.] {
@@ -516,6 +580,18 @@ mod tests {
         }
         inbox.reconcile(raw);
         inbox
+    }
+    #[test]
+    fn session_events_are_private_and_not_persisted() {
+        let mut os = Desktop::new("/", &[], true);
+        let before = os.inbox.snapshot();
+        os.session_notice(MUSIC, "재생 종료", Op::Launch(MUSIC));
+        os.session_notice(MUSIC, "재생 오류", Op::Launch(MUSIC));
+        assert_eq!(os.inbox.unread(), 1);
+        assert_eq!(before, os.inbox.snapshot());
+        os.inbox.quiet = true;
+        assert!(os.inbox.preview(0).is_none());
+        assert_eq!(os.inbox.unread(), 1);
     }
     #[test]
     fn changes_survive_reorder_and_read_state_is_per_revision() {

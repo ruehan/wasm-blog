@@ -269,6 +269,20 @@ mod tests {
         Desktop::new("/", &volume, true)
     }
     #[test]
+    fn terminal_completes_and_matches_lines() {
+        let mut os = fixture();
+        os.launch(TERM);
+        os.terminal.line = "gre".into();
+        os.type_key("Tab");
+        assert_eq!(os.terminal.line, "grep ");
+        os.terminal.line.push_str("글 posts/dev/entry.md");
+        os.type_key("Enter");
+        assert_eq!(os.terminal.lines.last().unwrap(), "1: # 글");
+        os.terminal.line = "cat posts/dev/en".into();
+        os.type_key("Tab");
+        assert_eq!(os.terminal.line, "cat posts/dev/entry.md");
+    }
+    #[test]
     fn nested_paths_and_duplicate_titles() {
         let os = fixture();
         let v = &os.vfs;

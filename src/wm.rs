@@ -115,6 +115,8 @@ pub enum Op {
     Split(usize, bool),
     Min,
     Max,
+    Monocle,
+    CycleWindow(bool),
     Close,
     Pick(usize),
     Folder(usize),
@@ -227,8 +229,12 @@ pub struct Manager {
     pub space: usize,
     pub order: [usize; N],
     pub tiled: bool,
+    #[serde(default)]
+    monocle: [bool; 3],
     #[serde(skip)]
     layout: Layout,
+    #[serde(skip)]
+    motion_targets: [(Rect, f32); N],
     slots: [usize; N],
     // Each app points to its preferred slot in the original split tree.
     places: [[usize; N]; 3],
@@ -251,7 +257,9 @@ impl Manager {
             space: 1,
             order: std::array::from_fn(|i| i),
             tiled: true,
+            monocle: [false; 3],
             layout: Layout::default(),
+            motion_targets: Default::default(),
             slots: std::array::from_fn(|i| i),
             places: [std::array::from_fn(|i| i); 3],
             ratios: Default::default(),
@@ -350,6 +358,7 @@ impl Manager {
     }
     pub fn reset(&mut self) {
         self.tiled = true;
+        self.monocle = [false; 3];
         self.ratios = Default::default();
         self.places = [std::array::from_fn(|i| i); 3];
         for window in &mut self.windows {
@@ -405,7 +414,7 @@ impl Manager {
     fn reflow(&mut self) {
         let mut layout = Layout::default();
         let desk = self.screen;
-        if self.mobile || (self.tiled && self.windows[self.front].max) {
+        if self.mobile || self.solo() || (self.tiled && self.windows[self.front].max) {
             if self.open(self.front) {
                 layout.tiles[self.front] = Some(desk);
             }
@@ -461,10 +470,24 @@ impl Manager {
             let Some(dest) = self.layout.tiles[i] else {
                 continue;
             };
-            let factor = if !self.motion || self.drag.is_some() || self.windows[i].pos.w == 0. {
+            // Interpolate the remaining distance so a new target starts
+            // from the displayed rectangle, even midway through a swap.
+            let (target, phase) = &mut self.motion_targets[i];
+            if *target != dest {
+                *target = dest;
+                *phase = 0.;
+            }
+            let prev = *phase;
+            *phase = if !self.motion || self.drag.is_some() || self.windows[i].pos.w == 0. {
                 1.
             } else {
-                f
+                (prev + f).min(1.)
+            };
+            let remaining = |p: f32| (1. - p).powi(2) * (1. + 2. * p);
+            let factor = if *phase == 1. {
+                1.
+            } else {
+                1. - remaining(*phase) / remaining(prev)
             };
             more |= self.windows[i].pos.slide(dest, factor);
         }
@@ -525,7 +548,45 @@ impl Manager {
         }
         self.reflow();
     }
+    pub fn solo(&self) -> bool {
+        self.tiled && self.monocle[self.space]
+    }
+    pub fn toggle_monocle(&mut self) {
+        if !self.tiled || self.mobile {
+            return;
+        }
+        self.end(true);
+        self.monocle[self.space] = !self.monocle[self.space];
+        for win in &mut self.windows {
+            if win.space == self.space {
+                win.max = false;
+            }
+        }
+        self.reflow();
+    }
+    pub fn cycle_window(&mut self, forward: bool) {
+        self.end(true);
+        let step = if forward { 1 } else { N - 1 };
+        if let Some(i) = (1..N)
+            .map(|n| (self.front + n * step) % N)
+            .find(|&i| self.open(i))
+        {
+            self.show(i);
+        }
+    }
+    pub fn reset_split(&mut self, idx: usize) {
+        self.end(true);
+        if self.layout.dividers[idx].is_some() {
+            let count = self.layout.tiles.iter().flatten().count();
+            self.ratios[self.space][count][idx] = 0.;
+            self.reflow();
+        }
+    }
     pub fn maximize(&mut self, i: usize) {
+        if self.solo() {
+            self.toggle_monocle();
+            return;
+        }
         self.show(i);
         self.windows[i].max = !self.windows[i].max;
         self.reflow();
@@ -677,6 +738,49 @@ mod tests {
         m.show(READER);
         m.size(1200., 800.);
         m
+    }
+    #[test]
+    fn monocle_survives_session_and_preserves_splits() {
+        let mut m = manager();
+        let original = m.layout.tiles;
+        m.begin(READER, Op::Split(0, true), 0., 0.);
+        m.update(70., 0.);
+        m.end(false);
+        let adjusted = m.layout.tiles;
+        assert_ne!(adjusted, original);
+        m.toggle_monocle();
+        m.cycle_window(true);
+        assert_eq!(m.layout.tiles[FILES], Some(m.screen));
+        assert!(!m.visible(READER));
+        m.switch(2);
+        assert!(!m.solo());
+        let mut m: Manager = serde_json::from_str(&serde_json::to_string(&m).unwrap()).unwrap();
+        m.size(1200., 800.);
+        m.switch(1);
+        assert!(m.solo());
+        m.hide(FILES, false);
+        assert_eq!(m.layout.tiles[READER], Some(m.screen));
+        m.show(FILES);
+        m.toggle_monocle();
+        assert_eq!(adjusted, m.layout.tiles);
+        m.reset_split(0);
+        assert_eq!(original, m.layout.tiles);
+    }
+    #[test]
+    fn reflow_is_consistent_at_different_refresh_rates() {
+        let mut m = manager();
+        m.maximize(READER);
+        let mut fast = m.clone();
+        for _ in 0..6 {
+            m.tick(1. / (60. * 0.22));
+        }
+        for _ in 0..12 {
+            fast.tick(1. / (120. * 0.22));
+        }
+        assert!((m.windows[READER].pos.x - fast.windows[READER].pos.x).abs() < 0.01);
+        m.maximize(READER);
+        m.tick(1.);
+        assert_eq!(m.layout.tiles[READER], Some(m.windows[READER].pos));
     }
     #[test]
     fn tiling_fills_available_width_and_limits_both_sides() {

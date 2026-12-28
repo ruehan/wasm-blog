@@ -287,12 +287,14 @@ impl Desktop {
     }
     pub fn clock(&mut self, year: i32, month: u8, day: u8, hour: u8, minute: u8, weekday: usize) {
         self.calendar = (year, month, day, weekday % 7);
+        self.time = format!("{hour:02}:{minute:02}");
         self.minutes = hour as u32 * 60 + minute as u32;
         if self
             .focus_start
             .is_some_and(|start| (self.minutes + 1440 - start) % 1440 >= 25)
         {
             self.focus_start = None;
+            self.session_notice(PREFS, "25분 집중을 마쳤습니다", Op::Menu(2));
         }
         self.date = format!(
             "{month}월 {day}일  {}",
@@ -306,7 +308,6 @@ impl Desktop {
                 "토요일"
             ][weekday % 7]
         );
-        self.time = format!("{hour:02}:{minute:02}");
         self.invalidate();
     }
     fn invalidate(&mut self) {
@@ -347,7 +348,7 @@ impl Desktop {
             return true;
         }
         let step = 1. - (-dt / 44.).exp();
-        let layout = self.wm.tick(step);
+        let layout = self.wm.tick(dt / 220.);
         let old_lift = self.lift;
         let reuse = !self.dirty;
         let hover_only = self.scene.hover_only;
@@ -789,6 +790,12 @@ impl Desktop {
                     self.run(b);
                 }
             }
+            4 if matches!(op, Some(Op::Split(..))) => {
+                if let Some(Op::Split(idx, _)) = op {
+                    self.wm.reset_split(idx);
+                }
+                self.invalidate();
+            }
             4 if !self.wm.mobile && op == Some(Op::Move) => {
                 self.wm.maximize(self.wm.front);
                 self.invalidate();
@@ -832,6 +839,12 @@ impl Desktop {
                 self.invalidate();
             }
             return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if key == "Escape" && self.wm.dragging() {
+            self.wm.end(true);
+            self.pressed = None;
+            self.invalidate();
+            return true;
         }
         if !alt && self.diagnostic_input() && self.diagnostic_key(key) {
             return true;
@@ -938,15 +951,8 @@ impl Desktop {
             ("6", true) => self.launch(GALLERY),
             ("7", true) => self.launch(MUSIC),
             ("8", true) => self.launch(PROFILE),
-            ("[" | "]", true) => {
-                let step = if key == "[" { N - 1 } else { 1 };
-                if let Some(i) = (1..N)
-                    .map(|n| (f + n * step) % N)
-                    .find(|&i| self.wm.open(i))
-                {
-                    self.wm.show(i);
-                }
-            }
+            ("[" | "]", true) => self.wm.cycle_window(key == "]"),
+            ("Z" | "z", true) if self.menu == 0 && self.wm.open(f) => self.wm.toggle_monocle(),
             ("0", true) => self.launch(TIMELINE),
             ("9", true) => self.launch(PROJECTS),
             ("ArrowDown", false) if f == PROJECTS => self.projects_scroll(48.),
@@ -1561,6 +1567,8 @@ impl Desktop {
             Op::None | Op::Move | Op::Body | Op::Size(_) | Op::Split(..) => {}
             Op::Min => self.wm.hide(f, false),
             Op::Max => self.wm.maximize(f),
+            Op::Monocle => self.wm.toggle_monocle(),
+            Op::CycleWindow(forward) => self.wm.cycle_window(forward),
             Op::Close => {
                 self.stop(f);
             }

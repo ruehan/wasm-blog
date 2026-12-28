@@ -25,6 +25,72 @@ pub(super) struct Search {
     snippet: String,
 }
 
+// Parse a bounded arithmetic expression without executing user input.
+fn calculate(raw: &str) -> Option<String> {
+    fn expr(s: &mut &str, min: u8) -> Option<f64> {
+        *s = s.trim_start();
+        let mut v = match s.as_bytes().first()? {
+            b'(' => {
+                *s = &s[1..];
+                let n = expr(s, 0)?;
+                *s = s.trim_start().strip_prefix(')')?;
+                n
+            }
+            b'-' => {
+                *s = &s[1..];
+                -expr(s, 3)?
+            }
+            _ => {
+                let end = s
+                    .find(|c: char| !c.is_ascii_digit() && c != '.')
+                    .unwrap_or(s.len());
+                let n = s[..end].parse::<f64>().ok()?;
+                *s = &s[end..];
+                n
+            }
+        };
+        loop {
+            *s = s.trim_start();
+            let op = s.as_bytes().first().copied();
+            let prec = match op {
+                Some(b'+' | b'-') => 1,
+                Some(b'*' | b'/') => 2,
+                _ => break,
+            };
+            if prec < min {
+                break;
+            }
+            *s = &s[1..];
+            let rhs = expr(s, prec + 1)?;
+            v = match op {
+                Some(b'+') => v + rhs,
+                Some(b'-') => v - rhs,
+                Some(b'*') => v * rhs,
+                _ => v / rhs,
+            };
+            if !v.is_finite() {
+                return None;
+            }
+        }
+        Some(v)
+    }
+    if raw.len() > 160 || !raw.contains(['+', '-', '*', '/']) {
+        return None;
+    }
+    let mut tail = raw;
+    let n = expr(&mut tail, 0)?;
+    if !tail.is_empty() || !n.is_finite() {
+        return None;
+    }
+    Some(if n.abs() >= 1e-9 && n.abs() < 1e12 {
+        format!("{n:.12}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_string()
+    } else {
+        n.to_string()
+    })
+}
 impl Search {
     fn push(&mut self, title: &str, category: &'static str, detail: &str, icon: usize, op: Op) {
         self.items.push(Item {
@@ -42,6 +108,21 @@ impl Search {
         self.selected = 0;
         self.wheel = 0.;
         let q = self.query.trim().to_lowercase();
+        if self.items.last().is_some_and(|i| i.category == "계산기") {
+            self.items.pop();
+        }
+        if let Some(n) = calculate(&q) {
+            self.push(
+                &n,
+                "계산기",
+                &format!("{q} = {n} · Enter로 이어서 계산"),
+                TERM,
+                Op::None,
+            );
+            self.results = vec![self.items.len() - 1];
+            self.update_snippet();
+            return;
+        }
         let words = q.split_whitespace().collect::<Vec<_>>();
         let mut ranked = Vec::new();
         for (i, item) in self.items.iter().enumerate() {
@@ -165,6 +246,19 @@ impl Desktop {
                 file.target,
             );
         }
+        for (name, detail, op) in [
+            ("다크 모드 전환", "dark · 화면 색상 변경", Op::Dark),
+            ("자동 배치 전환", "tile · 창 정렬", Op::Tile),
+            (
+                "바탕화면 보기",
+                "desktop · 창 숨기기 또는 복원",
+                Op::Desktop,
+            ),
+            ("화면 잠금", "lock", Op::Lock),
+            ("알림 센터", "notifications", Op::Inbox),
+        ] {
+            s.push(name, "시스템", detail, PREFS, op);
+        }
         s.filter();
         self.search = s;
         self.menu = 1;
@@ -183,6 +277,12 @@ impl Desktop {
         let Some(item) = self.search.item(i) else {
             return;
         };
+        if item.category == "계산기" {
+            self.search.query = item.title.clone();
+            self.search.filter();
+            self.invalidate();
+            return;
+        }
         let op = item.op;
         self.search = Search::default();
         self.menu = 0;
@@ -477,6 +577,8 @@ impl Desktop {
                 button,
                 if editing {
                     "편집으로 돌아가기"
+                } else if item.category == "계산기" {
+                    "Enter   ·   이어서 계산"
                 } else {
                     "Enter   ·   열기"
                 },
@@ -493,6 +595,19 @@ impl Desktop {
 mod tests {
     use super::*;
 
+    #[test]
+    fn arithmetic_precedence_and_invalid_input() {
+        for (q, n) in [
+            ("2*(31+4)", "70"),
+            ("-6 / 3 + 2*4", "6"),
+            ("0.1+0.2", "0.3"),
+        ] {
+            assert_eq!(calculate(q).as_deref(), Some(n));
+        }
+        for q in ["(2+", "3/0", "3+4)", "한글/글", "1 2+3"] {
+            assert_eq!(calculate(q), None);
+        }
+    }
     #[test]
     fn rank_category_and_match_across_fields() {
         let mut s = Search::default();

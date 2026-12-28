@@ -27,6 +27,46 @@ impl Desktop {
             return true;
         }
         match key {
+            "Tab" => {
+                let (start, part, paths) = if let Some((verb, arg)) = sh.line.split_once(' ') {
+                    let base = arg.rfind('/').map_or(0, |i| i + 1);
+                    let parent = content::resolve(&format!("{}.", sh.cwd), &arg[..base]);
+                    let Some(dir) = parent.and_then(|p| self.vfs.folder(&p)) else {
+                        return true;
+                    };
+                    let paths = self
+                        .vfs
+                        .children(dir)
+                        .filter(|op| verb != "cd" || matches!(op, Op::Folder(_)))
+                        .map(|op| self.vfs.name(op))
+                        .collect::<Vec<_>>();
+                    (verb.len() + 1 + base, &arg[base..], paths)
+                } else {
+                    (0, sh.line.as_str(), abi::COMMANDS.to_vec())
+                };
+                let matches = paths
+                    .into_iter()
+                    .filter(|s| s.starts_with(part))
+                    .collect::<Vec<_>>();
+                if let Some(&first) = matches.first() {
+                    let mut common = first;
+                    for s in &matches[1..] {
+                        while !s.starts_with(common) {
+                            common = &common[..common.char_indices().next_back().unwrap().0];
+                        }
+                    }
+                    if common.len() > part.len() || matches.len() == 1 {
+                        sh.line.replace_range(start.., common);
+                        if start == 0 {
+                            sh.line.push(' ');
+                        }
+                    } else {
+                        sh.lines.push(matches.join("    "));
+                        sh.lines.drain(..sh.lines.len().saturating_sub(500));
+                        sh.offset = 0.;
+                    }
+                }
+            }
             "Enter" => {
                 let input = std::mem::take(&mut sh.line);
                 sh.lines.push(format!("{}{input}", sh.prompt()));
@@ -75,6 +115,27 @@ impl Desktop {
         let dir = path.as_deref().and_then(|p| self.vfs.folder(p));
         let file = path.as_deref().and_then(|p| self.vfs.find(p));
         let result = match name {
+            "grep" => {
+                let args = sh.arg.clone();
+                if let Some((needle, path)) = args.split_once(char::is_whitespace) {
+                    let file = content::resolve(&format!("{}.", sh.cwd), path.trim())
+                        .and_then(|p| self.vfs.find(&p));
+                    match file {
+                        Some(i) => self
+                            .file_text(i)
+                            .lines()
+                            .enumerate()
+                            .filter(|(_, s)| s.contains(needle))
+                            .take(450)
+                            .map(|(i, s)| format!("{}: {s}", i + 1))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                        None => format!("grep: 경로를 찾을 수 없습니다  {path}"),
+                    }
+                } else {
+                    "사용법  grep 검색어 파일".into()
+                }
+            }
             "uptime" => self.kernel.journal.uptime(),
             "neofetch" => self.neofetch(),
             "free" => self.memory_report(),

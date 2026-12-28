@@ -86,7 +86,11 @@ impl Desktop {
         p.duration = duration as u32;
         p.playing = state == 1;
         p.error = state < 0;
-        if state == 2 && index + 1 < p.names.len() {
+        if state == 2 && index + 1 == p.names.len() {
+            self.session_notice(MUSIC, "재생목록이 끝났습니다", Op::Launch(MUSIC));
+        } else if state < 0 && !before.3 {
+            self.session_notice(MUSIC, "오디오를 재생할 수 없습니다", Op::Launch(MUSIC));
+        } else if state == 2 && index + 1 < p.names.len() {
             p.play(index + 1);
             self.invalidate();
         } else if before != (p.seconds, p.duration, p.playing, p.error)

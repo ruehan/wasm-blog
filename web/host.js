@@ -531,7 +531,7 @@ root.ondblclick = (e) => {
 };
 window.onkeydown = (e) => {
   if (e.key === "Alt" || e.key === "Shift") return;
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyK" && !e.isComposing) {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyK" || (e.ctrlKey && e.code === "Space")) && !e.isComposing) {
     e.preventDefault();
     if (!e.repeat) os.toggle_search();
     syncKeyboard();
