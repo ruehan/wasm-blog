@@ -29,6 +29,11 @@ impl Desktop {
             r(0., 0., w, h)
         };
         self.gpu_layer(N + 3, bounds);
+        if self.menu == overview::MENU {
+            self.draw_overview(t);
+            self.dock(t);
+            return;
+        }
         self.dock(t);
         if self.menu == 0 || open {
             return;

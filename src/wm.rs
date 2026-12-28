@@ -114,6 +114,7 @@ pub enum Op {
     Browse,
     Home,
     Grid(bool),
+    Overview(crate::overview::Action),
     Inbox,
     Notice(crate::notifications::Action),
     Search,
@@ -363,6 +364,27 @@ impl Manager {
         self.space = n;
         self.focus_last();
         self.reflow();
+    }
+    // Moving a window changes its workspace without restarting its guest.
+    pub fn transfer(&mut self, id: usize, to: usize) {
+        if to >= 3
+            || id >= N
+            || self.windows[id].state == State::Closed
+            || self.windows[id].space == to
+        {
+            return;
+        }
+        self.end(true);
+        if self.windows[id].state == State::Hidden {
+            self.windows[id].space = to;
+            self.parked[id] = false;
+            return;
+        }
+        let current = self.space;
+        self.switch(to);
+        self.windows[id].max = false;
+        self.show(id);
+        self.switch(current);
     }
     pub fn split(&self) -> bool {
         self.layout.dividers[0].is_some()

@@ -156,6 +156,7 @@ impl Desktop {
             let active = match op {
                 Op::Dock(n) => self.wm.visible(n) && self.wm.front == n,
                 Op::Search => self.menu == 1,
+                Op::Overview(_) => self.menu == overview::MENU,
                 Op::Inbox => self.menu == notifications::MENU,
                 _ => matches!(self.menu, 5 | 6),
             };
@@ -180,6 +181,7 @@ impl Desktop {
                 match op {
                     Op::Dock(id) => id,
                     Op::Search => 13,
+                    Op::Overview(_) => 16,
                     Op::Inbox => 15,
                     _ => 14,
                 },
@@ -205,6 +207,7 @@ impl Desktop {
                 let label = match op {
                     Op::Dock(id) => APPS[id],
                     Op::Search => "검색",
+                    Op::Overview(_) => "작업 공간",
                     Op::Inbox => "알림 센터",
                     _ => "대시보드",
                 };
@@ -239,6 +242,7 @@ impl Desktop {
                     "음악 큐레이션 열기",
                     "프로필 열기",
                     "포트폴리오 열기",
+                    "작업 공간 한눈에 보기",
                     "통합 검색",
                     "알림 센터",
                 ][i],

@@ -10,6 +10,8 @@ pub(super) const KEY: &str = "galpi:session:v1";
 struct Session {
     wm: Manager,
     dashboard: bool,
+    #[serde(default)]
+    names: [String; 3],
     palette: usize,
     accent: usize,
     dark: bool,
@@ -52,7 +54,9 @@ impl Session {
         let album = os.gallery.album;
         Self {
             wm: os.wm.clone(),
-            dashboard: matches!(os.menu, 5 | 6),
+            dashboard: matches!(os.menu, 5 | 6)
+                || (os.menu == overview::MENU && matches!(os.overview.previous, 5 | 6)),
+            names: os.overview.names.clone(),
             palette: os.palette,
             accent: os.accent,
             dark: os.dark,
@@ -149,6 +153,7 @@ impl Desktop {
             target(&s.music),
             target(&s.project),
         );
+        self.overview.names = s.names.map(|n| overview::clean(&n));
         self.palette = s.palette;
         self.accent = s.accent;
         self.dark = s.dark;

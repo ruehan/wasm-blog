@@ -637,10 +637,16 @@ impl Desktop {
             let active = self.wm.space == i;
             self.canvas
                 .alpha(cell, 11., if active { t.accent } else { t.bg }, 210);
-            self.canvas.center(
-                cell,
-                &(i + 1).to_string(),
-                14.,
+            let custom = &self.overview.names[i];
+            let label = if custom.is_empty() {
+                (i + 1).to_string()
+            } else {
+                custom.clone()
+            };
+            self.canvas.centered_title(
+                cell.inset(3.),
+                &label,
+                if custom.is_empty() { 14. } else { 12. },
                 if active { WHITE } else { t.ink },
                 true,
             );

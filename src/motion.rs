@@ -8,6 +8,7 @@ pub(super) struct Motion {
     pub panel: f32,
     pub list: bool,
     pub space: f32,
+    pub slide: f32,
     pub apps: [f32; 12],
     pub previous: usize,
     pub direction: f32,
@@ -31,6 +32,15 @@ impl Desktop {
             m.list = self.menu == 6;
         }
         self.animating |= transition(&mut m.panel, visible, ms);
+        if m.slide != 0.
+            && self
+                .reveal
+                .iter()
+                .enumerate()
+                .all(|(i, v)| *v == u8::from(self.wm.visible(i)) as f32)
+        {
+            m.slide = 0.;
+        }
         self.animating |= animate(&mut m.space, self.wm.space as f32, rate);
         self.animating |= transition(&mut m.fade, true, ms);
         if m.drag.is_none() {

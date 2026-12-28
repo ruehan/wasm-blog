@@ -3,6 +3,7 @@ mod gallery;
 mod music;
 mod notes;
 mod notifications;
+mod overview;
 mod profile;
 mod projects;
 mod storage;
@@ -81,6 +82,7 @@ pub struct Desktop {
     profile: profile::Profile,
     board: dashboard::Board,
     inbox: notifications::Inbox,
+    overview: overview::Overview,
     gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
@@ -135,6 +137,7 @@ impl Desktop {
         let mut desktop = Self {
             board,
             inbox: Default::default(),
+            overview: Default::default(),
             kernel,
             wm,
             saved_session: String::new(),
@@ -422,6 +425,8 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Overview(a) => self.overview.label(a, hit.name),
+            Op::Space(i) => self.overview.name(i),
             Op::Notice(notifications::Action::Open(i)) => self.inbox.label(i),
             Op::Found(i) if hit.name == "결과 열기" => self.search.label(i),
             Op::Board(action) => self.board.label(action, hit.name),
@@ -507,6 +512,9 @@ impl Desktop {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
         self.motion.pointer = Some((x, y));
+        if self.menu == overview::MENU && self.overview_pointer(phase, op, x, y) {
+            return;
+        }
         if phase == 1
             && self.menu == 1
             && let Some(Op::Found(i)) = op
@@ -663,7 +671,8 @@ impl Desktop {
         }
     }
     pub fn accepts_text(&self) -> bool {
-        self.music_input()
+        (self.menu == overview::MENU && self.overview.editing.is_some())
+            || self.music_input()
             || self.gallery_input()
             || self.note_input()
             || self.menu == 1
@@ -671,6 +680,13 @@ impl Desktop {
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         let f = self.wm.front;
+        if alt && matches!(key, "W" | "w") {
+            self.overview_action(overview::Action::Toggle);
+            return true;
+        }
+        if self.menu == overview::MENU && !alt {
+            return self.overview_key(key);
+        }
         if alt {
             self.menu = 0;
         }
@@ -740,8 +756,15 @@ impl Desktop {
             ("ArrowUp", false) if f == PROFILE => self.profile_scroll(-48.),
             ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(1),
             ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(-1),
-            ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
-            ("ArrowLeft", true) => self.wm.switch((self.wm.space + 2) % 3),
+            ("MoveLeft" | "MoveRight", true) => {
+                let dest = (self.wm.space + if key == "MoveLeft" { 2 } else { 1 }) % 3;
+                if self.wm.open(f) {
+                    self.wm.transfer(f, dest);
+                    self.switch_space(dest);
+                }
+            }
+            ("ArrowRight", true) => self.switch_space((self.wm.space + 1) % 3),
+            ("ArrowLeft", true) => self.switch_space((self.wm.space + 2) % 3),
             ("Escape", _) => {
                 self.board.exit_edit();
                 self.menu = 0;
@@ -1183,7 +1206,11 @@ impl Desktop {
                 return;
             }
             Op::Result(i) => self.pick(i),
-            Op::Space(n) => self.wm.switch(n),
+            Op::Space(n) => self.switch_space(n),
+            Op::Overview(action) => {
+                self.overview_action(action);
+                return;
+            }
             Op::Align => self.icons = [None; 3],
             Op::Documents => self.documents(),
             Op::DeskIcon(id) => {

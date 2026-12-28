@@ -79,6 +79,11 @@ impl Desktop {
             t.head = graphics::mix(t.head, tint, 0.42);
         }
         self.reset_scene(t);
+        if self.menu == overview::MENU {
+            self.shell(t);
+            self.refresh_controls();
+            return;
+        }
         if self.shortcuts {
             self.desktop_icons();
         }
@@ -1138,6 +1143,12 @@ impl Desktop {
         if matches!(self.menu, 5 | 6) {
             return "갈피 OS · 대시보드".into();
         }
+        if self.menu == overview::MENU {
+            return format!(
+                "작업 공간 한눈에 보기 · {}",
+                self.overview.name(self.wm.space)
+            );
+        }
         if self.menu == notifications::MENU {
             return format!("알림 센터 · 읽지 않은 알림 {}개", self.inbox.unread());
         }
@@ -1145,7 +1156,7 @@ impl Desktop {
             return self.search.summary();
         }
         if !self.wm.open(self.wm.front) {
-            return format!("갈피 OS · 작업 공간 {}", self.wm.space + 1);
+            return format!("갈피 OS · {}", self.overview.name(self.wm.space));
         }
         match self.wm.front {
             READER if self.notes.index => self

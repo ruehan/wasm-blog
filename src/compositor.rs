@@ -149,6 +149,15 @@ impl Desktop {
                 ease,
             );
         }
+        if self.motion.slide != 0. {
+            let sign = if self.wm.visible(id) { 1. } else { -1. };
+            return (
+                1.,
+                sign * self.motion.slide * (1. - ease) * w * 0.18,
+                0.,
+                ease,
+            );
+        }
         let area = self.wm.windows[id].pos;
         let dx = (1. - ease) * (design::dock_x(w, id + 1) - 0.14 * (area.x + area.w * 0.5));
         let dy = (1. - ease) * (h - 35. - 0.14 * (area.y + area.h * 0.5));
