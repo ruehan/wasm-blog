@@ -246,7 +246,7 @@ impl Canvas {
     }
     // Glyph positions stay in physical pixels so Korean text is sharp on high-DPI panels.
     #[allow(clippy::too_many_arguments)]
-    fn typeset(
+    pub(super) fn typeset(
         &mut self,
         a: Rect,
         s: &str,
@@ -256,12 +256,14 @@ impl Canvas {
         center: bool,
         wrap: bool,
         offset: f32,
+        spacing: f32,
+        code: Option<bool>,
     ) -> f32 {
         if a.w <= 0. || a.h <= 0. {
             return 0.;
         }
         let z = self.scale;
-        let line = size * if wrap { 1.7 } else { 1.26 };
+        let line = size * if wrap { spacing } else { 1.26 };
         let mut b = Buffer::new(&mut self.fonts, Metrics::new(size * z, line * z));
         if wrap {
             b.set_size(&mut self.fonts, Some(a.w * z), None);
@@ -271,7 +273,14 @@ impl Canvas {
         } else {
             Weight::NORMAL
         });
-        b.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
+        if let Some(dark) = code {
+            let spans = crate::reading::highlight(s, dark)
+                .into_iter()
+                .map(|(s, col)| (s, attrs.clone().color(TextColor(0xff000000 | col))));
+            b.set_rich_text(&mut self.fonts, spans, &attrs, Shaping::Advanced, None);
+        } else {
+            b.set_text(&mut self.fonts, s, &attrs, Shaping::Advanced);
+        }
         let width = b.layout_runs().next().map(|l| l.line_w).unwrap_or_default();
         let height = b.layout_runs().count() as f32 * line;
         let x0 = (a.x * z).round() as i32;
@@ -306,7 +315,7 @@ impl Canvas {
                             img,
                             (sx + p.x, baseline + p.y),
                             [x0, y0, right, bottom],
-                            c,
+                            glyph.color_opt.map_or(c, |color| color.0 & 0xffffff),
                         );
                     }
                 }
@@ -314,12 +323,12 @@ impl Canvas {
             return height;
         }
         let dest = self.buf.data_mut();
-        let col = rgb(c);
         b.draw(
             &mut self.fonts,
             &mut self.cache,
-            TextColor::rgb(255, 255, 255),
+            TextColor(0xff000000 | c),
             |x, y, _, _, color| {
+                let col = rgb(color.0);
                 let x = x + sx;
                 let y = y + sy;
                 if x < x0.max(0) || x >= right || y < y0.max(0) || y >= bottom {
@@ -376,10 +385,10 @@ impl Canvas {
         }
     }
     pub fn text(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
-        self.typeset(a, s, size, c, bold, false, false, 0.);
+        self.typeset(a, s, size, c, bold, false, false, 0., 1.7, None);
     }
     pub fn center(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
-        self.typeset(a, s, size, c, bold, true, false, 0.);
+        self.typeset(a, s, size, c, bold, true, false, 0., 1.7, None);
     }
     pub fn body_hit(&mut self, area: Rect, text: &str, size: f32, x: f32, y: f32) -> usize {
         let z = self.scale;
@@ -402,7 +411,7 @@ impl Canvas {
         (prefix + cursor.index).min(text.len())
     }
     pub fn body(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool, offset: f32) -> f32 {
-        self.typeset(a, s, size, c, bold, false, true, offset)
+        self.typeset(a, s, size, c, bold, false, true, offset, 1.7, None)
     }
     pub fn enamel(&mut self, a: Rect, radius: f32, top: u32, bottom: u32) {
         if let Some(g) = &mut self.gpu {

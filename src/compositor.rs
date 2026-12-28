@@ -153,7 +153,7 @@ impl Desktop {
             let sign = if self.wm.visible(id) { 1. } else { -1. };
             return (
                 1.,
-                sign * self.motion.slide * (1. - ease) * w * 0.18,
+                sign * self.motion.slide * (1. - ease) * w * 0.42,
                 0.,
                 ease,
             );
@@ -162,7 +162,12 @@ impl Desktop {
         let dx =
             (1. - ease) * (design::dock_x(w, self.dock_slot(id)) - 0.14 * (area.x + area.w * 0.5));
         let dy = (1. - ease) * (h - 35. - 0.14 * (area.y + area.h * 0.5));
-        (0.14 + 0.86 * ease, dx, dy, ease.sqrt())
+        (
+            0.14 + 0.86 * ease,
+            dx,
+            dy - 56. * ease * (1. - ease),
+            ease.sqrt(),
+        )
     }
     pub(super) fn panel_hits(&mut self) {
         if !matches!(self.menu, 5 | 6) {

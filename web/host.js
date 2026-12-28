@@ -265,6 +265,7 @@ function draw(now) {
   scheduled = false;
   if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
+    mediaCommand();
     const level = os.brightness();
     const filter = level === 100 ? "" : `brightness(${level}%)`;
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
@@ -330,7 +331,65 @@ root.onwheel = (e) => {
   wake();
 };
 let copyTimer;
+// Browser media adapter. Only files explicitly selected in this tab have URLs.
+const localAudio = [];
+let audio, audioURL;
+function releaseAudio() {
+  const previous = audio;
+  audio = undefined;
+  previous?.pause();
+  if (audioURL) URL.revokeObjectURL(audioURL);
+  audioURL = undefined;
+}
+function mediaCommand() {
+  const cmd = os.media_command();
+  if (!cmd) return;
+  if (cmd === -4) {
+    releaseAudio();
+    localAudio.length = 0;
+  } else if (cmd === -1) {
+    const picker = document.createElement("input");
+    picker.type = "file";
+    picker.accept = "audio/*";
+    picker.multiple = true;
+    picker.onchange = () => {
+      const files = Array.from(picker.files);
+      localAudio.push(...files);
+      os.media_files(JSON.stringify(files.map(f => f.name)));
+      mediaCommand();
+      wake();
+    };
+    picker.click();
+  } else if (cmd === -2) audio?.pause();
+  else if (cmd === -3 && audio) audio.play().catch(audio.onerror);
+  else if (cmd > 0 && localAudio[cmd - 1]) {
+    releaseAudio();
+    const current = audio = new Audio();
+    const report = state => {
+      if (audio !== current) return;
+      os.media_status(cmd - 1, state, current.currentTime, current.duration);
+      mediaCommand();
+      if (os.pending()) wake();
+    };
+    current.ontimeupdate = current.onplaying = current.onpause = () =>
+      report(current.paused ? 0 : 1);
+    current.onended = () => report(2);
+    current.onerror = () => report(-1);
+    current.src = audioURL = URL.createObjectURL(localAudio[cmd - 1]);
+    current.play().catch(current.onerror);
+  }
+}
+let codeTimer;
 function openLink() {
+  mediaCommand();
+  const code = os.take_code();
+  if(code){
+    const manual = () => {os.reset_copy();window.prompt("코드 복사",code);wake();};
+    if(navigator.clipboard) navigator.clipboard.writeText(code).catch(manual);
+    else manual();
+    clearTimeout(codeTimer);
+    codeTimer=setTimeout(()=>{os.reset_copy();wake();},1600);
+  }
   const path = os.take_share();
   if (path) {
     const url = new URL(path, location.origin).href;
@@ -373,7 +432,38 @@ root.oncontextmenu = (e) => {
   os.context_menu(...point(e));
   wake();
 };
+// Forward only raw contact geometry. Wasm resolves gestures and app focus.
+const contacts = new Map();
+let gesture;
+function geometry() {
+  const pts = [...contacts.values()];
+  const mean = i => pts.reduce((n,p)=>n+p[i],0)/pts.length;
+  const [a,b] = pts;
+  return { x: mean(0), y: mean(1), distance: Math.hypot(a[0]-b[0],a[1]-b[1]) };
+}
+function endContact(e,cancel) {
+  if(!contacts.delete(e.pointerId) || !gesture) return false;
+  if (!cancel && contacts.size === 2 && gesture.count === 3) {
+    os.swipe_desktop(gesture.last.x-gesture.x,gesture.last.y-gesture.y);
+    wake();
+  }
+  gesture.count = 0;
+  if(!contacts.size) gesture = undefined;
+  return true;
+}
 root.onpointerdown = (e) => {
+  if(e.pointerType==="touch"){
+    contacts.set(e.pointerId,point(e));
+    root.setPointerCapture(e.pointerId);
+    if(contacts.size>=2){
+      cancelHold();
+      os.pointer(3,0,0);
+      const g=geometry();
+      gesture={...g,last:g,count:contacts.size};
+      wake();
+      return;
+    }
+  }
   if (!e.isPrimary || e.button !== 0) return;
   root.setPointerCapture(e.pointerId);
   const p = point(e);
@@ -393,6 +483,17 @@ root.onpointerdown = (e) => {
   wake();
 };
 root.onpointermove = (e) => {
+  if(contacts.has(e.pointerId)){
+    contacts.set(e.pointerId,point(e));
+    if(gesture){
+      if(gesture.count===contacts.size && contacts.size>=2){
+        const g=geometry();
+        if(contacts.size===2 && gesture.last.distance>1 && os.pinch(g.x,g.y,g.distance/gesture.last.distance))wake();
+        gesture.last=g;
+      }
+      return;
+    }
+  }
   if (!e.isPrimary) return;
   const p = point(e);
   root.style.cursor = os.cursor(...p);
@@ -401,6 +502,7 @@ root.onpointermove = (e) => {
   wake();
 };
 root.onpointerup = (e) => {
+  if(endContact(e,false)) return;
   if (!e.isPrimary || e.button !== 0) return;
   const p = point(e);
   cancelHold();
@@ -415,7 +517,8 @@ root.onpointerleave = () => {
   os.leave();
   wake();
 };
-root.onpointercancel = () => {
+root.onpointercancel = (e) => {
+  endContact(e,true);
   cancelHold();
   held = false;
   os.pointer(3, 0, 0);
@@ -439,6 +542,7 @@ window.onkeydown = (e) => {
   if (e.key === "Escape") root.style.cursor = "";
   const key = e.altKey && e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.code)
     ? e.code.replace("Arrow", "Move")
+    : e.altKey && e.code.startsWith("Bracket") ? (e.code==="BracketLeft"?"[":"]")
     : e.altKey ? e.code.replace(/^(Digit|Key)/, "") : e.key;
   if (os.key(key, e.altKey)) {
     e.preventDefault();
@@ -471,7 +575,7 @@ watchDensity();
 // Read only the ratio while idle, avoiding a layout read or a redraw.
 setInterval(() => {
   if (!document.hidden && display?.ratio !== devicePixelRatio) resize();
-  if (!document.hidden && display && os.widget_sample(performance.now())) wake();
+  if (!document.hidden && display) { const now = performance.now(); const slide=os.slideshow_tick(now); if (os.widget_sample(now) || slide) wake(); }
 }, 1000);
 connect();
 

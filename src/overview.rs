@@ -106,12 +106,26 @@ impl Layout {
     }
 }
 
+#[wasm_bindgen]
+impl Desktop {
+    pub fn swipe_desktop(&mut self, dx: f32, dy: f32) {
+        if self.lock.active || self.menu != 0 {
+            return;
+        }
+        if dx.abs() > 65. && dx.abs() > dy.abs() * 1.4 {
+            self.switch_space((self.wm.space + if dx < 0. { 1 } else { 2 }) % 3);
+            self.invalidate();
+        } else if dy < -68. && dy.abs() > dx.abs() * 1.4 {
+            self.overview_action(overview::Action::Toggle);
+        }
+    }
+}
 impl Desktop {
     pub(super) fn switch_space(&mut self, n: usize) {
         if n != self.wm.space {
             self.motion.slide = if !self.wm.motion {
                 0.
-            } else if n > self.wm.space {
+            } else if n == (self.wm.space + 1) % 3 {
                 1.
             } else {
                 -1.
@@ -663,6 +677,21 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn workspace_gesture_thresholds_and_wrap() {
+        let mut os = Desktop::new("/", &[], true);
+        os.menu = 0;
+        os.switch_space(2);
+        os.swipe_desktop(-50., 0.);
+        assert_eq!(os.wm.space, 2);
+        os.swipe_desktop(-100., 0.);
+        assert_eq!(os.wm.space, 0);
+        os.swipe_desktop(100., 0.);
+        assert_eq!(os.wm.space, 2);
+        os.swipe_desktop(0., -100.);
+        assert_eq!(os.menu, MENU);
+    }
+
     use super::*;
     #[test]
     fn transfers_keep_guest_and_minimized_state() {

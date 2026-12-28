@@ -329,6 +329,9 @@ impl Desktop {
         f.cursor = self.canvas.body_hit(body, text, 14., x, y + offset);
     }
     pub(super) fn music_scroll(&mut self, dy: f32) {
+        if self.player.open {
+            return;
+        }
         let m = &mut self.music;
         if m.selected.is_some() && m.draft.is_none() {
             m.scroll = (m.scroll + dy).clamp(0., m.limit);
@@ -336,6 +339,17 @@ impl Desktop {
         }
     }
     pub(super) fn music_key(&mut self, key: &str) -> bool {
+        if self.player.open {
+            use player::Action as Play;
+            self.player_action(match key {
+                "Escape" => Play::Back,
+                " " => Play::Toggle,
+                "ArrowLeft" => Play::Step(-1),
+                "ArrowRight" => Play::Step(1),
+                _ => return false,
+            });
+            return true;
+        }
         if let Some(f) = self.music.form.as_mut() {
             let at = f.cursor;
             let multi = f.index.is_some() && f.entry.youtube.is_none();
@@ -453,7 +467,9 @@ impl Desktop {
         );
         self.canvas
             .alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 200);
-        if self.music.form.is_some() {
+        if self.player.open {
+            self.player_window(b, t);
+        } else if self.music.form.is_some() {
             self.music_form(b, t);
         } else if self.music.draft.is_some() {
             self.music_editor(b, t);
@@ -484,11 +500,22 @@ impl Desktop {
     }
     fn music_list(&mut self, b: Rect, t: Theme) {
         self.canvas.text(
-            r(b.x, b.y, b.w - 98., 40.),
-            "음악 큐레이션",
+            r(b.x, b.y, b.w - 185., 40.),
+            if b.w < 360. {
+                "음악"
+            } else {
+                "음악 큐레이션"
+            },
             if b.w < 420. { 19. } else { 25. },
             t.ink,
             true,
+        );
+        self.player_button(
+            Some(MUSIC),
+            r(b.right() - 181., b.y, 77., 38.),
+            player::Action::Queue,
+            "재생목록",
+            t,
         );
         self.mix_button(r(b.right() - 98., b.y, 98., 38.), New, "+ 새로 쓰기", t);
         let n = self.music.mixes.len();
@@ -556,6 +583,13 @@ impl Desktop {
     }
     fn music_read(&mut self, b: Rect, i: usize, t: Theme) {
         self.mix_button(r(b.x, b.y, 55., 36.), Back, "목록", t);
+        self.player_button(
+            Some(MUSIC),
+            r(b.x + 59., b.y, (b.w - 224.).min(76.), 36.),
+            player::Action::Queue,
+            if b.w < 300. { "♫" } else { "재생목록" },
+            t,
+        );
         self.mix_button(r(b.right() - 161., b.y, 86., 36.), Export, "내보내기", t);
         self.mix_button(
             r(b.right() - 69., b.y, 69., 36.),

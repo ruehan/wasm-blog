@@ -122,6 +122,7 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
 
 #[derive(Default)]
 pub(super) struct Gallery {
+    pub view: viewer::Viewer,
     pub albums: Vec<Album>,
     pub(super) album: Option<usize>,
     pub(super) photo: Option<usize>,
@@ -129,7 +130,7 @@ pub(super) struct Gallery {
     album_page: usize,
     pub info: bool,
     pub(super) offset: f32,
-    limit: f32,
+    pub(super) limit: f32,
     pub draft: Option<String>,
     failed: bool,
 }
@@ -208,10 +209,12 @@ impl Gallery {
                 self.page = self.album_page;
             }
         }
+        let same = self.album == a && p.is_some() && self.photo.is_some();
+        self.view.change(same, self.photo);
         self.album = a;
         self.photo = p;
         self.draft = None;
-        self.info = false;
+        self.info &= same;
         self.offset = 0.;
         self.limit = 0.;
     }
@@ -277,6 +280,19 @@ impl Desktop {
             }
         } else {
             match key {
+                "Escape" if self.gallery.view.full => self.gallery.view.full = false,
+                "Escape" if self.gallery.view.playing => self.gallery.view.playing = false,
+                "f" | "F" if self.gallery.photo.is_some() => {
+                    self.viewer_action(viewer::Action::Full)
+                }
+                " " if self.gallery.photo.is_some() => self.viewer_action(viewer::Action::Play),
+                "+" | "=" | "-" | "0" if self.gallery.photo.is_some() => {
+                    self.viewer_action(viewer::Action::Zoom(match key {
+                        "-" => -1,
+                        "0" => 0,
+                        _ => 1,
+                    }))
+                }
                 "Escape" if self.gallery.info => self.gallery.info = false,
                 "Escape" | "Backspace" if self.gallery.album.is_some() => {
                     self.dispatch(GALLERY, abi::BACK, 0)
@@ -293,7 +309,7 @@ impl Desktop {
 }
 
 impl Desktop {
-    fn gallery_button(&mut self, b: Rect, op: Op, label: &'static str, t: Theme) {
+    pub(super) fn gallery_button(&mut self, b: Rect, op: Op, label: &'static str, t: Theme) {
         let active = self.hot(op) || op == Op::CaptionSave || op == Op::Info && self.gallery.info;
         self.canvas
             .panel(b, 11., if active { t.selected } else { t.head });
@@ -359,120 +375,19 @@ impl Desktop {
             );
             return;
         }
-        let photo = self.gallery.photo;
+        if let Some(i) = self.gallery.photo {
+            self.photo_view(b, i, t);
+            return;
+        }
         let root = self.gallery.album.is_none();
         if !root {
-            self.gallery_button(
-                r(b.x, b.y, 66., 38.),
-                Op::GalleryBack,
-                if photo.is_some() {
-                    "사진 목록"
-                } else {
-                    "앨범 목록"
-                },
-                t,
-            );
+            self.gallery_button(r(b.x, b.y, 66., 38.), Op::GalleryBack, "앨범 목록", t);
             self.gallery_button(
                 r(b.right() - 78., b.y, 78., 38.),
                 Op::Caption,
                 "설명 편집",
                 t,
             );
-            if photo.is_some() {
-                self.gallery_button(r(b.right() - 142., b.y, 58., 38.), Op::Info, "정보", t);
-            }
-        }
-        if let Some(i) = photo {
-            let album = &self.gallery.albums[self.gallery.album.unwrap()];
-            let p = &album.photos[i];
-            let compact = b.w < 500.;
-            if !compact {
-                self.canvas.title_line(
-                    r(b.x + 83., b.y, b.w - 238., 38.),
-                    &album.title,
-                    16.,
-                    t.ink,
-                    true,
-                );
-            }
-            let footer = b.bottom() - 42.;
-            let view = r(b.x, b.y + 48., b.w, footer - b.y - 56.);
-            let c = &mut self.canvas;
-            let pic = p.get();
-            let info = self.gallery.info;
-            let side = info && view.w >= 620. && view.h >= 260.;
-            if !info || side {
-                let mat = r(
-                    view.x,
-                    view.y,
-                    view.w - if side { 280. } else { 0. },
-                    view.h,
-                );
-                c.panel(mat, 12., 0x111a25);
-                if let Some(pic) = pic {
-                    let img = &pic.image;
-                    let z = (mat.w / img.width() as f32).min(mat.h / img.height() as f32);
-                    let (w, h) = (img.width() as f32 * z, img.height() as f32 * z);
-                    let target = r(mat.x + (mat.w - w) / 2., mat.y + (mat.h - h) / 2., w, h);
-                    c.picture(img, target, target, 9.);
-                } else {
-                    c.center(mat, "이미지를 읽을 수 없습니다", 14., WHITE, false);
-                }
-            }
-            if info {
-                let panel = if side {
-                    r(view.right() - 268., view.y, 268., view.h)
-                } else {
-                    view
-                };
-                c.panel(panel, 14., t.bg);
-                let body = panel.inset(12.);
-                let details = pic.map(|v| v.details.join("\n")).unwrap_or_default();
-                let text = format!("{}\n{}\n\n{}", p.title, p.caption.text, details);
-                let h = c.body(body, &text, 14., t.ink, false, f32::MAX);
-                self.gallery.limit = (h - body.h).max(0.);
-                self.gallery.offset = self.gallery.offset.min(self.gallery.limit);
-                c.body(body, &text, 14., t.ink, false, self.gallery.offset);
-                if self.gallery.limit > 0. {
-                    let z = body.h / h;
-                    c.panel(
-                        r(
-                            panel.right() - 7.,
-                            body.y + self.gallery.offset * z,
-                            3.,
-                            body.h * z,
-                        ),
-                        1.5,
-                        t.muted,
-                    );
-                }
-            }
-            let n = album.photos.len();
-            let left = b.x + 66.;
-            let w = b.w - 132.;
-            let title = if compact {
-                format!("{} / {}   {}", i + 1, n, p.title)
-            } else {
-                format!("{}   ·   {} / {}", p.title, i + 1, n)
-            };
-            c.title_line(r(left, footer, w, 21.), &title, 14., t.ink, true);
-            c.title_line(
-                r(left, footer + 21., w, 20.),
-                &p.caption.text,
-                13.,
-                t.muted,
-                false,
-            );
-            if n > 1 {
-                self.gallery_button(r(b.x, footer, 54., 40.), Op::Slide(-1), "이전", t);
-                self.gallery_button(
-                    r(b.right() - 54., footer, 54., 40.),
-                    Op::Slide(1),
-                    "다음",
-                    t,
-                );
-            }
-            return;
         }
         let n = if root {
             self.gallery.albums.len()

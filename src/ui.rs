@@ -86,6 +86,31 @@ impl Desktop {
             self.refresh_controls();
             return;
         }
+        if self.menu == 0
+            && self.wm.front == READER
+            && self.wm.visible(READER)
+            && self.reading.focus
+            && !self.notes.index
+        {
+            self.canvas.panel(r(0., 0., w, h), 0., t.bg);
+            self.add(Some(READER), r(0., 0., w, h), Op::Body, "");
+            self.article(r(0., -34., w, h + 34.), t);
+            self.refresh_controls();
+            return;
+        }
+        if self.menu == 0
+            && self.wm.front == GALLERY
+            && self.wm.visible(GALLERY)
+            && self.gallery.view.full
+            && self.gallery.draft.is_none()
+            && let Some(i) = self.gallery.photo
+        {
+            self.canvas.panel(r(0., 0., w, h), 0., 0x10151d);
+            self.add(Some(GALLERY), r(0., 0., w, h), Op::Body, "");
+            self.photo_view(r(12., 12., w - 24., h - 24.), i, Theme::new(true));
+            self.refresh_controls();
+            return;
+        }
         if self.menu == overview::MENU {
             self.shell(t);
             self.refresh_controls();
@@ -459,7 +484,7 @@ impl Desktop {
             .blocks
             .iter()
             .any(|b| matches!(b.style, Style::Heading));
-        let sidebar = toc && a.w >= 700. && a.h >= 330.;
+        let sidebar = toc && !self.reading.focus && a.w >= 700. && a.h >= 330.;
         let pad = if sidebar {
             28.
         } else {
@@ -527,6 +552,29 @@ impl Desktop {
                 },
             );
         }
+        let tools = b.x - if toc && !sidebar { 77. } else { 0. };
+        self.read_button(
+            r(tools - 47., b.y, 43., 36.),
+            reading::Action::Options,
+            "Aa",
+            "읽기 설정",
+            t,
+        );
+        self.read_button(
+            r(tools - 101., b.y, 50., 36.),
+            reading::Action::Focus,
+            if self.reading.focus {
+                "종료"
+            } else {
+                "집중"
+            },
+            if self.reading.focus {
+                "집중 모드 종료"
+            } else {
+                "집중 모드"
+            },
+            t,
+        );
         let c = &mut self.canvas;
         bookmark(
             c,
@@ -536,7 +584,7 @@ impl Desktop {
             pinned,
         );
         c.title_line(
-            r(x, y, inner - if toc && !sidebar { 116. } else { 40. }, 25.),
+            r(x, y, (tools - 105. - x).max(0.), 25.),
             &self.posts[i].meta,
             SMALL,
             t.accent,
@@ -554,7 +602,7 @@ impl Desktop {
         let top = y + 79.;
         let footer = a.bottom() - 52.;
         let available = (footer - top - 10.).max(1.);
-        let fs = if inner < 380. { 15. } else { 16. };
+        let fs = (if inner < 380. { 15. } else { 16. }) + self.reading.size as f32;
         let mut used = 0.;
         for (idx, block) in self.posts[i].blocks.iter().enumerate() {
             if matches!(block.style, Style::Heading) {
@@ -601,7 +649,50 @@ impl Desktop {
                         Style::Link(_) => (fs, t.accent, true),
                         _ => (fs, t.ink, false),
                     };
-                    let height = c.body(area, block.text.trim_end(), size, color, bold, offset);
+                    let code = matches!(style, Style::Code);
+                    let header = if code { 36. } else { 0. };
+                    if code {
+                        let cy = top - offset;
+                        let start = cy.max(top);
+                        let stop = (cy + 32.).min(area.bottom());
+                        if stop > start {
+                            c.panel(r(x, start, inner, stop - start), 7., t.head);
+                        }
+                        if cy >= top - 0.5 && cy + 31. <= area.bottom() {
+                            c.text(r(x + 13., cy, inner - 96., 31.), "CODE", 11., t.muted, true);
+                            let copy = r(x + inner - 80., cy, 80., 31.);
+                            c.center(
+                                copy,
+                                if self.reading.copied == Some(idx) {
+                                    "복사됨"
+                                } else {
+                                    "복사"
+                                },
+                                12.,
+                                t.accent,
+                                true,
+                            );
+                            self.hits.push(Hit {
+                                area: copy,
+                                win: Some(READER),
+                                op: Op::Reading(reading::Action::Copy(idx)),
+                                name: "코드 복사",
+                            });
+                        }
+                    }
+                    let height = header
+                        + c.typeset(
+                            area,
+                            block.text.trim_end(),
+                            size,
+                            color,
+                            bold,
+                            false,
+                            true,
+                            offset - header,
+                            self.reading.spacing(),
+                            code.then_some(self.dark),
+                        );
                     let start = top + (-offset).max(0.);
                     let end = top + (height - offset).min(available);
                     if end > start {
@@ -625,6 +716,28 @@ impl Desktop {
                 }
             };
             used += height + BLOCK_GAP;
+        }
+        let related = reading::related(&self.posts, i);
+        if !related.is_empty() {
+            let y = top + used - self.scroll[i];
+            if y >= top && y + 26. <= footer {
+                c.text(r(x, y, inner, 26.), "관련 글", 14., t.muted, true);
+            }
+            used += 30.;
+            for id in related {
+                let row = r(x, top + used - self.scroll[i], inner, 37.);
+                if row.y >= top - 0.5 && row.bottom() <= footer {
+                    c.alpha(row, 10., t.head, 185);
+                    c.title_line(row.inset(7.), &self.posts[id].title, 14., t.accent, true);
+                    self.hits.push(Hit {
+                        win: Some(READER),
+                        op: Op::Result(id),
+                        name: "관련 글",
+                        area: row,
+                    });
+                }
+                used += 43.;
+            }
         }
         self.limit = (used - available).max(0.);
         // Re-anchor after a resize, including while the outline was open.
@@ -655,6 +768,20 @@ impl Desktop {
                 r(x, footer - 1., inner * self.scroll[i] / self.limit, 3.),
                 1.5,
                 t.accent,
+            );
+        }
+        if inner > 370. {
+            let percent = if self.limit > 0. {
+                (self.scroll[i] * 100. / self.limit).round() as u32
+            } else {
+                100
+            };
+            c.center(
+                r(x + inner * 0.5 + 44., footer + 6., 56., 36.),
+                &format!("{percent}%"),
+                12.,
+                t.muted,
+                true,
             );
         }
         let back = r(x + inner * 0.5 - 40., footer + 6., 80., 36.);
@@ -721,6 +848,9 @@ impl Desktop {
             }
             self.add(Some(READER), panel, Op::None, "");
             self.note_choices(r(left + 8., start + header, w - 16., h - header - 8.), t);
+        }
+        if self.reading.options {
+            self.read_options(r(x, y + 36., inner, a.bottom() - y - 38.), t);
         }
     }
 
@@ -812,6 +942,7 @@ impl Desktop {
             TIMELINE => self.timeline.summary(),
             PROJECTS => self.projects_description(),
             PROFILE => self.profile.description(),
+            MUSIC if self.player.open => self.player.summary(),
             MUSIC => self.music.description(),
             TERM if self.terminal.top => self.monitor_summary(),
             TERM => format!(

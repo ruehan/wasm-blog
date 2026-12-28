@@ -11,6 +11,7 @@ mod notes;
 mod notifications;
 mod overview;
 mod personal;
+mod player;
 mod profile;
 mod projects;
 mod quick;
@@ -43,10 +44,12 @@ mod terminal;
 mod tiling;
 mod timeline;
 mod vfs;
+mod viewer;
 mod widgets;
 use kernel::{Effect, Kernel, abi};
 mod content;
 mod design;
+mod reading;
 mod routes;
 use content::{Post, Style};
 mod graphics;
@@ -97,11 +100,13 @@ pub struct Desktop {
     lock: lock::Screen,
     overview: overview::Overview,
     gallery: gallery::Gallery,
+    reading: reading::Reading,
     notes: Notes,
     selected: usize,
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    player: player::Player,
     personal: personal::Personal,
     share: share::Share,
     timeline: timeline::Timeline,
@@ -168,6 +173,7 @@ impl Desktop {
             controls: vec![],
             hover: None,
             focus: None,
+            reading: reading::Reading::load(),
             notes: Notes::default(),
             gallery,
             profile,
@@ -188,6 +194,7 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: if path == "/" { 5 } else { 0 },
+            player: Default::default(),
             personal: personal::Personal::load(),
             share: Default::default(),
             timeline: Default::default(),
@@ -374,6 +381,7 @@ impl Desktop {
             );
         }
         self.dirty = false;
+        self.tick_viewer(dt);
         let events = self.kernel.events;
         let kb = monitor::memory_kib();
         if self.samples.back() != Some(&(kb, events)) {
@@ -382,7 +390,9 @@ impl Desktop {
             }
             self.samples.push_back((kb, events));
         }
-        let stable = !layout
+        let stable = !self.gallery.view.full
+            && !self.reading.focus
+            && !layout
             && matches!(self.menu, 0 | 5 | 6)
             && !self.boot
             && self.reveal.iter().all(|&p| p == 0. || p == 1.)
@@ -483,6 +493,23 @@ impl Desktop {
         match hit.op {
             Op::Personal(personal::Action::Swap(i)) => {
                 format!("독 위치 변경 · {}", APPS[self.personal.finish.order[i]])
+            }
+            Op::Player(player::Action::Select(i)) => {
+                self.player.names.get(i).cloned().unwrap_or_default()
+            }
+            Op::Viewer(viewer::Action::Play) => {
+                if self.gallery.view.playing {
+                    "슬라이드쇼 정지".into()
+                } else {
+                    "슬라이드쇼".into()
+                }
+            }
+            Op::Viewer(viewer::Action::Full) => {
+                if self.gallery.view.full {
+                    "전체 화면 종료".into()
+                } else {
+                    "전체 화면".into()
+                }
             }
             Op::Share(id) => format!("{} 링크 복사", APPS[id]),
             Op::Timeline(timeline::Action::Month(i)) => {
@@ -605,6 +632,9 @@ impl Desktop {
         }
         if phase == 0 {
             self.diagnostics.editing = false;
+        }
+        if self.photo_pointer(phase, op, x, y) {
+            return;
         }
         if self.file_pointer(phase, hit, x, y) {
             return;
@@ -855,6 +885,9 @@ impl Desktop {
             return true;
         }
         if !alt && self.menu == 0 && f == READER && self.wm.visible(f) {
+            if !self.notes.index && self.read_key(key) {
+                return true;
+            }
             if key == "Escape" && self.notes.choosing {
                 self.notes.choosing = false;
                 self.invalidate();
@@ -905,6 +938,15 @@ impl Desktop {
             ("6", true) => self.launch(GALLERY),
             ("7", true) => self.launch(MUSIC),
             ("8", true) => self.launch(PROFILE),
+            ("[" | "]", true) => {
+                let step = if key == "[" { N - 1 } else { 1 };
+                if let Some(i) = (1..N)
+                    .map(|n| (f + n * step) % N)
+                    .find(|&i| self.wm.open(i))
+                {
+                    self.wm.show(i);
+                }
+            }
             ("0", true) => self.launch(TIMELINE),
             ("9", true) => self.launch(PROJECTS),
             ("ArrowDown", false) if f == PROJECTS => self.projects_scroll(48.),
@@ -960,6 +1002,13 @@ impl Desktop {
         }
         if self.menu == 1 {
             self.search_wheel(dy);
+            return;
+        }
+        if self
+            .at(x, y)
+            .is_some_and(|b| b.op == Op::Viewer(viewer::Action::Photo))
+        {
+            self.zoom_photo(x, y, (-dy * 0.002).exp());
             return;
         }
         let win = self.at(x, y).and_then(|b| b.win);
@@ -1105,6 +1154,14 @@ impl Desktop {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
     fn stop(&mut self, id: usize) {
+        if id == MUSIC {
+            self.player_action(player::Action::Clear);
+            self.player.open = false;
+        }
+        if id == READER {
+            self.reading.focus = false;
+            self.reading.options = false;
+        }
         if id == PREFS {
             self.personal.reset_view();
         }
@@ -1190,7 +1247,10 @@ impl Desktop {
                         self.launch(app)
                     }
                 }
-                Effect::Mix(i) => self.music.navigate(i),
+                Effect::Mix(i) => {
+                    self.player.open = false;
+                    self.music.navigate(i)
+                }
                 Effect::Project(id) => self
                     .projects
                     .select(id.filter(|&i| i < self.profile.projects().len())),
@@ -1203,6 +1263,8 @@ impl Desktop {
                     self.open_content(self.vfs.files[i].target)
                 }
                 Effect::Open(i) => {
+                    self.reading.options = false;
+                    self.reading.copied = None;
                     self.explorer.opened(&self.vfs.files[i].path);
                     self.notes.index = false;
                     self.notes.choosing = false;
@@ -1262,6 +1324,8 @@ impl Desktop {
         self.wm.show(id)
     }
     fn show_notes(&mut self) {
+        self.reading.focus = false;
+        self.reading.options = false;
         self.launch(READER);
         self.notes.choosing = false;
         self.notes.index = true;
@@ -1520,11 +1584,20 @@ impl Desktop {
             Op::ProfileLink(false, i) => self.profile_link(false, i),
             Op::Album(i) => self.dispatch(GALLERY, abi::FOLDER, i as i32),
             Op::Photo(i) => self.dispatch(GALLERY, abi::OPEN, i as i32),
+            Op::Player(a) => self.player_action(a),
+            Op::Reading(a) => self.read_action(a),
+            Op::Viewer(a) => self.viewer_action(a),
             Op::GalleryBack => self.dispatch(GALLERY, abi::BACK, 0),
             Op::GalleryPage(p) => self.gallery.page = p,
             Op::Slide(d) => self.slide(d),
-            Op::Info => self.gallery.info = !self.gallery.info,
-            Op::Caption => self.gallery.edit(),
+            Op::Info => {
+                self.gallery.view.playing = false;
+                self.gallery.info = !self.gallery.info;
+            }
+            Op::Caption => {
+                self.gallery.view.playing = false;
+                self.gallery.edit()
+            }
             Op::CaptionCancel => self.gallery.draft = None,
             Op::CaptionSave => self.gallery.save(),
             Op::Note(i) => self.pick(i),

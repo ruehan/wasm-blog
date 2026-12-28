@@ -112,25 +112,29 @@ impl Desktop {
                 .alpha(r(divider, y - 15., 1., 30.), 0., t.ink, 48);
             if w >= 680. {
                 let b = r(divider + 9., b.y, b.x - divider - 9., size);
-                let text = self
-                    .posts
-                    .get(self.preview)
-                    .map_or("문서 보기", |p| p.title.as_str());
-                self.canvas.text(
-                    r(b.x + 4., b.y + 1., b.w - 6., size / 2.),
-                    "최근 글",
-                    11.,
-                    t.accent,
-                    true,
-                );
-                self.canvas.title_line(
-                    r(b.x + 4., y - 1., b.w - 6., size / 2.),
-                    text,
-                    12.,
-                    t.ink,
-                    false,
-                );
-                self.add(None, b, Op::Resume, "최근 문서 열기");
+                if !self.player.names.is_empty() {
+                    self.mini_player(b, t);
+                } else {
+                    let text = self
+                        .posts
+                        .get(self.preview)
+                        .map_or("문서 보기", |p| p.title.as_str());
+                    self.canvas.text(
+                        r(b.x + 4., b.y + 1., b.w - 6., size / 2.),
+                        "최근 글",
+                        11.,
+                        t.accent,
+                        true,
+                    );
+                    self.canvas.title_line(
+                        r(b.x + 4., y - 1., b.w - 6., size / 2.),
+                        text,
+                        12.,
+                        t.ink,
+                        false,
+                    );
+                    self.add(None, b, Op::Resume, "최근 문서 열기");
+                }
             }
         }
         if self.canvas.gpu.is_none() && matches!(self.menu, 0 | 5 | 6) {
@@ -145,6 +149,11 @@ impl Desktop {
             ));
         }
         self.dock_icons(t);
+        if w < 680. && !self.player.names.is_empty() && self.menu == 0 {
+            let b = r((w - 216.) / 2., h - 111., 216., 39.);
+            self.canvas.panel(b, 13., t.head);
+            self.mini_player(b, t);
+        }
     }
     pub(super) fn dock_icons(&mut self, t: Theme) {
         let (w, h) = (self.wm.w, self.wm.h);
