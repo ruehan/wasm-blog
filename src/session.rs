@@ -16,6 +16,8 @@ struct Session {
     accent: usize,
     dark: bool,
     wallpaper: usize,
+    #[serde(default)]
+    brightness: Option<u8>,
     shortcuts: bool,
     icons: [Option<(f32, f32)>; 3],
     folder: Option<String>,
@@ -61,6 +63,7 @@ impl Session {
             accent: os.accent,
             dark: os.dark,
             wallpaper: os.wallpaper,
+            brightness: Some(os.brightness),
             shortcuts: os.shortcuts,
             icons: os.icons,
             folder: os.folder.map(|i| os.vfs.folders[i].clone()),
@@ -158,6 +161,7 @@ impl Desktop {
         self.accent = s.accent;
         self.dark = s.dark;
         self.wallpaper = s.wallpaper;
+        self.brightness = s.brightness.unwrap_or(100).clamp(25, 100);
         self.shortcuts = s.shortcuts;
         self.icons = s.icons;
         self.list_view = s.list;
@@ -296,6 +300,7 @@ mod tests {
         os.wm.hide(TERM, false);
         os.dark = true;
         os.wallpaper = 3;
+        os.brightness = 65;
         os.accent = 4;
         os.palette = 1;
         os.store_session();
@@ -306,6 +311,7 @@ mod tests {
         assert_eq!(restored.wm.windows[TERM].state, State::Hidden);
         assert!(restored.kernel.info(TERM).is_some());
         assert!(restored.dark);
+        assert_eq!(restored.brightness, 65);
         assert_eq!(
             (restored.palette, restored.accent, restored.wallpaper),
             (1, 4, 3)

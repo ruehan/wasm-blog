@@ -92,69 +92,7 @@ impl Desktop {
             return;
         }
         if self.menu == 2 {
-            let width = (w - 24.).min(255.);
-            let height = (h - 74.).min(338.);
-            let a = r(w - width - 12., h - height - 78., width, height);
-            self.frosted(a, 16.);
-            let header = r(a.x + 10., a.y + 10., width - 20., 44.);
-            self.canvas.alpha(header, 10., t.bg, 155);
-            self.canvas.icon(14, a.x + 32., a.y + 32., 27.);
-            self.canvas.text(
-                r(a.x + 54., a.y + 10., width - 110., 44.),
-                "Galpi OS",
-                14.,
-                t.ink,
-                true,
-            );
-            self.canvas.icon(4, a.right() - 33., a.y + 32., 23.);
-            self.add(None, header, Op::Launch(PREFS), "시스템 설정");
-            let dy = (height - 64.) / 4.;
-            for (idx, (op, title, on, icon)) in [
-                (Op::Dark, "다크 모드", self.dark, 9),
-                (Op::Motion, "애니메이션", self.wm.motion, 7),
-                (Op::Tile, "자동 타일링", self.wm.tiled, 3),
-                (Op::Wallpaper, "배경 변경", false, 4),
-                (Op::Focus, "집중 타이머", self.focus_start.is_some(), 9),
-                (Op::Calendar, "달력", false, 12),
-                (Op::Launch(MONITOR), "작업 관리자", false, 3),
-                (Op::Reboot, "다시 시작", false, 2),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let col = (width - 14.) * 0.5;
-                let b = r(
-                    a.x + 10. + col * (idx % 2) as f32,
-                    a.y + 62. + dy * (idx / 2) as f32,
-                    col - 6.,
-                    dy - 6.,
-                );
-                if on {
-                    self.canvas.alpha(b, 10., t.selected, 218);
-                } else {
-                    self.canvas.alpha(b, 10., t.bg, 162);
-                }
-                if self.hot(op) {
-                    self.canvas.alpha(b, 10., t.accent, 58);
-                }
-                self.canvas.reflection(b, 10., self.dark);
-                if matches!(
-                    op,
-                    Op::Dark | Op::Motion | Op::Tile | Op::Wallpaper | Op::Reboot
-                ) {
-                    self.canvas.quick_symbol(
-                        op,
-                        b.x + 20.,
-                        b.y + b.h / 2.,
-                        if on { t.accent } else { t.ink },
-                    );
-                } else {
-                    self.canvas.icon(icon, b.x + 20., b.y + b.h / 2., 20.);
-                }
-                self.canvas
-                    .text(r(b.x + 36., b.y, b.w - 39., b.h), title, 12., t.ink, false);
-                self.add(None, b, op, title);
-            }
+            self.quick_panel(t);
             return;
         }
         let entries = [

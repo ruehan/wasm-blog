@@ -6,6 +6,7 @@ pub(super) struct Motion {
     pub rate: f32,
     pub pointer: Option<(f32, f32)>,
     pub panel: f32,
+    pub quick: f32,
     pub list: bool,
     pub space: f32,
     pub slide: f32,
@@ -32,6 +33,11 @@ impl Desktop {
             m.list = self.menu == 6;
         }
         self.animating |= transition(&mut m.panel, visible, ms);
+        if self.menu == 2 {
+            self.animating |= transition(&mut m.quick, true, ms);
+        } else {
+            m.quick = 0.;
+        }
         if m.slide != 0.
             && self
                 .reveal

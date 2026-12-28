@@ -7,6 +7,7 @@ mod notifications;
 mod overview;
 mod profile;
 mod projects;
+mod quick;
 mod storage;
 #[derive(Default)]
 struct Notes {
@@ -107,6 +108,7 @@ pub struct Desktop {
     calendar: (i32, u8, u8, usize),
     preview: usize,
     minutes: u32,
+    brightness: u8,
     focus_start: Option<u32>,
     photos: Vec<tiny_skia::Pixmap>,
     kernel: Kernel,
@@ -189,6 +191,7 @@ impl Desktop {
             calendar: (2026, 1, 1, 0),
             preview: selected,
             minutes: 0,
+            brightness: 100,
             focus_start: None,
             photos: [1, 3, 2]
                 .map(|n| {
@@ -274,6 +277,9 @@ impl Desktop {
     pub fn save_session(&mut self) {
         self.remember_reading();
         self.store_session();
+    }
+    pub fn brightness(&self) -> u8 {
+        self.brightness
     }
     pub fn dashboard_tick(&mut self) -> bool {
         !self.lock.active && self.board_tick()
@@ -431,6 +437,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Brightness => format!("화면 밝기 {}%", self.brightness),
             Op::Overview(a) => self.overview.label(a, hit.name),
             Op::Space(i) => self.overview.name(i),
             Op::Notice(notifications::Action::Open(i)) => self.inbox.label(i),
@@ -523,6 +530,9 @@ impl Desktop {
         self.motion.pointer = Some((x, y));
         if self.lock.active {
             self.lock_pointer(phase, op, x, y);
+            return;
+        }
+        if self.menu == 2 && self.brightness_pointer(phase, hit, x) {
             return;
         }
         if self.menu == overview::MENU && self.overview_pointer(phase, op, x, y) {
@@ -704,6 +714,17 @@ impl Desktop {
             }
             return key != "Tab";
         }
+        if alt && matches!(key, "Q" | "q") {
+            self.menu = if self.menu == 2 { 0 } else { 2 };
+            self.invalidate();
+            return true;
+        }
+        if self.menu == 2 && !alt && key != "Escape" {
+            if self.focus == Some(Op::Brightness) && self.brightness_key(key) {
+                return true;
+            }
+            return !matches!(key, "Tab" | "Enter" | " ");
+        }
         if alt && matches!(key, "L" | "l") {
             self.lock_screen();
             return true;
@@ -820,6 +841,9 @@ impl Desktop {
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
         if self.lock.active {
+            return;
+        }
+        if self.menu == 2 {
             return;
         }
         if self.menu == notifications::MENU {
@@ -1194,12 +1218,19 @@ impl Desktop {
                 self.menu = 4;
                 return;
             }
+            Op::Brightness => {
+                self.brightness = 100;
+                return;
+            }
             Op::Focus => {
                 self.focus_start = if self.focus_start.is_some() {
                     None
                 } else {
                     Some(self.minutes)
                 };
+                if self.menu == 2 {
+                    return;
+                }
             }
             Op::WallpaperChoice(n) => {
                 self.wallpaper = if self.wallpaper == n { 0 } else { n };

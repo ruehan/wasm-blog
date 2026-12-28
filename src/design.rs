@@ -63,7 +63,7 @@ pub fn dock_step(w: f32) -> f32 {
     (w / (DOCK.len() as f32 + dock_extras(w) + 0.7)).min((w / 29.).clamp(51., 64.))
 }
 fn dock_extras(w: f32) -> f32 {
-    if w >= 680. {
+    1. + if w >= 680. {
         4.65
     } else if w >= 575. {
         2.05

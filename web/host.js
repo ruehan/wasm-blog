@@ -263,6 +263,9 @@ function draw(now) {
   scheduled = false;
   if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
+    const level = os.brightness();
+    const filter = level === 100 ? "" : `brightness(${level}%)`;
+    if (canvas.style.filter !== filter) canvas.style.filter = filter;
     present();
     controls();
     if (!os.pending() && !document.hidden) {

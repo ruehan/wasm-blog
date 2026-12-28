@@ -83,9 +83,10 @@ impl Desktop {
         let left = menu - step * 0.68;
         let panel = r(left, y - 31., w - 2. * left, 62.);
         self.frosted(panel, 24.);
+        self.quick_button(panel, step, t);
         if w >= 575. {
             let b = r(
-                panel.right() - step * 2.05,
+                panel.right() - step * 3.05,
                 y - size / 2.,
                 step * 1.85,
                 size,
