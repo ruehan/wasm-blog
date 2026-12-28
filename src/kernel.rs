@@ -1,7 +1,7 @@
 //! Event-driven Wasm processes. Guests receive no WASI, JS, or shared memory.
 #[path = "../apps/abi.rs"]
 pub mod abi;
-use crate::wm::{FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, READER, TERM};
+use crate::wm::{FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, TERM};
 use abi::*;
 use std::collections::VecDeque;
 use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
@@ -21,6 +21,7 @@ pub enum Effect {
     Control(usize),
     Configure(i32),
     Profile(usize),
+    Project(Option<usize>),
     Mix(Option<usize>),
     Gallery(Option<usize>, Option<usize>),
 }
@@ -40,6 +41,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
         }
         (MUSIC, VIEW) if a >= -1 => Effect::Mix(usize::try_from(a).ok()),
         (PROFILE, VIEW) if (0..3).contains(&a) => Effect::Profile(a as usize),
+        (PROJECTS, VIEW) if a >= -1 => Effect::Project(usize::try_from(a).ok()),
         (TERM, COMMAND) => Effect::Command(a),
         (MONITOR, CONTROL) if (0..N as i32).contains(&a) => Effect::Control(a as usize),
         (PREFS, CONFIGURE) if (0..4).contains(&a) => Effect::Configure(a),
@@ -97,6 +99,7 @@ impl Kernel {
             include_bytes!(concat!(env!("OUT_DIR"), "/gallery.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/music.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/profile.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/projects.wasm")),
         ]
         .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {

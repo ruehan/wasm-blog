@@ -5,11 +5,18 @@ use tiny_skia::Pixmap;
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Item {
-    title: String,
-    detail: String,
-    date: String,
-    url: String,
+pub(super) struct Item {
+    pub title: String,
+    pub detail: String,
+    pub date: String,
+    pub url: String,
+    pub status: String,
+    pub body: String,
+    pub stack: Vec<String>,
+    pub repo: String,
+    cover: String,
+    #[serde(skip)]
+    pub image: Option<Pixmap>,
 }
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -31,7 +38,7 @@ pub(super) struct Profile {
     offset: f32,
     limit: f32,
 }
-fn destination(url: &str) -> bool {
+pub(super) fn destination(url: &str) -> bool {
     matches!(url, "/dev/" | "/music/" | "/gallery/")
         || url.strip_prefix("https://").is_some_and(|rest| {
             !rest.starts_with('/')
@@ -51,6 +58,16 @@ impl Profile {
         }
         data.links
             .retain(|item| !item.title.is_empty() && destination(&item.url));
+        for item in &mut data.projects {
+            if !item.repo.starts_with("https://") || !destination(&item.repo) {
+                item.repo.clear();
+            }
+            if item.cover.ends_with(".png") {
+                item.image = routes::files(bytes)
+                    .find(|(name, _)| *name == item.cover)
+                    .and_then(|(_, s)| Pixmap::decode_png(s).ok());
+            }
+        }
         let avatar = routes::files(bytes)
             .find(|(name, _)| *name == data.avatar && name.ends_with(".png"))
             .and_then(|(_, s)| Pixmap::decode_png(s).ok());
@@ -64,6 +81,9 @@ impl Profile {
         self.tab = tab;
         self.offset = 0.;
         self.limit = 0.;
+    }
+    pub fn projects(&self) -> &[Item] {
+        &self.data.projects
     }
     fn items(&self) -> &[Item] {
         match self.tab {
@@ -230,7 +250,7 @@ impl Desktop {
         }
         for (i, item) in p.items().iter().enumerate() {
             let timeline = p.tab == 1;
-            let linked = !timeline && destination(&item.url);
+            let linked = !timeline && (p.tab == 2 || destination(&item.url));
             let op = Op::ProfileLink(p.tab == 2, i);
             let start = top + used - p.offset;
             let body = r(
@@ -346,7 +366,20 @@ mod tests {
         os.dispatch(PROFILE, abi::OPEN, 2);
         os.dispatch(PROFILE, abi::OPEN, 3);
         assert_eq!(os.profile.tab, 2);
-        os.profile_link(true, 0);
+        os.run(Hit {
+            win: Some(PROFILE),
+            op: Op::ProfileLink(true, 0),
+            area: Rect::default(),
+            name: "사진",
+        });
+        assert_eq!(os.address(), "/projects/");
+        assert!(os.projects_description().contains("사진"));
+        os.run(Hit {
+            win: Some(PROJECTS),
+            op: Op::ProjectLaunch(0),
+            area: Rect::default(),
+            name: "앱 열기",
+        });
         assert!(os.wm.visible(PROFILE) && os.wm.visible(GALLERY));
     }
 }

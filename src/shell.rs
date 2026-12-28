@@ -47,12 +47,13 @@ impl Desktop {
                 t.ink,
                 true,
             );
-            let slot = (content - 22.) / 4.;
+            let cols = if content >= 400. { 5 } else { 3 };
+            let slot = (content - 22.) / cols as f32;
             for (idx, &name) in APPS.iter().enumerate() {
                 let op = Op::Launch(idx);
                 let area = r(
-                    x + 11. + slot * (idx % 4) as f32,
-                    a.y + 39. + (idx / 4) as f32 * 87.,
+                    x + 11. + slot * (idx % cols) as f32,
+                    a.y + 39. + (idx / cols) as f32 * 87.,
                     slot,
                     84.,
                 );
@@ -67,7 +68,7 @@ impl Desktop {
             }
             let slot = (content - 22.) / 3.;
             let recent_y = a.y + 217.;
-            if height > 330. && !self.posts.is_empty() {
+            if cols == 5 && height > 330. && !self.posts.is_empty() {
                 self.canvas
                     .alpha(r(x + 18., recent_y - 7., content - 36., 1.), 0., t.ink, 26);
                 self.canvas.text(
@@ -215,7 +216,7 @@ impl Desktop {
             self.frosted(a, 16.);
             let header = r(a.x + 10., a.y + 10., width - 20., 44.);
             self.canvas.alpha(header, 10., t.bg, 155);
-            self.canvas.icon(8, a.x + 32., a.y + 32., 27.);
+            self.canvas.icon(14, a.x + 32., a.y + 32., 27.);
             self.canvas.text(
                 r(a.x + 54., a.y + 10., width - 110., 44.),
                 "Galpi OS",

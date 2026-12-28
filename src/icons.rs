@@ -31,7 +31,8 @@ impl Canvas {
             6 => (0xb37bff, 0x5526a9),
             7 => (0x5ac6ee, 0x3847c8),
             13 => (0x46d8f7, 0x006ac6),
-            8 => (0x39c6bd, 0x2159ae),
+            8 => (0xffaa5b, 0xb84523),
+            14 => (0x39c6bd, 0x2159ae),
             9 => (0xaf91ff, 0x5944cd),
             11 => (0xff927b, 0xd93461),
             _ => (0xffffff, 0xe4effa),
@@ -117,6 +118,13 @@ impl Canvas {
                 self.line(&[pt(-6., -3.), pt(-5., -5.), pt(-3., -6.)], 1.5 * u, WHITE);
             }
             8 => {
+                self.panel(rect(-6., -12., 12., 8.), 2. * u, WHITE);
+                self.panel(rect(-4., -10., 8., 5.), u, 0xd46635);
+                self.panel(rect(-13., -7., 26., 18.), 3. * u, WHITE);
+                self.line(&[pt(-13., 0.), pt(13., 0.)], 1.5 * u, 0xe88442);
+                self.panel(rect(-2., -2., 4., 5.), u, 0xb94b28);
+            }
+            14 => {
                 self.alpha(rect(-10., -9., 16., 18.), 2.5 * u, WHITE, 70);
                 ribbon(self, x + 1.5 * u, y - u, 23. * u, WHITE);
             }

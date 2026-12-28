@@ -179,7 +179,7 @@ impl Desktop {
                 match op {
                     Op::Dock(id) => id,
                     Op::Search => 13,
-                    _ => 8,
+                    _ => 14,
                 },
                 x,
                 y,
@@ -232,6 +232,7 @@ impl Desktop {
                     "갤러리 열기",
                     "음악 큐레이션 열기",
                     "프로필 열기",
+                    "포트폴리오 열기",
                     "앱 및 문서 검색",
                 ][i],
             );
@@ -488,7 +489,7 @@ impl Desktop {
             (9, Op::Focus, "집중"),
             (MUSIC, Op::Launch(MUSIC), "음악"),
             (PROFILE, Op::Launch(PROFILE), "프로필"),
-            (13, Op::Search, "검색"),
+            (PROJECTS, Op::Launch(PROJECTS), "포트폴리오"),
         ];
         let cols = if list {
             if a.h >= 268. { 1 } else { 2 }

@@ -8,7 +8,8 @@ pub const PREFS: usize = 4;
 pub const GALLERY: usize = 5;
 pub const MUSIC: usize = 6;
 pub const PROFILE: usize = 7;
-pub const N: usize = 8;
+pub const PROJECTS: usize = 8;
+pub const N: usize = 9;
 pub const APPS: [&str; N] = [
     "파일",
     "개발 노트",
@@ -18,6 +19,7 @@ pub const APPS: [&str; N] = [
     "갤러리",
     "음악 큐레이션",
     "프로필",
+    "포트폴리오",
 ];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq)]
@@ -135,6 +137,11 @@ pub enum Op {
     Mix(crate::music::Action),
     ProfileTab(usize),
     ProfileLink(bool, usize),
+    Project(usize),
+    ProjectBack,
+    ProjectPage(usize),
+    ProjectLaunch(usize),
+    ProjectRepo(usize),
     NoteSearch,
     ClearSearch,
     Topics,
@@ -253,12 +260,14 @@ impl Manager {
                 let width = [
                     865_f32,
                     800.,
+                    1000.,
                     700.,
                     (w * 0.82).max(660.),
                     (w * 0.76).max(660.),
                     960.,
                     900.,
                     800.,
+                    1000.,
                 ][i]
                     .min(desk.w);
                 let height = [
@@ -270,6 +279,7 @@ impl Manager {
                     690.,
                     680.,
                     664.,
+                    720.,
                 ][i]
                     .min(desk.h);
 
@@ -804,7 +814,12 @@ mod tests {
                     assert!(m.visible(i));
                     let tiles = m.layout.tiles.iter().flatten().collect::<Vec<_>>();
                     if w >= 1440. {
-                        assert_eq!(tiles.len(), (mask as u32).count_ones() as usize);
+                        // 1440 × 900 has room for two rows of four minimum-size windows.
+                        let capacity = if w == 1440. { 8 } else { N };
+                        assert_eq!(
+                            tiles.len(),
+                            ((mask as u32).count_ones() as usize).min(capacity)
+                        );
                     }
                     if m.mobile {
                         assert_eq!(tiles.len(), 1);
