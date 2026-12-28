@@ -2,7 +2,8 @@ use super::*;
 use design::*;
 
 impl Desktop {
-    pub(super) fn settings_window(&mut self, id: usize, frame: Rect, t: Theme) {
+    pub(super) fn settings_window(&mut self, frame: Rect, t: Theme) {
+        let id = PREFS;
         let wide = frame.w >= 645. && frame.h >= 480.;
         let pad = if wide {
             (frame.w * 0.021).clamp(14., 26.)
@@ -161,22 +162,9 @@ impl Desktop {
             surface.w - inset * 2.,
             surface.h - dy * 2.,
         );
-        self.canvas.text(
-            r(area.x, area.y, area.w, 33.),
-            if id == PREFS {
-                "모양"
-            } else {
-                "프로세스"
-            },
-            22.,
-            t.ink,
-            true,
-        );
-        if id == PREFS {
-            self.appearance(area, t);
-        } else {
-            self.process_table(area, t);
-        }
+        self.canvas
+            .text(r(area.x, area.y, area.w, 33.), "모양", 22., t.ink, true);
+        self.appearance(area, t);
     }
     fn appearance(&mut self, a: Rect, t: Theme) {
         let cols = if a.w >= 465. {
@@ -426,76 +414,6 @@ impl Desktop {
                 self.canvas.toggle(b.right() - 30., b.y + 20., on);
             }
             self.add(Some(PREFS), b, op, name);
-        }
-    }
-    fn process_table(&mut self, a: Rect, t: Theme) {
-        let wide = a.w > 480.;
-        let step = ((a.h - 66.) / N as f32).min(64.);
-        let row_width = a.w - 38.;
-        for i in 0..=N {
-            let header = i == 0;
-            let idx = i.saturating_sub(1);
-            let info = self.kernel.info(idx);
-            let y = a.y + 35. + if header { 0. } else { 30. + idx as f32 * step };
-            let h = if header { 30. } else { step };
-            let mut values = [
-                "앱".to_owned(),
-                "PID".into(),
-                "메모리".into(),
-                "이벤트".into(),
-            ];
-            if !header {
-                values[0] = APPS[idx].into();
-                if let Some((pid, bytes, events)) = info {
-                    values[1] = pid.to_string();
-                    values[2] = format!("{} KiB", bytes / 1024);
-                    values[3] = events.to_string();
-                } else {
-                    values[1] = if self.kernel.failed[idx] {
-                        "오류"
-                    } else {
-                        "종료됨"
-                    }
-                    .into();
-                    values[2].clear();
-                    values[3].clear();
-                }
-                self.canvas.icon(idx, a.x + 11., y + h / 2., 20.);
-                let b = r(a.right() - 36., y, 36., h);
-                if self.hot(Op::Process(idx)) {
-                    self.canvas.alpha(b, 8., t.selected, 200);
-                }
-                self.canvas
-                    .center(b, if info.is_some() { "×" } else { "+" }, 19., t.ink, false);
-                self.add(Some(MONITOR), b, Op::Process(idx), "프로세스");
-            }
-            for (j, value) in values.iter().enumerate() {
-                if !wide && (j == 1 || j == 3) {
-                    continue;
-                }
-                let start = if wide {
-                    [0., 0.38, 0.55, 0.81][j]
-                } else if j == 0 {
-                    0.
-                } else {
-                    0.61
-                };
-                let pad = if j == 0 && !header { 27. } else { 0. };
-                self.canvas.text(
-                    r(
-                        a.x + row_width * start + pad,
-                        y,
-                        row_width * (1. - start) - pad,
-                        h,
-                    ),
-                    value,
-                    12.,
-                    t.ink,
-                    header,
-                );
-            }
-            self.canvas
-                .alpha(r(a.x, y + h - 1., a.w, 1.), 0., t.ink, 22);
         }
     }
 }

@@ -3,6 +3,7 @@ mod desk;
 mod explorer;
 mod gallery;
 mod lock;
+mod monitor;
 mod music;
 mod notes;
 mod notifications;
@@ -96,6 +97,7 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    monitor: monitor::Monitor,
     samples: std::collections::VecDeque<(usize, u64)>,
     palette: usize,
     accent: usize,
@@ -177,6 +179,7 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: if path == "/" { 5 } else { 0 },
+            monitor: Default::default(),
             samples: Default::default(),
             palette: 0,
             accent: 3,
@@ -300,7 +303,7 @@ impl Desktop {
             16.
         };
         self.last = ms;
-        self.desk.frame();
+        self.monitor.frame();
         if self.lock.active && self.lock_frame(dt) {
             return true;
         }
@@ -339,14 +342,8 @@ impl Desktop {
             );
         }
         self.dirty = false;
-        let events = (0..N)
-            .filter_map(|i| self.kernel.info(i))
-            .map(|v| v.2)
-            .sum::<u64>();
-        #[cfg(target_arch = "wasm32")]
-        let kb = core::arch::wasm32::memory_size(0) * 64;
-        #[cfg(not(target_arch = "wasm32"))]
-        let kb = 0;
+        let events = self.kernel.events;
+        let kb = monitor::memory_kib();
         if self.samples.back() != Some(&(kb, events)) {
             if self.samples.len() >= 24 {
                 self.samples.pop_front();
@@ -473,15 +470,7 @@ impl Desktop {
             Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
             Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
-            Op::Process(i) => format!(
-                "{} {}",
-                APPS[i],
-                if self.kernel.info(i).is_some() {
-                    "종료"
-                } else {
-                    "실행"
-                }
-            ),
+            Op::Monitor(action) => action.label(hit.name),
             Op::Pick(i) => self.vfs.files[i].title.clone(),
             Op::Note(i) | Op::Result(i) => self.posts[i].title.clone(),
             Op::Link(i) => self.posts[self.selected]
@@ -876,6 +865,7 @@ impl Desktop {
             ("Escape", _) => {
                 self.board.exit_edit();
                 self.explorer.cancel();
+                self.monitor.cancel();
                 self.menu = 0;
                 self.pressed = None;
                 self.swipe = None;
@@ -1031,6 +1021,9 @@ impl Desktop {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
     fn stop(&mut self, id: usize) {
+        if id == MONITOR {
+            self.monitor.reset_view();
+        }
         if id == FILES {
             self.explorer.cancel();
         }
@@ -1090,6 +1083,15 @@ impl Desktop {
         for effect in self.kernel.send(id, op, value) {
             match effect {
                 Effect::Command(id) => self.command(id),
+                Effect::Restart(app) => {
+                    let layout = self.wm.clone();
+                    self.stop(app);
+                    if app == MUSIC {
+                        self.music.navigate(None);
+                    }
+                    self.launch(app);
+                    self.wm = layout;
+                }
                 Effect::Control(app) => {
                     if self.kernel.info(app).is_some() {
                         self.stop(app)
@@ -1370,7 +1372,7 @@ impl Desktop {
                 self.selection = None;
                 self.shortcut(id);
             }
-            Op::Process(id) => self.dispatch(MONITOR, abi::CONTROL, id as i32),
+            Op::Monitor(a) => self.monitor_action(a),
             Op::Dock(id) => {
                 if self.wm.open(id) && self.wm.front == id {
                     self.wm.hide(id, false);

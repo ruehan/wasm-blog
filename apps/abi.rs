@@ -26,3 +26,4 @@ pub const COMMANDS: [&str; 12] = [
     "help", "pwd", "ls", "cd", "cat", "open", "ps", "clear", "exit", "uname", "date", "echo",
 ];
 pub const BACK: i32 = 35;
+pub const RESTART: i32 = 36;

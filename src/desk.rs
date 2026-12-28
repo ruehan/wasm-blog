@@ -89,11 +89,7 @@ pub(super) struct Desk {
     failed: bool,
     drag: Option<(usize, f32, f32)>,
     preview: Option<(usize, u8, u8)>,
-    frames: u32,
-    sampling: bool,
-    fps: u32,
-    last_ms: f64,
-    monitor: bool,
+    pub monitor: bool,
     pub photo: bool,
 }
 
@@ -186,12 +182,6 @@ fn overlaps(a: Rect, b: Rect) -> bool {
 }
 
 impl Desk {
-    pub fn frame(&mut self) {
-        // A frame triggered only to update the meter must not keep the meter awake.
-        if !std::mem::take(&mut self.sampling) {
-            self.frames += 1;
-        }
-    }
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
     }
@@ -225,23 +215,6 @@ impl Desktop {
             return false;
         }
         self.desk_action(Edit);
-        true
-    }
-    pub fn widget_sample(&mut self, now: f64) -> bool {
-        let d = &mut self.desk;
-        let elapsed = now - d.last_ms;
-        d.last_ms = now;
-        let fps =
-            (f64::from(std::mem::take(&mut d.frames)) * 1000. / elapsed.max(1.)).round() as u32;
-        if !d.monitor || self.menu != 0 || self.lock.active {
-            return false;
-        }
-        if fps == d.fps {
-            return false;
-        }
-        d.fps = fps;
-        d.sampling = !self.dirty && !self.animating;
-        self.invalidate();
         true
     }
 }
@@ -520,7 +493,7 @@ impl Desktop {
                     );
                     for (i, (name, value)) in [
                         ("Wasm", format!("{:.1} MiB", kb as f32 / 1024.)),
-                        ("렌더링", format!("{} FPS", self.desk.fps)),
+                        ("렌더링", format!("{} FPS", self.monitor.fps)),
                     ]
                     .into_iter()
                     .enumerate()
@@ -808,14 +781,14 @@ mod tests {
         os.menu = 0;
         os.dirty = false;
         os.desk.monitor = true;
-        os.desk.frames = 30;
+        os.monitor.frames = 30;
         assert!(os.widget_sample(1000.));
-        assert_eq!(os.desk.fps, 30);
-        os.desk.frame();
+        assert_eq!(os.monitor.fps, 30);
+        os.monitor.frame();
         os.dirty = false;
         assert!(os.widget_sample(2000.));
-        assert_eq!(os.desk.fps, 0);
-        os.desk.frame();
+        assert_eq!(os.monitor.fps, 0);
+        os.monitor.frame();
         assert!(!os.widget_sample(3000.));
     }
 }

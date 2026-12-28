@@ -8,6 +8,22 @@ use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
 
 const FILES_IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/files.wasm"));
 const READER_IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/reader.wasm"));
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace=performance, js_name=now)]
+    pub(super) fn now_ms() -> f64;
+}
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn now_ms() -> f64 {
+    static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    ORIGIN
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1000.
+}
+
 const QUANTUM: u64 = 20000;
 
 #[derive(Debug, PartialEq)]
@@ -20,6 +36,7 @@ pub enum Effect {
     Page(usize),
     Command(i32),
     Control(usize),
+    Restart(usize),
     Configure(i32),
     Profile(usize),
     Project(Option<usize>),
@@ -45,6 +62,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
         (PROJECTS, VIEW) if a >= -1 => Effect::Project(usize::try_from(a).ok()),
         (TERM, COMMAND) => Effect::Command(a),
         (MONITOR, CONTROL) if (0..N as i32).contains(&a) => Effect::Control(a as usize),
+        (MONITOR, RESTART) if (0..N as i32).contains(&a) => Effect::Restart(a as usize),
         (PREFS, CONFIGURE) if (0..4).contains(&a) => Effect::Configure(a),
         (_, COUNT) => return cx.files as i32,
         (FILES | TERM, SEND) if a == OPEN && (b as usize) < cx.files => {
@@ -71,6 +89,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
 
 struct Process {
     pid: u64,
+    started: f64,
     store: Store<Context>,
     instance: Instance,
     entry: TypedFunc<(i32, i32), ()>,
@@ -81,6 +100,7 @@ pub struct Kernel {
     modules: [Module; N],
     processes: [Option<Process>; N],
     next: u64,
+    pub events: u64,
     files: usize,
     volume_len: usize,
     dirs: usize,
@@ -109,6 +129,7 @@ impl Kernel {
             modules,
             processes: std::array::from_fn(|_| None),
             next: 1,
+            events: 0,
             files,
             volume_len: files,
             dirs,
@@ -129,6 +150,10 @@ impl Kernel {
         self.processes[id] = None;
         self.queue.retain(|(target, _, _)| *target != id);
         self.failed[id] = false;
+    }
+    pub fn uptime(&self, id: usize, now: f64) -> Option<u64> {
+        let start = self.processes[id].as_ref()?.started;
+        Some(((now - start) / 1000.) as u64)
     }
     pub fn info(&self, id: usize) -> Option<(u64, usize, u64)> {
         let p = self.processes[id].as_ref()?;
@@ -164,6 +189,7 @@ impl Kernel {
         self.next += 1;
         self.processes[id] = Some(Process {
             pid,
+            started: now_ms(),
             store,
             instance,
             entry,
@@ -185,6 +211,7 @@ impl Kernel {
         p.store.set_fuel(QUANTUM)?;
         p.entry.call(&mut p.store, (op, arg))?;
         p.events += 1;
+        self.events += 1;
         let cx = p.store.data_mut();
         // Commit effects only after normal return. A trap drops the whole process.
         out.append(&mut cx.effects);
@@ -227,6 +254,12 @@ mod tests {
         assert_eq!(k.send(MONITOR, CONTROL, 0), [Effect::Control(0)]);
         assert!(k.send(TERM, CONTROL, 0).is_empty());
         assert!(k.send(MONITOR, CONTROL, 9).is_empty());
+        assert!(k.send(TERM, RESTART, 0).is_empty());
+        assert!(k.send(MONITOR, RESTART, -1).is_empty());
+        assert_eq!(
+            k.send(MONITOR, RESTART, TERM as i32),
+            [Effect::Restart(TERM)]
+        );
     }
     #[test]
     fn ipc_and_lifetime() {

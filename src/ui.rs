@@ -381,7 +381,8 @@ impl Desktop {
                 MUSIC => self.music_window(a, t),
                 PROFILE => self.profile_window(a, t),
                 PROJECTS => self.projects_window(a, t),
-                _ => self.settings_window(i, frame, t),
+                MONITOR => self.monitor_window(frame, t),
+                _ => self.settings_window(frame, t),
             }
         }
         if !self.wm.tiled && !self.wm.mobile && !self.wm.windows[i].max {
@@ -761,14 +762,7 @@ impl Desktop {
                 self.terminal.prompt(),
                 self.terminal.line
             ),
-            MONITOR => (0..N)
-                .filter_map(|i| {
-                    self.kernel
-                        .info(i)
-                        .map(|(pid, _, _)| format!("{} PID {pid}", APPS[i]))
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
+            MONITOR => self.monitor_summary(),
             id => APPS[id].into(),
         }
     }
