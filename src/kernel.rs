@@ -2,6 +2,10 @@
 #[path = "../apps/abi.rs"]
 pub mod abi;
 use crate::wm::{FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, TERM};
+use crate::{
+    diagnostics::{Journal, Kind},
+    wm::APPS,
+};
 use abi::*;
 use std::collections::VecDeque;
 use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store, TypedFunc};
@@ -29,7 +33,7 @@ const QUANTUM: u64 = 20000;
 #[derive(Debug, PartialEq)]
 pub enum Effect {
     Open(usize),
-    Resource(usize),
+    Resource(usize, usize),
     Bookmark(usize),
     Scroll(usize, f32),
     View(Option<usize>, bool),
@@ -96,6 +100,7 @@ struct Process {
     events: u64,
 }
 pub struct Kernel {
+    pub journal: Journal,
     engine: Engine,
     modules: [Module; N],
     processes: [Option<Process>; N],
@@ -109,6 +114,7 @@ pub struct Kernel {
 }
 impl Kernel {
     pub fn new(files: usize, dirs: usize) -> Self {
+        let journal = Journal::boot();
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
@@ -125,6 +131,7 @@ impl Kernel {
         ]
         .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {
+            journal,
             engine,
             modules,
             processes: std::array::from_fn(|_| None),
@@ -147,7 +154,10 @@ impl Kernel {
         }
     }
     pub fn stop(&mut self, id: usize) {
-        self.processes[id] = None;
+        if let Some(p) = self.processes[id].take() {
+            self.journal
+                .record(Kind::Process, format!("{} 종료 · PID {}", APPS[id], p.pid));
+        }
         self.queue.retain(|(target, _, _)| *target != id);
         self.failed[id] = false;
     }
@@ -187,6 +197,8 @@ impl Kernel {
         let entry = instance.get_typed_func(&store, "event")?;
         let pid = self.next;
         self.next += 1;
+        self.journal
+            .record(Kind::Process, format!("{} 시작 · PID {pid}", APPS[id]));
         self.processes[id] = Some(Process {
             pid,
             started: now_ms(),
@@ -214,12 +226,34 @@ impl Kernel {
         self.events += 1;
         let cx = p.store.data_mut();
         // Commit effects only after normal return. A trap drops the whole process.
+        for effect in &cx.effects {
+            match effect {
+                Effect::Control(app) | Effect::Restart(app) => self.journal.record(
+                    Kind::Ipc,
+                    format!(
+                        "{} → {} · {}",
+                        APPS[id],
+                        APPS[*app],
+                        if matches!(effect, Effect::Restart(_)) {
+                            "RESTART"
+                        } else {
+                            "CONTROL"
+                        }
+                    ),
+                ),
+                Effect::Configure(_) => {
+                    self.journal.record(Kind::Kernel, "시스템 설정 적용".into())
+                }
+                _ => {}
+            }
+        }
         out.append(&mut cx.effects);
         if let Some(doc) = cx.message.take() {
             if (doc as usize) < self.files {
+                self.journal.ipc(id, READER, doc as usize);
                 self.queue.push_back((READER, OPEN, doc));
             } else {
-                out.push(Effect::Resource(doc as usize));
+                out.push(Effect::Resource(id, doc as usize));
             }
         }
         Ok(())
@@ -234,6 +268,8 @@ impl Kernel {
             if self.deliver(target, cmd, value, &mut effects).is_err() {
                 self.stop(target);
                 self.failed[target] = true;
+                self.journal
+                    .record(Kind::Kernel, format!("{} · Wasm 실행 오류", APPS[target]));
             }
         }
         effects

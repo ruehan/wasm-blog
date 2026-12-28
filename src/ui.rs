@@ -694,18 +694,31 @@ impl Desktop {
 }
 impl Desktop {
     fn console(&mut self, a: Rect) {
+        let top = self.terminal.top.then(|| self.monitor_summary());
+        if top.is_some() {
+            self.add(
+                Some(TERM),
+                r(a.x + 12., a.bottom() - 47., a.w - 24., 36.),
+                Op::Diagnostic(diagnostics::Action::ExitTop),
+                "top 종료",
+            );
+        }
         let c = &mut self.canvas;
         c.panel(r(a.x, a.y + 50., a.w, a.h - 50.), WINDOW_RADIUS, 0x14142b);
         c.panel(r(a.x, a.y + 50., a.w, 24.), 0., 0x14142b);
         let sh = &mut self.terminal;
         let view = r(a.x + 17., a.y + 62., a.w - 34., a.h - 118.);
-        let text = sh.lines.join("\n");
+        let text = top.unwrap_or_else(|| sh.lines.join("\n"));
         let size = 14.;
         let measure = c.body(view, &text, size, 0xd4e3f8, false, f32::MAX);
         sh.limit = (measure - view.h).max(0.);
         sh.offset = sh.offset.min(sh.limit);
         c.body(view, &text, size, 0xd4e3f8, false, sh.limit - sh.offset);
-        let line = format!("{}{}▏", sh.prompt(), sh.line);
+        let line = if sh.top {
+            "top 종료  ·  q / Esc".into()
+        } else {
+            format!("{}{}▏", sh.prompt(), sh.line)
+        };
         let count = (view.w / 10.) as usize;
         let start = line.chars().count().saturating_sub(count);
         c.text(
@@ -756,13 +769,14 @@ impl Desktop {
             PROJECTS => self.projects_description(),
             PROFILE => self.profile.description(),
             MUSIC => self.music.description(),
+            TERM if self.terminal.top => self.monitor_summary(),
             TERM => format!(
                 "{}\n{}{}",
                 self.terminal.lines.join("\n"),
                 self.terminal.prompt(),
                 self.terminal.line
             ),
-            MONITOR => self.monitor_summary(),
+            MONITOR => self.diagnostic_summary(),
             id => APPS[id].into(),
         }
     }

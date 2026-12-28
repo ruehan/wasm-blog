@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Default)]
 pub struct Terminal {
+    pub top: bool,
     pub line: String,
     pub lines: Vec<String>,
     history: Vec<String>,
@@ -19,6 +20,12 @@ impl Terminal {
 impl Desktop {
     pub(super) fn type_key(&mut self, key: &str) -> bool {
         let sh = &mut self.terminal;
+        if sh.top && !matches!(key, "PageUp" | "PageDown") {
+            if matches!(key, "q" | "Q" | "Escape") {
+                self.diagnostic_action(diagnostics::Action::ExitTop);
+            }
+            return true;
+        }
         match key {
             "Enter" => {
                 let input = std::mem::take(&mut sh.line);
@@ -68,6 +75,16 @@ impl Desktop {
         let dir = path.as_deref().and_then(|p| self.vfs.folder(p));
         let file = path.as_deref().and_then(|p| self.vfs.find(p));
         let result = match name {
+            "uptime" => self.kernel.journal.uptime(),
+            "neofetch" => self.neofetch(),
+            "free" => self.memory_report(),
+            "dmesg" => self.kernel.journal.dump(&sh.arg),
+            "top" => {
+                sh.top = true;
+                return;
+            }
+            "tree" if dir.is_some() => self.tree(dir.unwrap()),
+            "tree" if file.is_some() => sh.arg.clone(),
             "help" => abi::COMMANDS.join("   "),
             "pwd" => format!("/{}", sh.cwd.trim_end_matches('/')),
             "cd" if sh.arg.is_empty() => {
@@ -97,7 +114,9 @@ impl Desktop {
                 self.dispatch(FILES, abi::FOLDER, idx as i32);
                 return;
             }
-            "open" | "cat" | "ls" | "cd" => format!("{name}: 경로를 찾을 수 없습니다  {}", sh.arg),
+            "tree" | "open" | "cat" | "ls" | "cd" => {
+                format!("{name}: 경로를 찾을 수 없습니다  {}", sh.arg)
+            }
             "ps" => (0..N)
                 .filter_map(|i| {
                     self.kernel.info(i).map(|(pid, bytes, _)| {
@@ -122,5 +141,29 @@ impl Desktop {
         let sh = &mut self.terminal;
         sh.lines.extend(result.lines().map(str::to_string));
         sh.lines.drain(..sh.lines.len().saturating_sub(500));
+    }
+
+    fn tree(&self, dir: usize) -> String {
+        let mut lines = vec![format!("/{}", self.vfs.folders[dir])];
+        let mut stack = vec![(Op::Folder(dir), 0)];
+        while let Some((op, depth)) = stack.pop() {
+            if lines.len() >= 450 {
+                lines.push("… 출력 생략".into());
+                break;
+            }
+            if depth > 0 {
+                lines.push(format!(
+                    "{}+-- {}",
+                    "    ".repeat((depth - 1).min(24)),
+                    self.vfs.name(op)
+                ));
+            }
+            if let Op::Folder(i) = op {
+                let start = stack.len();
+                stack.extend(self.vfs.children(i).map(|child| (child, depth + 1)));
+                stack[start..].reverse();
+            }
+        }
+        lines.join("\n")
     }
 }

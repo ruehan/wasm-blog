@@ -177,6 +177,7 @@ pub enum Op {
     Palette(usize),
     Accent(usize),
     Documents,
+    Diagnostic(crate::diagnostics::Action),
     Monitor(crate::monitor::Action),
 
     Motion,

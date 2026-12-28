@@ -53,6 +53,7 @@ const os = new Desktop(
   new Uint8Array(volume),
   reduced.matches,
 );
+os.webgpu_api(Boolean(navigator.gpu));
 let cpu = canvas.getContext("2d", { alpha: false }),
   gpu = null,
   scheduled = false,

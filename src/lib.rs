@@ -1,5 +1,6 @@
 mod dashboard;
 mod desk;
+mod diagnostics;
 mod explorer;
 mod gallery;
 mod lock;
@@ -97,6 +98,7 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    diagnostics: diagnostics::Diagnostics,
     monitor: monitor::Monitor,
     samples: std::collections::VecDeque<(usize, u64)>,
     palette: usize,
@@ -179,6 +181,7 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: if path == "/" { 5 } else { 0 },
+            diagnostics: Default::default(),
             monitor: Default::default(),
             samples: Default::default(),
             palette: 0,
@@ -248,6 +251,7 @@ impl Desktop {
             return;
         };
         // Discard size-dependent snapshots before allocating the new buffers.
+        self.diagnostics.dpr = dpr;
         self.scene = compositor::Scene::default();
         self.motion.drag = None;
         self.wm.size(w, h);
@@ -297,6 +301,15 @@ impl Desktop {
         if !self.dirty && !self.animating {
             return false;
         }
+        let start = kernel::now_ms();
+        let frames = self.monitor.frames;
+        let rendered = self.render_frame(ms);
+        if self.monitor.frames != frames {
+            self.diagnostics.measure(kernel::now_ms() - start);
+        }
+        rendered
+    }
+    fn render_frame(&mut self, ms: f64) -> bool {
         let dt = if self.animating {
             (ms - self.last).clamp(1., 48.) as f32
         } else {
@@ -551,6 +564,9 @@ impl Desktop {
             self.lock_pointer(phase, op, x, y);
             return;
         }
+        if phase == 0 {
+            self.diagnostics.editing = false;
+        }
         if self.file_pointer(phase, hit, x, y) {
             return;
         }
@@ -726,6 +742,7 @@ impl Desktop {
             return false;
         }
         (self.menu == overview::MENU && self.overview.editing.is_some())
+            || self.diagnostic_input()
             || self.file_input()
             || self.music_input()
             || self.gallery_input()
@@ -746,6 +763,9 @@ impl Desktop {
                 self.invalidate();
             }
             return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if !alt && self.diagnostic_input() && self.diagnostic_key(key) {
+            return true;
         }
         if !alt && self.file_input() {
             return self.file_key(key);
@@ -1023,6 +1043,7 @@ impl Desktop {
     fn stop(&mut self, id: usize) {
         if id == MONITOR {
             self.monitor.reset_view();
+            self.diagnostics.reset_view();
         }
         if id == FILES {
             self.explorer.cancel();
@@ -1106,7 +1127,8 @@ impl Desktop {
                 Effect::Profile(tab) => self.profile.select(tab),
                 Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
-                Effect::Resource(i) => {
+                Effect::Resource(from, i) => {
+                    self.kernel.journal.ipc(from, self.vfs.files[i].icon, i);
                     self.explorer.opened(&self.vfs.files[i].path);
                     self.open_content(self.vfs.files[i].target)
                 }
@@ -1372,6 +1394,7 @@ impl Desktop {
                 self.selection = None;
                 self.shortcut(id);
             }
+            Op::Diagnostic(a) => self.diagnostic_action(a),
             Op::Monitor(a) => self.monitor_action(a),
             Op::Dock(id) => {
                 if self.wm.open(id) && self.wm.front == id {
@@ -1497,6 +1520,9 @@ impl Desktop {
                 for i in 0..N {
                     self.stop(i);
                 }
+                self.kernel.journal = diagnostics::Journal::boot();
+                self.diagnostics.reboot();
+                self.monitor = Default::default();
                 self.wm.switch(1);
                 self.wm.reset();
                 self.selected = 0;

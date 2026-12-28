@@ -22,8 +22,9 @@ pub const INPUT: i32 = 31;
 pub const CONFIGURE: i32 = 32;
 pub const CONTROL: i32 = 33;
 pub const COMMAND: i32 = 34;
-pub const COMMANDS: [&str; 12] = [
+pub const COMMANDS: [&str; 18] = [
     "help", "pwd", "ls", "cd", "cat", "open", "ps", "clear", "exit", "uname", "date", "echo",
+    "neofetch", "top", "dmesg", "uptime", "free", "tree",
 ];
 pub const BACK: i32 = 35;
 pub const RESTART: i32 = 36;

@@ -95,9 +95,12 @@ impl Monitor {
 impl Desktop {
     pub fn widget_sample(&mut self, now: f64) -> bool {
         let changed = self.monitor.sample(now, self.kernel.events);
+        self.sample_rendering();
         if self.lock.active
             || self.menu != 0
-            || !(self.wm.visible(MONITOR) || self.desk.monitor && changed)
+            || !(self.wm.visible(MONITOR)
+                || self.wm.visible(TERM) && self.terminal.top
+                || self.desk.monitor && changed)
         {
             return false;
         }
@@ -107,7 +110,7 @@ impl Desktop {
     }
 }
 
-fn duration(secs: u64) -> String {
+pub(super) fn duration(secs: u64) -> String {
     format!(
         "{:02}:{:02}:{:02}",
         secs / 3600,
@@ -116,7 +119,7 @@ fn duration(secs: u64) -> String {
     )
 }
 impl Desktop {
-    fn renderer(&self) -> &'static str {
+    pub(super) fn renderer(&self) -> &'static str {
         if self.canvas.gpu.is_some() {
             "WebGPU"
         } else {
@@ -175,9 +178,18 @@ impl Desktop {
     }
 
     fn monitor_button(&mut self, b: Rect, a: Action, name: &'static str, active: bool, t: Theme) {
-        let op = Op::Monitor(a);
+        self.monitor_control(b, Op::Monitor(a), name, active, t);
+    }
+    pub(super) fn monitor_control(
+        &mut self,
+        b: Rect,
+        op: Op,
+        name: &'static str,
+        active: bool,
+        t: Theme,
+    ) {
         let hot = self.hot(op);
-        let danger = matches!(a, Ask(_, false) | Confirm);
+        let danger = matches!(op, Op::Monitor(Ask(_, false) | Confirm));
         let color = if danger {
             if self.dark { 0xff9c9f } else { 0xb43848 }
         } else if active || hot {
@@ -298,6 +310,9 @@ impl Desktop {
         let a = frame.inset(if frame.w >= 640. { 20. } else { 10. });
         let narrow = a.w < 560.;
         let tiny = a.w < 350.;
+        if self.diagnostic_tabs(a, t) {
+            return;
+        }
         let now = kernel::now_ms();
         let mut ids: Vec<_> = (0..N)
             .filter(|&i| !self.monitor.running_only || self.kernel.info(i).is_some())
@@ -307,42 +322,7 @@ impl Desktop {
             .iter()
             .filter(|&&i| self.kernel.info(i).is_some())
             .count();
-        let mut y = a.y;
-        if a.h >= 250. {
-            let badge = if narrow {
-                self.renderer().to_owned()
-            } else {
-                format!(
-                    "{}   ·   {} × {} px",
-                    self.renderer(),
-                    self.width(),
-                    self.height()
-                )
-            };
-            let bw = if narrow { 99. } else { 216. };
-            self.canvas.text(
-                r(a.x + 4., y, a.w - bw - 5., 34.),
-                "시스템 모니터",
-                if tiny { 17. } else { 21. },
-                t.ink,
-                true,
-            );
-            let b = r(a.right() - bw, y + 2., bw, 30.);
-            self.canvas.alpha(b, 15., t.bg, 155);
-            self.canvas.circle(
-                b.x + 15.,
-                b.y + 15.,
-                4.,
-                if self.canvas.gpu.is_some() {
-                    0x12af86
-                } else {
-                    t.accent
-                },
-            );
-            self.canvas
-                .center(r(b.x + 20., b.y, b.w - 23., b.h), &badge, 12., t.ink, true);
-            y += 46.;
-        }
+        let mut y = a.y + 46.;
         if a.h >= 300. {
             let gap = if narrow { 6. } else { 12. };
             let n = if tiny { 2 } else { 3 };
