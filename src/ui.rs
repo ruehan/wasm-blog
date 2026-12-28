@@ -90,6 +90,11 @@ impl Desktop {
             self.refresh_controls();
             return;
         }
+        self.desk_widgets(t);
+        if self.menu == desk::EDIT {
+            self.refresh_controls();
+            return;
+        }
         if self.shortcuts {
             self.desktop_icons();
         }
@@ -1151,6 +1156,9 @@ impl Desktop {
         }
         if matches!(self.menu, 5 | 6) {
             return "갈피 OS · 대시보드".into();
+        }
+        if self.menu == desk::EDIT {
+            return "바탕화면 위젯 편집".into();
         }
         if self.menu == overview::MENU {
             return format!(

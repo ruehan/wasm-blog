@@ -172,7 +172,7 @@ impl Desktop {
         self.gallery.albums.iter().map(|a| a.photos.len()).sum()
     }
     pub(super) fn dashboard_turn(&mut self, d: i32) {
-        if self.board.tools {
+        if self.board.tools && self.menu != 0 {
             self.turn_preview(d);
             return;
         }
@@ -196,9 +196,8 @@ impl Desktop {
     }
     pub(super) fn board_tick(&mut self) -> bool {
         self.remember_reading();
-        if self.menu != 5
-            || self.board.tools
-            || self.board.editing
+        if !(self.menu == 0 && self.desk.photo
+            || self.menu == 5 && !self.board.tools && !self.board.editing)
             || self.board.paused
             || !self.wm.motion
             || self.pressed.is_some()
@@ -424,7 +423,7 @@ impl Desktop {
     }
 }
 impl Desktop {
-    fn gallery_tile(&mut self, b: Rect, t: Theme) {
+    pub(super) fn gallery_tile(&mut self, b: Rect, t: Theme) {
         let Some((a, i, p)) = self
             .gallery
             .albums
@@ -528,7 +527,7 @@ impl Desktop {
             self.add(None, link, Op::ProfileLink(false, i), "소셜 링크");
         }
     }
-    fn notes_tile(&mut self, b: Rect, t: Theme) {
+    pub(super) fn notes_tile(&mut self, b: Rect, t: Theme) {
         let a = b.inset(14.);
         let n = if b.h >= 170. {
             3
@@ -583,7 +582,7 @@ impl Desktop {
             self.add(None, row, Op::Result(i), "글 열기");
         }
     }
-    fn music_tile(&mut self, b: Rect, t: Theme) {
+    pub(super) fn music_tile(&mut self, b: Rect, t: Theme) {
         let Some((i, title, count, song)) = self.music.featured() else {
             self.canvas.center(b, "음악", 16., t.ink, true);
             self.add(None, b, Op::Launch(MUSIC), "음악");

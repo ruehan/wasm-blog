@@ -135,6 +135,13 @@ impl Music {
             .collect::<Vec<_>>()
             .join(" ")
     }
+    pub(super) fn featured_link(&self) -> Option<String> {
+        self.mixes
+            .first()?
+            .blocks
+            .iter()
+            .find_map(|b| b.youtube.as_deref().and_then(video))
+    }
     pub(super) fn featured(&self) -> Option<(usize, &str, usize, &str)> {
         let (i, m) = self.mixes.iter().enumerate().next()?;
         Some((

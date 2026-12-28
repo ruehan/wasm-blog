@@ -342,7 +342,17 @@ function openLink() {
   const url = os.take_link();
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
+let hold, held = false;
+function cancelHold() {
+  clearTimeout(hold?.timer);
+  hold = undefined;
+}
 root.oncontextmenu = (e) => {
+  if (held || (hold && e.pointerType === "touch")) {
+    e.preventDefault();
+    return;
+  }
+  cancelHold();
   e.preventDefault();
   os.context_menu(...point(e));
   wake();
@@ -351,6 +361,17 @@ root.onpointerdown = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   root.setPointerCapture(e.pointerId);
   const p = point(e);
+  held = false;
+  cancelHold();
+  if (e.pointerType === "touch") {
+    hold = {
+      x: e.clientX, y: e.clientY,
+      timer: setTimeout(() => {
+        held = os.desktop_hold(...p);
+        if (held) wake();
+      }, 550),
+    };
+  }
   os.pointer(0, ...p);
   root.style.cursor = os.cursor(...p);
   wake();
@@ -359,13 +380,16 @@ root.onpointermove = (e) => {
   if (!e.isPrimary) return;
   const p = point(e);
   root.style.cursor = os.cursor(...p);
-  os.pointer(1, ...p);
+  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) cancelHold();
+  if (!held) os.pointer(1, ...p);
   wake();
 };
 root.onpointerup = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   const p = point(e);
-  os.pointer(2, ...p);
+  cancelHold();
+  if (!held) os.pointer(2, ...p);
+  held = false;
   root.style.cursor = os.cursor(...p);
   syncKeyboard();
   openLink();
@@ -376,6 +400,8 @@ root.onpointerleave = () => {
   wake();
 };
 root.onpointercancel = () => {
+  cancelHold();
+  held = false;
   os.pointer(3, 0, 0);
   root.style.cursor = "";
   wake();
@@ -429,6 +455,7 @@ watchDensity();
 // Read only the ratio while idle, avoiding a layout read or a redraw.
 setInterval(() => {
   if (!document.hidden && display?.ratio !== devicePixelRatio) resize();
+  if (!document.hidden && display && os.widget_sample(performance.now())) wake();
 }, 1000);
 connect();
 

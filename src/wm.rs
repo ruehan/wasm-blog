@@ -102,6 +102,7 @@ impl Window {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Op {
+    Widget(crate::desk::Action),
     Brightness,
     Lock,
     Unlock,

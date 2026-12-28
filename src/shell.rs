@@ -96,6 +96,7 @@ impl Desktop {
             return;
         }
         let entries = [
+            (Op::Widget(desk::Action::Edit), "바탕화면 위젯 편집"),
             (Op::Documents, "문서 폴더 열기"),
             (Op::Launch(TERM), "터미널 열기"),
             (Op::Shortcuts, "바탕화면 아이콘 전환"),
@@ -105,8 +106,8 @@ impl Desktop {
             (Op::Wallpaper, "배경화면 변경"),
             (Op::Launch(PREFS), "시스템 설정"),
         ];
-        let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 342.));
-        self.frosted(r(x, y, 235., 334.), 17.);
+        let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 382.));
+        self.frosted(r(x, y, 235., 374.), 17.);
         for (idx, (op, title)) in entries.into_iter().enumerate() {
             let a = r(x + 8., y + 7. + idx as f32 * 40., 219., 39.);
             if self.hot(op) {

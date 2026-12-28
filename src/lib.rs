@@ -1,4 +1,5 @@
 mod dashboard;
+mod desk;
 mod gallery;
 mod lock;
 mod music;
@@ -82,6 +83,7 @@ pub struct Desktop {
     music: music::Music,
     projects: projects::Portfolio,
     profile: profile::Profile,
+    desk: desk::Desk,
     board: dashboard::Board,
     inbox: notifications::Inbox,
     lock: lock::Screen,
@@ -139,6 +141,7 @@ impl Desktop {
         wm.motion = !reduced;
         let (board, scroll) = dashboard::Board::load(&posts);
         let mut desktop = Self {
+            desk: desk::Desk::load(),
             board,
             inbox: Default::default(),
             lock: Default::default(),
@@ -294,6 +297,7 @@ impl Desktop {
             16.
         };
         self.last = ms;
+        self.desk.frame();
         if self.lock.active && self.lock_frame(dt) {
             return true;
         }
@@ -437,6 +441,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Widget(desk::Action::Page(i)) => format!("바탕화면 위젯 {}쪽으로 이동", i + 1),
             Op::Brightness => format!("화면 밝기 {}%", self.brightness),
             Op::Overview(a) => self.overview.label(a, hit.name),
             Op::Space(i) => self.overview.name(i),
@@ -495,10 +500,11 @@ impl Desktop {
         self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
-        if self.wm.moving() {
+        if self.wm.moving() || (self.menu == desk::EDIT && self.desk.dragging()) {
             return "grabbing".into();
         }
         let s = match self.at(x, y).map(|b| b.op) {
+            Some(Op::Widget(desk::Action::Select(_))) => "grab",
             Some(Op::Split(_, true) | Op::Size(1 | 2)) => "ew-resize",
             Some(Op::Split(_, false) | Op::Size(4 | 8)) => "ns-resize",
             Some(Op::Size(5 | 10)) => "nwse-resize",
@@ -530,6 +536,9 @@ impl Desktop {
         self.motion.pointer = Some((x, y));
         if self.lock.active {
             self.lock_pointer(phase, op, x, y);
+            return;
+        }
+        if self.menu == desk::EDIT && self.desk_pointer(phase, hit, x, y) {
             return;
         }
         if self.menu == 2 && self.brightness_pointer(phase, hit, x) {
@@ -714,6 +723,16 @@ impl Desktop {
             }
             return key != "Tab";
         }
+        if self.menu == desk::EDIT {
+            if key == "Escape" {
+                self.desk_action(desk::Action::Done);
+            }
+            return !matches!(key, "Tab" | "Enter" | " ");
+        }
+        if alt && matches!(key, "E" | "e") {
+            self.desk_action(desk::Action::Edit);
+            return true;
+        }
         if alt && matches!(key, "Q" | "q") {
             self.menu = if self.menu == 2 { 0 } else { 2 };
             self.invalidate();
@@ -843,7 +862,7 @@ impl Desktop {
         if self.lock.active {
             return;
         }
-        if self.menu == 2 {
+        if matches!(self.menu, 2 | desk::EDIT) {
             return;
         }
         if self.menu == notifications::MENU {
@@ -1202,6 +1221,10 @@ impl Desktop {
             self.notes.editing = false;
         }
         match b.op {
+            Op::Widget(action) => {
+                self.desk_action(action);
+                return;
+            }
             Op::Lock => {
                 self.lock_screen();
                 return;
