@@ -30,6 +30,7 @@ impl Canvas {
             5 => (0xffab72, 0xd33969),
             6 => (0xb37bff, 0x5526a9),
             7 => (0x5ac6ee, 0x3847c8),
+            15 => (0xffc868, 0xea5739),
             13 => (0x46d8f7, 0x006ac6),
             8 => (0xffaa5b, 0xb84523),
             14 => (0x39c6bd, 0x2159ae),
@@ -110,6 +111,18 @@ impl Canvas {
             7 => {
                 self.circle(x, y - 6. * u, 6. * u, WHITE);
                 self.panel(rect(-11., 2., 22., 11.), 5.5 * u, WHITE);
+            }
+            15 => {
+                self.circle(x, y - 10. * u, 2.4 * u, WHITE);
+                self.circle(x, y + 9. * u, 3. * u, 0xffedbe);
+                self.panel(rect(-8., -10., 16., 17.), 8. * u, WHITE);
+                self.panel(rect(-8., -2., 16., 8.), u, WHITE);
+                self.panel(rect(-11., 3., 22., 4.5), 2.25 * u, WHITE);
+                self.line(
+                    &[pt(-4., -3.), pt(-3., -5.), pt(-1., -6.)],
+                    1.6 * u,
+                    0xffde9b,
+                );
             }
             13 => {
                 self.line(&[pt(4., 4.), pt(11., 11.)], 4.2 * u, WHITE);

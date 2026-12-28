@@ -25,6 +25,7 @@ impl Caption {
     }
 }
 pub(super) struct Album {
+    pub source: notifications::Source,
     pub title: String,
     caption: Caption,
     pub photos: Vec<Photo>,
@@ -166,6 +167,7 @@ impl Gallery {
                 });
             }
             g.albums.push(Album {
+                source: notifications::Source::new(path, raw),
                 title: title.into(),
                 caption,
                 photos,

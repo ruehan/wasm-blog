@@ -108,33 +108,14 @@ pub(super) struct Board {
 }
 const LAYOUT: &str = "galpi:dashboard:v1";
 const READING: &str = "galpi:continue:v1";
-fn load(key: &str) -> String {
-    #[cfg(target_arch = "wasm32")]
-    if let Ok(Some(text)) = storage::load(key) {
-        return text;
-    }
-    let _ = key;
-    String::new()
-}
-fn save(key: &str, value: &str) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        storage::save(key, value).is_ok()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = (key, value);
-        true
-    }
-}
 impl Board {
     pub fn load(posts: &[Post]) -> (Self, Vec<f32>) {
         let mut scroll = vec![0.; posts.len()];
         let mut b = Self {
-            layout: Layout::parse(&load(LAYOUT)).unwrap_or_default(),
+            layout: Layout::parse(&storage::read(LAYOUT)).unwrap_or_default(),
             ..Self::default()
         };
-        if let Ok((url, y)) = serde_json::from_str::<(String, f32)>(&load(READING))
+        if let Ok((url, y)) = serde_json::from_str::<(String, f32)>(&storage::read(READING))
             && let Some(i) = posts.iter().position(|p| p.dev && p.url == url)
         {
             b.last = Some(i);
@@ -148,7 +129,7 @@ impl Board {
         self.selected = None;
     }
     fn persist(&mut self) {
-        self.failed = !save(LAYOUT, &serde_json::to_string(&self.layout).unwrap());
+        self.failed = !storage::write(LAYOUT, &serde_json::to_string(&self.layout).unwrap());
     }
     pub fn label(&self, a: Action, name: &str) -> String {
         match a {
@@ -204,7 +185,7 @@ impl Desktop {
         if let Some(i) = self.board.last {
             let y = self.scroll[i];
             if self.board.saved != Some((i, y))
-                && save(
+                && storage::write(
                     READING,
                     &serde_json::to_string(&(&self.posts[i].url, y)).unwrap(),
                 )

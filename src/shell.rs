@@ -33,6 +33,10 @@ impl Desktop {
         if self.menu == 0 || open {
             return;
         }
+        if self.menu == notifications::MENU {
+            self.notification_panel(t);
+            return;
+        }
         if self.menu == 1 {
             self.launcher(t);
             return;

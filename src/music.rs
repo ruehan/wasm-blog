@@ -100,6 +100,7 @@ impl Form {
 #[derive(Default)]
 pub(super) struct Music {
     mixes: Vec<Mix>,
+    pub sources: Vec<notifications::Source>,
     published: usize,
     selected: Option<usize>,
     draft: Option<Mix>,
@@ -116,6 +117,9 @@ const KEY: &str = "galpi:music:v1";
 impl Music {
     pub(super) fn editing(&self) -> bool {
         self.draft.is_some()
+    }
+    pub(super) fn published_title(&self, i: usize) -> &str {
+        &self.mixes[i].title
     }
     pub(super) fn searchable(&self) -> impl Iterator<Item = (&str, String)> {
         self.mixes.iter().map(|m| {
@@ -142,10 +146,16 @@ impl Music {
         ))
     }
     pub fn mount(data: &[u8]) -> Self {
+        let mut sources = Vec::new();
         let mut mixes: Vec<Mix> = routes::files(data)
             .filter(|(path, _)| path.starts_with("music/") && path.ends_with(".json"))
-            .filter_map(|(_, bytes)| serde_json::from_slice(bytes).ok())
-            .filter(Mix::valid)
+            .filter_map(|(path, bytes)| {
+                let mix = serde_json::from_slice::<Mix>(bytes)
+                    .ok()
+                    .filter(Mix::valid)?;
+                sources.push(notifications::Source::new(path, bytes));
+                Some(mix)
+            })
             .collect();
         let published = mixes.len();
         #[cfg(target_arch = "wasm32")]
@@ -157,6 +167,7 @@ impl Music {
         mixes.shrink_to_fit();
         Self {
             mixes,
+            sources,
             published,
             ..Self::default()
         }

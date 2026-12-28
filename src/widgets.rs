@@ -156,6 +156,7 @@ impl Desktop {
             let active = match op {
                 Op::Dock(n) => self.wm.visible(n) && self.wm.front == n,
                 Op::Search => self.menu == 1,
+                Op::Inbox => self.menu == notifications::MENU,
                 _ => matches!(self.menu, 5 | 6),
             };
             let lift = self.lift[i];
@@ -179,12 +180,16 @@ impl Desktop {
                 match op {
                     Op::Dock(id) => id,
                     Op::Search => 13,
+                    Op::Inbox => 15,
                     _ => 14,
                 },
                 x,
                 y,
                 size,
             );
+            if op == Op::Inbox {
+                self.notice_badge(b);
+            }
             if active || self.hot_at(op, a) {
                 self.canvas.alpha(
                     b,
@@ -200,6 +205,7 @@ impl Desktop {
                 let label = match op {
                     Op::Dock(id) => APPS[id],
                     Op::Search => "검색",
+                    Op::Inbox => "알림 센터",
                     _ => "대시보드",
                 };
                 let width = label.chars().count() as f32 * 12. + 22.;
@@ -234,6 +240,7 @@ impl Desktop {
                     "프로필 열기",
                     "포트폴리오 열기",
                     "통합 검색",
+                    "알림 센터",
                 ][i],
             );
         }

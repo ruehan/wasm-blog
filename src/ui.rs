@@ -1136,6 +1136,9 @@ impl Desktop {
         if matches!(self.menu, 5 | 6) {
             return "갈피 OS · 대시보드".into();
         }
+        if self.menu == notifications::MENU {
+            return format!("알림 센터 · 읽지 않은 알림 {}개", self.inbox.unread());
+        }
         if self.menu == 1 {
             return self.search.summary();
         }

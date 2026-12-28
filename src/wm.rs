@@ -113,6 +113,8 @@ pub enum Op {
     Browse,
     Home,
     Grid(bool),
+    Inbox,
+    Notice(crate::notifications::Action),
     Search,
     Found(usize),
     SearchStep(i32),

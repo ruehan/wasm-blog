@@ -3,7 +3,7 @@ use design::*;
 use serde::Deserialize;
 use tiny_skia::Pixmap;
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, serde::Serialize)]
 #[serde(default)]
 pub(super) struct Item {
     pub title: String,

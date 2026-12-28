@@ -186,21 +186,7 @@ impl Desktop {
         self.menu = 0;
         self.hover = None;
         self.invalidate();
-        match op {
-            Op::Album(a) => {
-                self.launch(GALLERY);
-                if self.gallery.draft.is_none() {
-                    self.dispatch(GALLERY, abi::FOLDER, a as i32);
-                }
-            }
-            Op::Launch(READER) => self.show_notes(),
-            _ => self.run(Hit {
-                op,
-                area: Rect::default(),
-                win: None,
-                name: "",
-            }),
-        }
+        self.open_content(op);
     }
     pub(super) fn preview_result(&mut self, i: usize) {
         if i != self.search.selected && i < self.search.results.len() {

@@ -2,6 +2,7 @@ mod dashboard;
 mod gallery;
 mod music;
 mod notes;
+mod notifications;
 mod profile;
 mod projects;
 mod storage;
@@ -76,6 +77,7 @@ pub struct Desktop {
     projects: projects::Portfolio,
     profile: profile::Profile,
     board: dashboard::Board,
+    inbox: notifications::Inbox,
     gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
@@ -133,6 +135,7 @@ impl Desktop {
         let (board, scroll) = dashboard::Board::load(&posts);
         let mut desktop = Self {
             board,
+            inbox: Default::default(),
             kernel: Kernel::new(n, folders.len()),
             wm,
             canvas: Canvas::new(),
@@ -199,6 +202,7 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
+        desktop.init_inbox();
         if path == "/projects/" {
             desktop.launch(PROJECTS);
         } else if path == "/profile/" {
@@ -410,6 +414,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Notice(notifications::Action::Open(i)) => self.inbox.label(i),
             Op::Found(i) if hit.name == "결과 열기" => self.search.label(i),
             Op::Board(action) => self.board.label(action, hit.name),
             Op::Mix(action) => self.music.label(action, hit.name),
@@ -699,6 +704,9 @@ impl Desktop {
                 return true;
             }
         }
+        if self.menu == notifications::MENU && !alt {
+            return self.notice_key(key);
+        }
         if self.menu == 1 && !alt {
             return self.search_key(key);
         }
@@ -749,6 +757,10 @@ impl Desktop {
         true
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
+        if self.menu == notifications::MENU {
+            self.notice_wheel(dy);
+            return;
+        }
         if self.menu == 1 {
             self.search_wheel(dy);
             return;
@@ -1066,6 +1078,23 @@ impl Desktop {
             self.pick(idx)
         }
     }
+    fn open_content(&mut self, op: Op) {
+        match op {
+            Op::Album(a) => {
+                self.launch(GALLERY);
+                if self.gallery.draft.is_none() {
+                    self.dispatch(GALLERY, abi::FOLDER, a as i32);
+                }
+            }
+            Op::Launch(READER) => self.show_notes(),
+            _ => self.run(Hit {
+                op,
+                area: Rect::default(),
+                win: None,
+                name: "",
+            }),
+        }
+    }
     fn pick(&mut self, i: usize) {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
@@ -1123,6 +1152,14 @@ impl Desktop {
                 self.dispatch(FILES, abi::LIMIT, 0);
             }
             Op::Home => self.home_folder(),
+            Op::Inbox => {
+                self.toggle_inbox();
+                return;
+            }
+            Op::Notice(action) => {
+                self.notice_action(action);
+                return;
+            }
             Op::Found(i) => {
                 self.open_result(i);
                 return;
