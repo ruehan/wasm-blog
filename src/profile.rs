@@ -48,6 +48,17 @@ pub(super) fn destination(url: &str) -> bool {
         })
 }
 impl Profile {
+    pub(super) fn social(&self) -> Option<(usize, &str)> {
+        self.data
+            .links
+            .iter()
+            .enumerate()
+            .find(|(_, i)| i.url.starts_with("https://"))
+            .map(|(i, item)| (i, item.title.as_str()))
+    }
+    pub(super) fn summary(&self) -> (&str, &str, Option<&Pixmap>) {
+        (&self.data.name, &self.data.tagline, self.avatar.as_ref())
+    }
     pub fn mount(bytes: &[u8]) -> Self {
         let mut data: Data = routes::files(bytes)
             .find(|(name, _)| *name == "profile.json")

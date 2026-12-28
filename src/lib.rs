@@ -1,3 +1,4 @@
+mod dashboard;
 mod gallery;
 mod music;
 mod notes;
@@ -73,6 +74,7 @@ pub struct Desktop {
     music: music::Music,
     projects: projects::Portfolio,
     profile: profile::Profile,
+    board: dashboard::Board,
     gallery: gallery::Gallery,
     notes: Notes,
     selected: usize,
@@ -127,7 +129,9 @@ impl Desktop {
         let selected = posts.iter().position(|p| p.url == path).unwrap_or_default();
         let mut wm = Manager::new();
         wm.motion = !reduced;
+        let (board, scroll) = dashboard::Board::load(&posts);
         let mut desktop = Self {
+            board,
             kernel: Kernel::new(n, folders.len()),
             wm,
             canvas: Canvas::new(),
@@ -149,7 +153,7 @@ impl Desktop {
             list_view: false,
             query: String::new(),
             link: String::new(),
-            scroll: vec![0.; n],
+            scroll,
             limit: 0.,
             swipe: None,
             marks: vec![false; n],
@@ -248,6 +252,12 @@ impl Desktop {
     fn invalidate(&mut self) {
         self.scene.hover_only = false;
         self.dirty = true;
+    }
+    pub fn save_reading(&mut self) {
+        self.remember_reading()
+    }
+    pub fn dashboard_tick(&mut self) -> bool {
+        self.board_tick()
     }
     pub fn frame(&mut self, ms: f64) -> bool {
         if !self.dirty && !self.animating {
@@ -399,6 +409,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Board(action) => self.board.label(action, hit.name),
             Op::Mix(action) => self.music.label(action, hit.name),
             Op::Project(i) => self.profile.label(true, i),
             Op::ProfileLink(project, i) => self.profile.label(project, i),
@@ -569,6 +580,11 @@ impl Desktop {
             }
             2 => {
                 self.icon_drag = None;
+                if self.board_drop(op) {
+                    self.pressed = None;
+                    self.invalidate();
+                    return;
+                }
                 if self.finish_swipe(x, y) {
                     self.pressed = None;
                     self.invalidate();
@@ -709,11 +725,12 @@ impl Desktop {
             ("ArrowUp", false) if f == PROJECTS => self.projects_scroll(-48.),
             ("ArrowDown", false) if f == PROFILE => self.profile_scroll(48.),
             ("ArrowUp", false) if f == PROFILE => self.profile_scroll(-48.),
-            ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.turn_preview(1),
-            ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.turn_preview(-1),
+            ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(1),
+            ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(-1),
             ("ArrowRight", true) => self.wm.switch((self.wm.space + 1) % 3),
             ("ArrowLeft", true) => self.wm.switch((self.wm.space + 2) % 3),
             ("Escape", _) => {
+                self.board.exit_edit();
                 self.menu = 0;
                 self.pressed = None;
                 self.swipe = None;
@@ -945,6 +962,9 @@ impl Desktop {
                     self.notes.highlight = None;
                     self.notes.current_section = None;
                     self.notes.choice_page = 0;
+                    if self.posts[i].dev {
+                        self.board.last = Some(i);
+                    }
                     self.selected = i;
                     self.preview = i;
                     self.motion.fade = 1.;
@@ -1154,6 +1174,10 @@ impl Desktop {
                 return;
             }
             Op::Menu(i) => {
+                if i == 5 {
+                    self.board.tools = false;
+                    self.board.exit_edit();
+                }
                 self.query.clear();
                 self.menu = if self.menu == i { 0 } else { i };
                 return;
@@ -1166,6 +1190,10 @@ impl Desktop {
             }
             Op::Pick(i) => self.dispatch(FILES, abi::OPEN, i as i32),
             Op::Notes => self.show_notes(),
+            Op::Board(action) => {
+                self.board_action(action);
+                return;
+            }
             Op::Mix(action) => self.music_action(action),
             Op::Project(i) => self.dispatch(PROJECTS, abi::OPEN, i as i32),
             Op::ProjectBack => self.dispatch(PROJECTS, abi::BACK, 0),

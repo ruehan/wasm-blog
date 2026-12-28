@@ -142,6 +142,7 @@ pub enum Op {
     ProjectPage(usize),
     ProjectLaunch(usize),
     ProjectRepo(usize),
+    Board(crate::dashboard::Action),
     NoteSearch,
     ClearSearch,
     Topics,

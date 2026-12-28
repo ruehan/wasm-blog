@@ -408,3 +408,8 @@ setInterval(() => {
   if (!document.hidden && display?.ratio !== devicePixelRatio) resize();
 }, 1000);
 connect();
+
+setInterval(() => {
+  if (!document.hidden && os.dashboard_tick()) wake();
+}, 8000);
+window.addEventListener("pagehide", () => os.save_reading());

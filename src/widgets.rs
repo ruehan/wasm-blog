@@ -28,7 +28,7 @@ fn picture(post: &Post) -> Option<&Pixmap> {
         }
     })
 }
-fn card(c: &mut Canvas, a: Rect, t: Theme) {
+pub(super) fn card(c: &mut Canvas, a: Rect, t: Theme) {
     let dark = t.bg < 0x808080;
     let radius = if a.h < 65. { 10. } else { 16. };
     c.alpha(a, radius, t.bg, if dark { 150 } else { 132 });
@@ -44,9 +44,9 @@ fn title(c: &mut Canvas, a: Rect, t: Theme, name: &str) {
     );
 }
 pub(super) fn dashboard_bounds(w: f32, h: f32) -> Rect {
-    let width = (w - 24.).min((w * 0.66).clamp(920., 1350.));
+    let width = (w - 24.).min((w * 0.74).clamp(960., 1300.));
     let height = if width >= 890. {
-        (width * 0.378).max(374.)
+        (width * 0.46).max(460.)
     } else if width >= 575. {
         629.
     } else {
@@ -239,6 +239,13 @@ impl Desktop {
         }
     }
     pub(super) fn dashboard(&mut self, t: Theme) {
+        if self.board.tools {
+            self.tools_dashboard(t)
+        } else {
+            self.widget_dashboard(t)
+        }
+    }
+    fn tools_dashboard(&mut self, t: Theme) {
         let a = dashboard_bounds(self.wm.w, self.wm.h);
         self.frosted(a, 28.);
         self.add(None, a, Op::Body, "");
@@ -247,11 +254,17 @@ impl Desktop {
         let y = a.y + 53.;
         let w = a.w - 2. * pad;
         let h = a.bottom() - y - pad;
+        self.add(
+            None,
+            r(x, a.y + 8., 86., 38.),
+            Op::Board(crate::dashboard::Action::Tools),
+            "위젯으로 돌아가기",
+        );
         icons::ribbon(&mut self.canvas, x + 8., a.y + 29., 19., t.accent);
         self.canvas.text(
             r(x + 24., a.y + 9., w - 105., 40.),
-            "갈피",
-            18.,
+            "위젯  ‹",
+            15.,
             t.ink,
             true,
         );

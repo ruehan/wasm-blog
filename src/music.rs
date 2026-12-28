@@ -114,6 +114,21 @@ pub(super) struct Music {
 #[cfg(target_arch = "wasm32")]
 const KEY: &str = "galpi:music:v1";
 impl Music {
+    pub(super) fn editing(&self) -> bool {
+        self.draft.is_some()
+    }
+    pub(super) fn featured(&self) -> Option<(usize, &str, usize, &str)> {
+        let (i, m) = self.mixes.iter().enumerate().next()?;
+        Some((
+            i,
+            &m.title,
+            m.songs(),
+            m.blocks
+                .iter()
+                .find(|e| e.youtube.is_some())
+                .map_or("", |e| e.text.as_str()),
+        ))
+    }
     pub fn mount(data: &[u8]) -> Self {
         let mut mixes: Vec<Mix> = routes::files(data)
             .filter(|(path, _)| path.starts_with("music/") && path.ends_with(".json"))
@@ -395,7 +410,7 @@ impl Desktop {
     }
 }
 
-fn sleeve(c: &mut Canvas, b: Rect, id: usize) {
+pub(super) fn sleeve(c: &mut Canvas, b: Rect, id: usize) {
     let (top, bottom, ink) = [
         (0xffc67e, 0xd45b61, 0xffdeb0),
         (0x8b91fe, 0x322375, 0xff8db2),

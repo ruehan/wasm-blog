@@ -324,6 +324,8 @@ mod tests {
             volume.extend(s.as_bytes());
         }
         let mut os = Desktop::new("/", &volume, true);
+        // The tools page includes image assets even with a text-only volume.
+        os.board.tools = true;
         os.gpu_mode(true);
         os.resize(2560., 1440., 2.);
         os.frame(0.);

@@ -1,0 +1,716 @@
+use super::*;
+use Action::*;
+use design::*;
+use serde::{Deserialize, Serialize};
+
+const NAMES: [&str; 6] = [
+    "갤러리",
+    "프로필",
+    "개발 노트",
+    "음악",
+    "프로젝트",
+    "시스템",
+];
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Edit,
+    Tools,
+    Reset,
+    Select(usize),
+    Size(usize),
+    Page(usize),
+    Slide(i32),
+    Pause,
+    Photo(usize, usize),
+    Mix(usize),
+    Project(usize),
+    Bio,
+    Notes,
+}
+#[derive(Serialize, Deserialize, Clone)]
+struct Layout {
+    order: [usize; 6],
+    large: [bool; 6],
+}
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            order: [0, 1, 2, 3, 4, 5],
+            large: [true, false, false, false, true, false],
+        }
+    }
+}
+impl Layout {
+    fn parse(raw: &str) -> Option<Self> {
+        let layout: Self = serde_json::from_str(raw).ok()?;
+        let mut ids = layout.order;
+        ids.sort_unstable();
+        (ids == [0, 1, 2, 3, 4, 5]).then_some(layout)
+    }
+    fn cells(&self, b: Rect, page: usize) -> (usize, Vec<(usize, Rect)>) {
+        let cols = if b.w >= 830. {
+            3
+        } else if b.w >= 510. {
+            2
+        } else {
+            1
+        };
+        let gap = if cols == 1 { 9. } else { 13. };
+        let total_rows = 6 / cols;
+        let per = ((b.h + gap) / (132. + gap)) as usize;
+        let rows = per.clamp(1, total_rows);
+        let pages = total_rows.div_ceil(rows);
+        let start = page.min(pages - 1) * rows * cols;
+        let len = (rows * cols).min(6 - start);
+        let ids = &self.order[start..start + len];
+        let free = b.h - gap * (rows - 1) as f32;
+        let mut cells = Vec::new();
+        let mut y = b.y;
+        let extra = if cols == 1 {
+            (free / rows as f32 - 115.).clamp(0., 52.)
+        } else {
+            0.
+        };
+        let large = ids.iter().filter(|&&id| self.large[id]).count() as f32;
+        let height = (free - large * extra) / rows as f32;
+        for line in ids.chunks(cols) {
+            let mut x = b.x;
+            let space = b.w - gap * (cols - 1) as f32;
+            let count = line.iter().filter(|&&id| self.large[id]).count() as f32;
+            let grow = (space / cols as f32 - 182.).clamp(0., 108.);
+            for &id in line {
+                let w = if cols == 1 {
+                    b.w
+                } else {
+                    (space - count * grow) / cols as f32 + if self.large[id] { grow } else { 0. }
+                };
+                let h = height + if self.large[id] { extra } else { 0. };
+                cells.push((id, r(x, y, w, h)));
+                x += w + gap;
+            }
+            y += cells.last().unwrap().1.h + gap;
+        }
+        (pages, cells)
+    }
+}
+#[derive(Default)]
+pub(super) struct Board {
+    pub tools: bool,
+    pub last: Option<usize>,
+    layout: Layout,
+    editing: bool,
+    selected: Option<usize>,
+    page: usize,
+    slide: usize,
+    paused: bool,
+    failed: bool,
+    saved: Option<(usize, f32)>,
+}
+const LAYOUT: &str = "galpi:dashboard:v1";
+const READING: &str = "galpi:continue:v1";
+fn load(key: &str) -> String {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(Some(text)) = storage::load(key) {
+        return text;
+    }
+    let _ = key;
+    String::new()
+}
+fn save(key: &str, value: &str) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        storage::save(key, value).is_ok()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (key, value);
+        true
+    }
+}
+impl Board {
+    pub fn load(posts: &[Post]) -> (Self, Vec<f32>) {
+        let mut scroll = vec![0.; posts.len()];
+        let mut b = Self {
+            layout: Layout::parse(&load(LAYOUT)).unwrap_or_default(),
+            ..Self::default()
+        };
+        if let Ok((url, y)) = serde_json::from_str::<(String, f32)>(&load(READING))
+            && let Some(i) = posts.iter().position(|p| p.dev && p.url == url)
+        {
+            b.last = Some(i);
+            scroll[i] = y.max(0.);
+            b.saved = Some((i, scroll[i]));
+        }
+        (b, scroll)
+    }
+    pub fn exit_edit(&mut self) {
+        self.editing = false;
+        self.selected = None;
+    }
+    fn persist(&mut self) {
+        self.failed = !save(LAYOUT, &serde_json::to_string(&self.layout).unwrap());
+    }
+    pub fn label(&self, a: Action, name: &str) -> String {
+        match a {
+            Page(i) => format!("위젯 {}쪽으로 이동", i + 1),
+            Select(i) => format!("{} 위치 선택", NAMES[i]),
+            Size(i) => format!(
+                "{} {}",
+                NAMES[i],
+                if self.layout.large[i] {
+                    "축소"
+                } else {
+                    "확대"
+                }
+            ),
+            _ => name.into(),
+        }
+    }
+    fn swap(&mut self, a: usize, b: usize) {
+        let ids = &mut self.layout.order;
+        let from = ids.iter().position(|&v| v == a).unwrap();
+        let to = ids.iter().position(|&v| v == b).unwrap();
+        ids.swap(from, to);
+        self.selected = None;
+        self.persist();
+    }
+}
+impl Desktop {
+    pub(super) fn board_drop(&mut self, op: Option<Op>) -> bool {
+        if let (Some(Op::Board(Select(a))), Some(Op::Board(Select(b) | Size(b)))) =
+            (self.pressed, op)
+            && a != b
+            && self.board.editing
+        {
+            self.board.swap(a, b);
+            return true;
+        }
+        false
+    }
+    fn slide_count(&self) -> usize {
+        self.gallery.albums.iter().map(|a| a.photos.len()).sum()
+    }
+    pub(super) fn dashboard_turn(&mut self, d: i32) {
+        if self.board.tools {
+            self.turn_preview(d);
+            return;
+        }
+        let n = self.slide_count();
+        if n > 0 {
+            self.board.slide = (self.board.slide as i32 + d).rem_euclid(n as i32) as usize;
+        }
+    }
+    pub(super) fn remember_reading(&mut self) {
+        if let Some(i) = self.board.last {
+            let y = self.scroll[i];
+            if self.board.saved != Some((i, y))
+                && save(
+                    READING,
+                    &serde_json::to_string(&(&self.posts[i].url, y)).unwrap(),
+                )
+            {
+                self.board.saved = Some((i, y));
+            }
+        }
+    }
+    pub(super) fn board_tick(&mut self) -> bool {
+        self.remember_reading();
+        if self.menu != 5
+            || self.board.tools
+            || self.board.editing
+            || self.board.paused
+            || !self.wm.motion
+            || self.pressed.is_some()
+            || self.slide_count() < 2
+            || matches!(self.hover, Some(Op::Board(Photo(..) | Slide(_) | Pause)))
+        {
+            return false;
+        }
+        self.dashboard_turn(1);
+        self.invalidate();
+        true
+    }
+    pub(super) fn board_action(&mut self, action: Action) {
+        match action {
+            Tools => {
+                self.board.tools = !self.board.tools;
+                self.board.exit_edit();
+                self.menu = 5;
+            }
+            Edit => {
+                self.board.editing = !self.board.editing;
+                self.board.selected = None;
+            }
+            Reset => {
+                self.board.layout = Layout::default();
+                self.board.page = 0;
+                self.board.selected = None;
+                self.board.persist();
+            }
+            Select(i) => match self.board.selected {
+                Some(a) if a != i => self.board.swap(a, i),
+                Some(_) => self.board.selected = None,
+                None => self.board.selected = Some(i),
+            },
+            Size(i) => {
+                self.board.layout.large[i] = !self.board.layout.large[i];
+                self.board.persist();
+            }
+            Page(i) => self.board.page = i,
+            Slide(d) => self.dashboard_turn(d),
+            Pause => self.board.paused = !self.board.paused,
+            Photo(a, i) => {
+                self.launch(GALLERY);
+                self.menu = 0;
+                if self.gallery.draft.is_none() {
+                    self.dispatch(GALLERY, abi::FOLDER, a as i32);
+                    self.dispatch(GALLERY, abi::OPEN, i as i32);
+                }
+            }
+            Mix(i) => {
+                self.launch(MUSIC);
+                self.menu = 0;
+                if !self.music.editing() {
+                    self.dispatch(MUSIC, abi::OPEN, i as i32);
+                }
+            }
+            Project(i) => {
+                self.launch(PROJECTS);
+                self.dispatch(PROJECTS, abi::OPEN, i as i32);
+                self.menu = 0;
+            }
+            Bio => {
+                self.launch(PROFILE);
+                self.dispatch(PROFILE, abi::OPEN, 0);
+                self.menu = 0;
+            }
+            Notes => self.show_notes(),
+        }
+    }
+    fn widget_button(&mut self, b: Rect, a: Action, name: &'static str, t: Theme) {
+        let op = Op::Board(a);
+        self.canvas
+            .alpha(b, 10., if self.hot(op) { t.selected } else { t.bg }, 190);
+        self.canvas.center(b, name, 13., t.ink, true);
+        self.add(None, b, op, name);
+    }
+    pub(super) fn widget_dashboard(&mut self, t: Theme) {
+        let a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
+        self.frosted(a, 28.);
+        self.add(None, a, Op::Body, "");
+        let pad = if a.w >= 860. { 22. } else { 12. };
+        let content = r(a.x + pad, a.y + 57., a.w - 2. * pad, a.h - 57. - pad);
+        let (pages, cells) = self.board.layout.cells(content, self.board.page);
+        self.board.page = self.board.page.min(pages - 1);
+        let x = content.x;
+        let y = a.y + 11.;
+        let right = content.right();
+        let editing = self.board.editing;
+        if pages == 1 {
+            icons::ribbon(&mut self.canvas, x + 9., y + 17., 19., t.accent);
+            let heading = if self.board.failed {
+                "저장 실패"
+            } else if editing {
+                "위젯 편집"
+            } else {
+                "갈피"
+            };
+            self.canvas
+                .text(r(x + 26., y, 104., 35.), heading, 17., t.ink, true);
+        } else {
+            self.widget_button(
+                r(x, y, 32., 35.),
+                Page((self.board.page + pages - 1) % pages),
+                "‹",
+                t,
+            );
+            self.canvas.center(
+                r(x + 32., y, 39., 35.),
+                &format!("{}/{}", self.board.page + 1, pages),
+                12.,
+                t.ink,
+                true,
+            );
+            self.widget_button(
+                r(x + 71., y, 32., 35.),
+                Page((self.board.page + 1) % pages),
+                "›",
+                t,
+            );
+        }
+        if editing {
+            self.widget_button(r(right - 140., y, 71., 35.), Reset, "초기화", t);
+            if a.w > 590. {
+                self.canvas.center(
+                    r(x + 110., y, content.w - 265., 35.),
+                    if self.board.selected.is_some() {
+                        "맞바꿀 위젯을 선택하세요"
+                    } else {
+                        "두 위젯을 선택하거나 끌어서 위치를 바꾸세요"
+                    },
+                    13.,
+                    t.muted,
+                    false,
+                );
+            }
+        } else {
+            self.widget_button(r(right - 148., y, 48., 35.), Tools, "도구", t);
+            let close = r(right - 35., y, 35., 35.);
+            self.canvas.alpha(
+                close,
+                17.,
+                if self.hot(Op::None) { t.selected } else { t.bg },
+                165,
+            );
+            for dy in [-5., 5.] {
+                self.canvas.line(
+                    &[(right - 22.5, y + 17.5 - dy), (right - 12.5, y + 17.5 + dy)],
+                    1.6,
+                    t.ink,
+                );
+            }
+            self.add(None, close, Op::None, "대시보드 닫기");
+        }
+        self.widget_button(
+            r(right - if editing { 62. } else { 93. }, y, 51., 35.),
+            Edit,
+            if editing { "완료" } else { "편집" },
+            t,
+        );
+        for (id, b) in cells {
+            let first = self.hits.len();
+            widgets::card(&mut self.canvas, b, t);
+            match id {
+                0 => self.gallery_tile(b, t),
+                1 => self.bio_tile(b, t),
+                2 => self.notes_tile(b, t),
+                3 => self.music_tile(b, t),
+                4 => self.project_tile(b, t),
+                _ => self.system_tile(b, t),
+            }
+            if editing {
+                self.hits.truncate(first);
+                let op = Op::Board(Select(id));
+                let chosen = self.board.selected == Some(id) || self.pressed == Some(op);
+                self.canvas.alpha(
+                    b,
+                    16.,
+                    if chosen { t.accent } else { 0x102038 },
+                    if self.hot(op) { 112 } else { 149 },
+                );
+                self.canvas.center(
+                    r(b.x, b.y + b.h / 2. - 31., b.w, 26.),
+                    NAMES[id],
+                    16.,
+                    WHITE,
+                    true,
+                );
+                self.add(None, b, op, "위치 선택");
+                self.widget_button(
+                    r(b.x + b.w / 2. - 40., b.y + b.h / 2. + 4., 80., 36.),
+                    Size(id),
+                    if self.board.layout.large[id] {
+                        "축소"
+                    } else {
+                        "확대"
+                    },
+                    t,
+                );
+            }
+        }
+    }
+}
+impl Desktop {
+    fn gallery_tile(&mut self, b: Rect, t: Theme) {
+        let Some((a, i, p)) = self
+            .gallery
+            .albums
+            .iter()
+            .enumerate()
+            .flat_map(|(a, album)| album.photos.iter().enumerate().map(move |(i, p)| (a, i, p)))
+            .nth(self.board.slide)
+        else {
+            self.canvas.center(b, "갤러리", 16., t.ink, true);
+            self.add(None, b, Op::Launch(GALLERY), "갤러리");
+            return;
+        };
+        self.canvas.enamel(b, 16., 0x568ba6, 0x18435b);
+        if let Some(pic) = p.preview() {
+            widgets::cover(&mut self.canvas, pic, b, 16.);
+        }
+        let bar = r(b.x + 9., b.bottom() - 46., b.w - 18., 37.);
+        self.canvas.alpha(bar, 12., 0x091629, 146);
+        self.canvas.title_line(
+            r(bar.x + 10., bar.y, bar.w - 85., 37.),
+            &p.title,
+            14.,
+            WHITE,
+            true,
+        );
+        self.add(None, b, Op::Board(Photo(a, i)), "갤러리 사진 열기");
+        if self.slide_count() < 2 {
+            return;
+        }
+        for (d, label) in [(-1, "이전 사진"), (1, "다음 사진")] {
+            let x = bar.right() - if d < 0 { 53. } else { 18. };
+            let y = bar.y + 18.;
+            let dx = d as f32 * 2.5;
+            self.canvas.line(
+                &[(x - dx, y - 5.), (x + dx, y), (x - dx, y + 5.)],
+                1.8,
+                WHITE,
+            );
+            self.add(
+                None,
+                r(x - 17., bar.y, 34., 37.),
+                Op::Board(Slide(d)),
+                label,
+            );
+        }
+        if self.wm.motion {
+            let s = r(b.right() - 43., b.y + 9., 34., 34.);
+            self.canvas.alpha(s, 17., 0x091629, 132);
+            let x = s.x + 17.;
+            let y = s.y + 17.;
+            if self.board.paused {
+                self.canvas.line(
+                    &[
+                        (x - 3., y - 5.),
+                        (x + 5., y),
+                        (x - 3., y + 5.),
+                        (x - 3., y - 5.),
+                    ],
+                    2.,
+                    WHITE,
+                );
+            } else {
+                for dx in [-3., 3.] {
+                    self.canvas
+                        .line(&[(x + dx, y - 5.), (x + dx, y + 5.)], 2.4, WHITE);
+                }
+            }
+            self.add(
+                None,
+                s,
+                Op::Board(Pause),
+                if self.board.paused {
+                    "슬라이드 재생"
+                } else {
+                    "슬라이드 정지"
+                },
+            );
+        }
+    }
+    fn bio_tile(&mut self, b: Rect, t: Theme) {
+        let (name, tag, pic) = self.profile.summary();
+        let x = b.x + 17.;
+        let y = b.y + (b.h - 110.) / 2.;
+        let av = r(x, y, 46., 46.);
+        if let Some(pic) = pic {
+            widgets::cover(&mut self.canvas, pic, av, 23.);
+        } else {
+            self.canvas.enamel(av, 23., 0x65cce8, 0x4854ba);
+            icons::ribbon(&mut self.canvas, x + 23., y + 23., 23., WHITE);
+        }
+        self.canvas
+            .title_line(r(x + 58., y, b.w - 90., 46.), name, 18., t.ink, true);
+        self.canvas
+            .title_line(r(x, y + 50., b.w - 34., 25.), tag, 13., t.muted, false);
+        self.add(None, b, Op::Board(Bio), "프로필 소개 보기");
+        self.canvas
+            .text(r(x, y + 77., 87., 33.), "소개 보기  >", 13., t.accent, true);
+        if let Some((i, label)) = self.profile.social() {
+            let link = r(x + 89., y + 77., b.w - 106., 33.);
+            self.canvas.title_line(link, label, 13., t.ink, true);
+            self.add(None, link, Op::ProfileLink(false, i), "소셜 링크");
+        }
+    }
+    fn notes_tile(&mut self, b: Rect, t: Theme) {
+        let a = b.inset(14.);
+        let n = if b.h >= 170. {
+            3
+        } else if b.h >= 128. {
+            2
+        } else {
+            1
+        };
+        self.canvas
+            .text(r(a.x, a.y, a.w, 25.), "개발 노트  >", 15., t.ink, true);
+        self.add(
+            None,
+            r(b.x, b.y, b.w, 43.),
+            Op::Board(Notes),
+            "개발 노트 목록 보기",
+        );
+        let last = self.board.last;
+        let ids = last
+            .into_iter()
+            .chain(
+                self.posts
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, p)| p.dev && Some(*i) != last)
+                    .map(|(i, _)| i),
+            )
+            .take(n)
+            .collect::<Vec<_>>();
+        let h = (a.h - 29.) / n as f32;
+        for (k, i) in ids.into_iter().enumerate() {
+            let row = r(a.x - 5., a.y + 29. + k as f32 * h, a.w + 10., h);
+            if self.hot(Op::Result(i)) {
+                self.canvas.alpha(row, 9., t.selected, 165);
+            }
+            let label = if last == Some(i) {
+                "이어 읽기"
+            } else if Some(i) == self.posts.iter().position(|p| p.dev) {
+                "최신"
+            } else {
+                " • "
+            };
+            let w = if last == Some(i) { 57. } else { 33. };
+            self.canvas
+                .text(r(a.x, row.y, w, h), label, 11., t.accent, true);
+            self.canvas.title_line(
+                r(a.x + w, row.y, a.w - w, h),
+                &self.posts[i].title,
+                13.,
+                t.ink,
+                false,
+            );
+            self.add(None, row, Op::Result(i), "글 열기");
+        }
+    }
+    fn music_tile(&mut self, b: Rect, t: Theme) {
+        let Some((i, title, count, song)) = self.music.featured() else {
+            self.canvas.center(b, "음악", 16., t.ink, true);
+            self.add(None, b, Op::Launch(MUSIC), "음악");
+            return;
+        };
+        let d = (b.w * 0.33).min(b.h - 32.).min(136.);
+        let mid = b.y + b.h / 2.;
+        music::sleeve(&mut self.canvas, r(b.x + 14., mid - d / 2., d, d), i);
+        let line = |dy| r(b.x + d + 27., mid + dy, b.w - d - 40., 28.);
+        self.canvas.title_line(
+            line(-45.),
+            &format!("추천 음악 · {count}곡"),
+            12.,
+            t.accent,
+            true,
+        );
+        self.canvas.title_line(line(-14.), title, 16., t.ink, true);
+        self.canvas.title_line(line(15.), song, 12., t.muted, false);
+        self.add(None, b, Op::Board(Mix(i)), "추천 큐레이션 열기");
+    }
+    fn project_tile(&mut self, b: Rect, t: Theme) {
+        let projects = self.profile.projects();
+        let Some((i, p)) = projects
+            .iter()
+            .enumerate()
+            .find(|(_, p)| p.status == "개발 중")
+            .or_else(|| projects.iter().enumerate().next())
+        else {
+            self.canvas.center(b, "프로젝트", 16., t.ink, true);
+            self.add(None, b, Op::Launch(PROJECTS), "프로젝트");
+            return;
+        };
+        let mid = b.y + b.h / 2.;
+        let line = |dy| r(b.x + 17., mid + dy, b.w - 34., 26.);
+        self.canvas.title_line(
+            line(-55.),
+            &format!("프로젝트   /   {}", p.status),
+            12.,
+            t.accent,
+            true,
+        );
+        self.canvas
+            .title_line(line(-26.), &p.title, 18., t.ink, true);
+        self.canvas
+            .title_line(line(1.), &p.detail, 13., t.muted, false);
+        self.canvas
+            .title_line(line(31.), &p.stack.join("   ·   "), 12., t.ink, true);
+        self.add(None, b, Op::Board(Project(i)), "프로젝트 열기");
+    }
+    fn system_tile(&mut self, b: Rect, t: Theme) {
+        let a = b.inset(14.);
+        let y = b.y + b.h / 2.;
+        let clock = r(a.x, y - 55., a.w - 43., 65.);
+        self.canvas
+            .text(r(a.x, y - 55., clock.w, 34.), &self.time, 26., t.ink, true);
+        self.canvas.title_line(
+            r(a.x, y - 21., clock.w, 24.),
+            &self.date,
+            12.,
+            t.muted,
+            false,
+        );
+        self.add(None, clock, Op::Calendar, "달력 보기");
+        let prefs = r(a.right() - 42., y - 46., 42., 42.);
+        self.canvas.icon(PREFS, prefs.x + 21., prefs.y + 21., 38.);
+        self.add(None, prefs, Op::Launch(PREFS), "설정");
+        let w = (a.w - 12.) / 3.;
+        for (i, name) in ["작업 공간 1", "작업 공간 2", "작업 공간 3"]
+            .into_iter()
+            .enumerate()
+        {
+            let cell = r(a.x + (w + 6.) * i as f32, y + 14., w, 38.);
+            let active = self.wm.space == i;
+            self.canvas
+                .alpha(cell, 11., if active { t.accent } else { t.bg }, 210);
+            self.canvas.center(
+                cell,
+                &(i + 1).to_string(),
+                14.,
+                if active { WHITE } else { t.ink },
+                true,
+            );
+            self.add(None, cell, Op::Space(i), name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reject_duplicate_widgets() {
+        let mut layout = Layout::default();
+        layout.order[0] = 1;
+        assert!(Layout::parse(&serde_json::to_string(&layout).unwrap()).is_none());
+    }
+
+    #[test]
+    fn widgets_fit_once_across_pages() {
+        for (w, h) in [
+            (252., 276.),
+            (340., 496.),
+            (510., 360.),
+            (720., 560.),
+            (830., 380.),
+            (1050., 420.),
+        ] {
+            let b = r(12., 48., w, h);
+            for mask in 0..64 {
+                let layout = Layout {
+                    large: std::array::from_fn(|i| mask & (1 << i) != 0),
+                    ..Layout::default()
+                };
+                let mut ids = Vec::new();
+                for page in 0..layout.cells(b, 0).0 {
+                    let (_, cells) = layout.cells(b, page);
+                    for (j, &(id, a)) in cells.iter().enumerate() {
+                        assert!(a.w >= 182. && a.h >= 115.);
+                        assert!(a.right() <= b.right() + 0.01 && a.bottom() <= b.bottom() + 0.01);
+                        assert!(
+                            cells[..j]
+                                .iter()
+                                .all(|(_, prev)| prev.right() <= a.x || prev.bottom() <= a.y)
+                        );
+                        ids.push(id);
+                    }
+                }
+                assert_eq!(ids, layout.order);
+            }
+        }
+    }
+}
