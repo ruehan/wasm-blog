@@ -26,6 +26,7 @@ mod icons;
 mod kernel;
 mod motion;
 mod search;
+mod session;
 mod settings;
 mod shell;
 mod terminal;
@@ -58,6 +59,7 @@ fn display_size(w: f32, h: f32, dpr: f32) -> Option<(f32, f32, f32)> {
 #[wasm_bindgen]
 pub struct Desktop {
     wm: Manager,
+    saved_session: String,
     canvas: Canvas,
     scene: compositor::Scene,
     hits: Vec<Hit>,
@@ -135,6 +137,7 @@ impl Desktop {
             inbox: Default::default(),
             kernel,
             wm,
+            saved_session: String::new(),
             canvas: Canvas::new(),
             scene: Default::default(),
             hits: vec![],
@@ -200,6 +203,13 @@ impl Desktop {
             last: 0.,
         };
         desktop.init_inbox();
+        let restored = desktop.restore_session(&storage::read(session::KEY), reduced);
+        if restored && (path == "/" || (desktop.address() == path && desktop.menu == 0)) {
+            return desktop;
+        }
+        if path != "/" {
+            desktop.menu = 0;
+        }
         if path == "/projects/" {
             desktop.launch(PROJECTS);
         } else if path == "/profile/" {
@@ -209,7 +219,7 @@ impl Desktop {
         } else if path == "/gallery/" {
             desktop.launch(GALLERY);
         } else if path == "/dev/" {
-            desktop.launch(READER);
+            desktop.show_notes();
         } else if path != "/" {
             desktop.pick(selected);
         }
@@ -255,8 +265,9 @@ impl Desktop {
         self.scene.hover_only = false;
         self.dirty = true;
     }
-    pub fn save_reading(&mut self) {
-        self.remember_reading()
+    pub fn save_session(&mut self) {
+        self.remember_reading();
+        self.store_session();
     }
     pub fn dashboard_tick(&mut self) -> bool {
         self.board_tick()

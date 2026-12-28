@@ -115,12 +115,12 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
 #[derive(Default)]
 pub(super) struct Gallery {
     pub albums: Vec<Album>,
-    album: Option<usize>,
-    photo: Option<usize>,
+    pub(super) album: Option<usize>,
+    pub(super) photo: Option<usize>,
     pub page: usize,
     album_page: usize,
     pub info: bool,
-    offset: f32,
+    pub(super) offset: f32,
     limit: f32,
     pub draft: Option<String>,
     failed: bool,

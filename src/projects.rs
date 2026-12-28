@@ -3,9 +3,9 @@ use design::*;
 
 #[derive(Default)]
 pub(super) struct Portfolio {
-    selected: Option<usize>,
+    pub(super) selected: Option<usize>,
     pub page: usize,
-    offset: f32,
+    pub(super) offset: f32,
     limit: f32,
 }
 impl Portfolio {

@@ -9,7 +9,7 @@ pub struct Divider {
     pub span: f32,
     pub offset: f32,
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Layout {
     pub tiles: [Option<Rect>; N],
     pub dividers: [Option<Divider>; N - 1],

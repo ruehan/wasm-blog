@@ -22,7 +22,7 @@ pub const APPS: [&str; N] = [
     "포트폴리오",
 ];
 pub const GAP: f32 = 14.;
-#[derive(Copy, Clone, Default, Debug, PartialEq)]
+#[derive(Copy, Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -74,14 +74,15 @@ impl Rect {
         more
     }
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum State {
     Open,
     Hidden,
     Closed,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Window {
+    #[serde(skip)]
     pub pos: Rect,
     pub free: Rect,
     pub state: State,
@@ -206,22 +207,27 @@ struct Drag {
     count: usize,
     divider: Option<Divider>,
 }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Manager {
     pub w: f32,
     pub h: f32,
+    #[serde(skip)]
     pub screen: Rect,
     pub windows: [Window; N],
     pub front: usize,
     pub space: usize,
     pub order: [usize; N],
     pub tiled: bool,
+    #[serde(skip)]
     layout: Layout,
     slots: [usize; N],
     // Each app points to its preferred slot in the original split tree.
     places: [[usize; N]; 3],
     ratios: [[[f32; N - 1]; N + 1]; 3],
+    #[serde(skip)]
     pub mobile: bool,
     pub motion: bool,
+    #[serde(skip)]
     drag: Option<Drag>,
     parked: [bool; N],
 }
@@ -245,6 +251,32 @@ impl Manager {
             drag: None,
             parked: [false; N],
         }
+    }
+    // Reflow follows permutation cycles. Check all indices before using stored data.
+    pub(super) fn valid_session(&self) -> bool {
+        let permutation = |mut ids: [usize; N]| {
+            ids.sort_unstable();
+            ids == std::array::from_fn(|i| i)
+        };
+        (299.0..=65536.).contains(&self.w)
+            && (439.0..=65536.).contains(&self.h)
+            && self.front < N
+            && self.space < 3
+            && self.windows.iter().all(|w| {
+                w.space < 3
+                    && [w.free.x, w.free.y, w.free.w, w.free.h]
+                        .iter()
+                        .all(|v| v.abs() <= 65536.)
+            })
+            && permutation(self.order)
+            && permutation(self.slots)
+            && self.places.iter().copied().all(permutation)
+            && self
+                .ratios
+                .iter()
+                .flatten()
+                .flatten()
+                .all(|r| (0.0..=1.0).contains(r))
     }
     pub fn size(&mut self, w: f32, h: f32) {
         self.drag = None;

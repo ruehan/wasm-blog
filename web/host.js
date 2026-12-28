@@ -254,12 +254,21 @@ function controls() {
     });
   }
 }
+let saveTimer;
+function saveSession() {
+  clearTimeout(saveTimer);
+  if (display) os.save_session();
+}
 function draw(now) {
   scheduled = false;
   if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
     present();
     controls();
+    if (!os.pending() && !document.hidden) {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveSession, 600);
+    }
     if (last !== os.active()) {
       last = os.active();
       history.pushState(null, "", os.address());
@@ -419,4 +428,7 @@ connect();
 setInterval(() => {
   if (!document.hidden && os.dashboard_tick()) wake();
 }, 8000);
-window.addEventListener("pagehide", () => os.save_reading());
+window.addEventListener("pagehide", saveSession);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) saveSession();
+});

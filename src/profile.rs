@@ -34,8 +34,8 @@ struct Data {
 pub(super) struct Profile {
     data: Data,
     avatar: Option<Pixmap>,
-    tab: usize,
-    offset: f32,
+    pub(super) tab: usize,
+    pub(super) offset: f32,
     limit: f32,
 }
 pub(super) fn destination(url: &str) -> bool {
