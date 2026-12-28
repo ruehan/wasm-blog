@@ -333,6 +333,20 @@ impl Canvas {
     }
     // Use shaped cluster boundaries so a narrow title never ends mid-glyph.
     pub fn title_line(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
+        self.ellipsize(a, s, size, c, bold, Self::text);
+    }
+    pub fn centered_title(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {
+        self.ellipsize(a, s, size, c, bold, Self::center);
+    }
+    fn ellipsize(
+        &mut self,
+        a: Rect,
+        s: &str,
+        size: f32,
+        c: u32,
+        bold: bool,
+        draw: fn(&mut Self, Rect, &str, f32, u32, bool),
+    ) {
         let z = self.scale;
         let attrs = Attrs::new().family(Family::SansSerif).weight(if bold {
             Weight::BOLD
@@ -352,9 +366,9 @@ impl Canvas {
                 .map(|g| g.end)
                 .max()
                 .unwrap_or(0);
-            self.text(a, &format!("{}…", s[..end].trim_end()), size, c, bold);
+            draw(self, a, &format!("{}…", s[..end].trim_end()), size, c, bold);
         } else {
-            self.text(a, s, size, c, bold);
+            draw(self, a, s, size, c, bold);
         }
     }
     pub fn text(&mut self, a: Rect, s: &str, size: f32, c: u32, bold: bool) {

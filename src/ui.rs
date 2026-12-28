@@ -400,13 +400,13 @@ impl Desktop {
             } else {
                 format!(
                     "홈   /   {}",
-                    self.folders[idx]
+                    self.vfs.folders[idx]
                         .trim_end_matches('/')
                         .replace('/', "   /   ")
                 )
             }
         } else {
-            "모든 문서".to_owned()
+            "모든 파일".to_owned()
         };
         let c = &mut self.canvas;
         if !compact {
@@ -422,7 +422,7 @@ impl Desktop {
                 (Op::Home, "홈 폴더", self.folder == Some(0) && !self.filter),
                 (
                     Op::Documents,
-                    "모든 문서",
+                    "모든 파일",
                     self.folder.is_none() && !self.filter,
                 ),
                 (Op::Filter, "책갈피", self.filter),
@@ -502,6 +502,7 @@ impl Desktop {
                     true,
                 );
                 for (idx, path) in self
+                    .vfs
                     .folders
                     .iter()
                     .enumerate()
@@ -512,7 +513,10 @@ impl Desktop {
                 {
                     let (id, path) = path;
                     let row = r(a.x + 10., group_y + 40. + idx as f32 * 37., side - 20., 34.);
-                    let active = self.folder == Some(id) && !self.filter;
+                    let active = !self.filter
+                        && self
+                            .folder
+                            .is_some_and(|i| self.vfs.folders[i].starts_with(path));
                     if active {
                         self.canvas.panel(row, 8., 0x178db8);
                     } else if self.hover == Some(Op::Folder(id)) {
@@ -612,32 +616,17 @@ impl Desktop {
             }
         }
         self.canvas.panel(r(x, y + 42., w, 1.), 0., t.line);
-        let mut entries = vec![];
-        let prefix = self
-            .folder
-            .filter(|_| !self.filter)
-            .map(|idx| self.folders[idx].as_str());
-        if let Some(path) = prefix {
-            for (idx, folder) in self.folders.iter().enumerate() {
-                if let Some(name) = folder.strip_prefix(path).and_then(|s| s.strip_suffix('/'))
-                    && !name.contains('/')
-                {
-                    entries.push(Op::Folder(idx));
-                }
-            }
-        }
-        for (i, post) in self.posts.iter().enumerate() {
-            if self.filter && !self.marks[i] {
-                continue;
-            }
-            if prefix.is_none_or(|path| {
-                post.path
-                    .strip_prefix(path)
-                    .is_some_and(|s| !s.contains('/'))
-            }) {
-                entries.push(Op::Pick(i));
-            }
-        }
+        let entries: Vec<_> = if self.filter {
+            self.marks
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &marked)| marked.then_some(Op::Pick(i)))
+                .collect()
+        } else if let Some(id) = self.folder {
+            self.vfs.children(id).collect()
+        } else {
+            (0..self.vfs.files.len()).map(Op::Pick).collect()
+        };
         let grid = r(x + 10., y + 52., w - 20., a.h - 134.);
         if entries.is_empty() {
             self.canvas.center(
@@ -684,40 +673,40 @@ impl Desktop {
             self.add(Some(FILES), cell, op, "항목");
             let hot = self.hot(op);
             let c = &mut self.canvas;
-            let selected = op == Op::Pick(self.selected) && self.wm.open(READER);
+            let selected =
+                op == Op::Pick(self.selected) && !self.posts.is_empty() && self.wm.open(READER);
             if hot || selected {
                 c.alpha(cell, 9., t.accent, if hot { 39 } else { 28 });
             } else if self.list_view && slot % 2 == 0 {
                 c.alpha(cell, 7., t.ink, 10);
             }
-            let (icon, name, sub) = match op {
-                Op::Folder(idx) => (
-                    0,
-                    self.folders[idx]
-                        .trim_end_matches('/')
-                        .rsplit('/')
-                        .next()
-                        .unwrap(),
-                    "폴더",
-                ),
-                Op::Pick(idx) => (
-                    1,
-                    self.posts[idx].path.rsplit('/').next().unwrap(),
-                    self.posts[idx].title.as_str(),
-                ),
+            let (icon, sub) = match op {
+                Op::Folder(id) => {
+                    let path = &self.vfs.folders[id];
+                    let label = self
+                        .vfs
+                        .find(&format!("{path}album.txt"))
+                        .map_or("폴더", |idx| self.vfs.files[idx].title.as_str());
+                    (FILES, label)
+                }
+                Op::Pick(idx) => {
+                    let f = &self.vfs.files[idx];
+                    (f.icon, f.title.as_str())
+                }
                 _ => continue,
             };
+            let name = self.vfs.name(op).trim_end_matches('/');
             if self.list_view {
                 c.icon(icon, cell.x + 20., cell.y + 20., 26.);
                 let start = cell.x + 39.;
-                c.text(
+                c.title_line(
                     r(start, cell.y, cell.w * 0.44, 40.),
                     name,
                     13.,
                     t.ink,
                     false,
                 );
-                c.text(
+                c.title_line(
                     r(start + cell.w * 0.46, cell.y, cell.w * 0.54 - 43., 40.),
                     sub,
                     13.,
@@ -727,15 +716,26 @@ impl Desktop {
                 continue;
             }
             let cx = cell.x + cell.w * 0.5;
-            if let Op::Pick(idx) = op
-                && let Some(img) = self.posts[idx].blocks.iter().find_map(|b| {
-                    if let Style::Image(pic) = &b.style {
-                        Some(pic)
-                    } else {
-                        None
-                    }
-                })
-            {
+            let target = if let Op::Pick(idx) = op {
+                Some(self.vfs.files[idx].target)
+            } else {
+                None
+            };
+            let picture = match target {
+                Some(Op::Result(i)) => self.posts[i].blocks.iter().find_map(|b| match &b.style {
+                    Style::Image(pic) => Some(pic),
+                    _ => None,
+                }),
+                Some(Op::Board(dashboard::Action::Photo(a, i))) => {
+                    self.gallery.albums[a].photos[i].preview()
+                }
+                Some(Op::Board(dashboard::Action::Project(i))) => {
+                    self.profile.projects()[i].image.as_ref()
+                }
+                Some(Op::Board(dashboard::Action::Bio)) => self.profile.summary().2,
+                _ => None,
+            };
+            if let Some(img) = picture {
                 let frame = r(cx - 41., cell.y + 10., 82., 53.);
                 c.alpha(frame.inset(-1.), 7., t.ink, 32);
                 let scale = (frame.w / img.width() as f32).max(frame.h / img.height() as f32);
@@ -746,18 +746,20 @@ impl Desktop {
                     frame,
                     6.,
                 );
-                c.icon(1, cx + 35., frame.bottom() - 4., 20.);
+                c.icon(icon, cx + 35., frame.bottom() - 4., 20.);
+            } else if let Some(Op::Board(dashboard::Action::Mix(i))) = target {
+                music::sleeve(c, r(cx - 27., cell.y + 9., 54., 54.), i);
             } else {
                 c.icon(icon, cx, cell.y + 36., 51.);
             }
-            c.center(
+            c.centered_title(
                 r(cell.x + 3., cell.y + 66., cell.w - 6., 21.),
                 name,
-                13.,
+                12.,
                 t.ink,
                 false,
             );
-            c.center(
+            c.centered_title(
                 r(cell.x + 3., cell.y + 86., cell.w - 6., 20.),
                 sub,
                 11.5,
@@ -765,7 +767,7 @@ impl Desktop {
                 false,
             );
             if let Op::Pick(idx) = op
-                && self.marks[idx]
+                && self.marks.get(idx) == Some(&true)
             {
                 bookmark(c, cx - 39., cell.y + 13., t.accent, true);
             }

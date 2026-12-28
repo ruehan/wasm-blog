@@ -18,7 +18,7 @@ pub enum Action {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Source {
-    key: String,
+    pub key: String,
     version: u64,
 }
 impl Source {

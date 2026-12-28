@@ -452,14 +452,14 @@ impl Desktop {
             if self.hot(Op::Documents) {
                 self.canvas.alpha(b, 10., t.accent, 32);
             }
-            self.canvas.center(b, "모든 문서 보기", 12., t.accent, true);
+            self.canvas.center(b, "모든 파일 보기", 12., t.accent, true);
             let (x, y) = (b.right() - 16., b.y + b.h / 2.);
             self.canvas.line(
                 &[(x - 2., y - 4.), (x + 2., y), (x - 2., y + 4.)],
                 1.5,
                 t.accent,
             );
-            self.add(None, b, Op::Documents, "모든 문서 보기");
+            self.add(None, b, Op::Documents, "모든 파일 보기");
         }
     }
     fn app_panel(&mut self, a: Rect, t: Theme) {

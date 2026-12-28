@@ -112,55 +112,54 @@ impl Desktop {
         for (i, name) in APPS.iter().enumerate() {
             s.push(name, "앱", aliases[i], i, Op::Launch(i));
         }
-        for (i, p) in self.posts.iter().enumerate() {
-            let body = p
-                .blocks
-                .iter()
-                .map(|b| b.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
+        for file in &self.vfs.files {
+            let (kind, body) = match file.target {
+                Op::Result(i) => {
+                    let p = &self.posts[i];
+                    let body = p
+                        .blocks
+                        .iter()
+                        .map(|b| b.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    (
+                        if p.dev { "개발 노트" } else { "문서" },
+                        format!("{}  {}\n{}", p.meta, p.tag, body),
+                    )
+                }
+                Op::Album(a) => ("앨범", self.gallery.albums[a].description().to_owned()),
+                Op::Board(Photo(a, i)) => {
+                    let album = &self.gallery.albums[a];
+                    (
+                        "사진",
+                        format!("{} · {}", album.title, album.photos[i].description()),
+                    )
+                }
+                Op::Board(Mix(i)) => ("큐레이션", self.music.searchable(i)),
+                Op::Board(Project(i)) => {
+                    let p = &self.profile.projects()[i];
+                    (
+                        "프로젝트",
+                        format!(
+                            "{} · {}\n{}\n{}",
+                            p.status,
+                            p.stack.join(" · "),
+                            p.detail,
+                            p.body
+                        ),
+                    )
+                }
+                Op::Board(dashboard::Action::Bio) => {
+                    ("프로필", self.profile.summary().1.to_owned())
+                }
+                _ => unreachable!(),
+            };
             s.push(
-                &p.title,
-                if p.dev { "개발 노트" } else { "문서" },
-                &format!("{}  {}\n{}\n{}", p.meta, p.tag, body, p.path),
-                READER,
-                Op::Result(i),
-            );
-        }
-        for (a, album) in self.gallery.albums.iter().enumerate() {
-            s.push(
-                &album.title,
-                "앨범",
-                album.description(),
-                GALLERY,
-                Op::Album(a),
-            );
-            for (i, p) in album.photos.iter().enumerate() {
-                s.push(
-                    &p.title,
-                    "사진",
-                    &format!("{} · {}", album.title, p.description()),
-                    GALLERY,
-                    Op::Board(Photo(a, i)),
-                );
-            }
-        }
-        for (i, (name, body)) in self.music.searchable().enumerate() {
-            s.push(name, "큐레이션", &body, MUSIC, Op::Board(Mix(i)));
-        }
-        for (i, p) in self.profile.projects().iter().enumerate() {
-            s.push(
-                &p.title,
-                "프로젝트",
-                &format!(
-                    "{} · {}\n{}\n{}",
-                    p.status,
-                    p.stack.join(" · "),
-                    p.detail,
-                    p.body
-                ),
-                PROJECTS,
-                Op::Board(Project(i)),
+                &file.title,
+                kind,
+                &format!("{body}\n/{}", file.path),
+                file.icon,
+                file.target,
             );
         }
         s.filter();

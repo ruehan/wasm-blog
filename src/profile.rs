@@ -18,7 +18,7 @@ pub(super) struct Item {
     #[serde(skip)]
     pub image: Option<Pixmap>,
 }
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, serde::Serialize)]
 #[serde(default)]
 struct Data {
     name: String,
@@ -55,6 +55,9 @@ impl Profile {
             .enumerate()
             .find(|(_, i)| i.url.starts_with("https://"))
             .map(|(i, item)| (i, item.title.as_str()))
+    }
+    pub(super) fn json(&self) -> String {
+        serde_json::to_string_pretty(&self.data).unwrap()
     }
     pub(super) fn summary(&self) -> (&str, &str, Option<&Pixmap>) {
         (&self.data.name, &self.data.tagline, self.avatar.as_ref())

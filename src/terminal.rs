@@ -65,13 +65,8 @@ impl Desktop {
         let sh = &mut self.terminal;
         let name = abi::COMMANDS.get(id as usize).copied().unwrap_or("");
         let path = content::resolve(&format!("{}.", sh.cwd), &sh.arg);
-        let dir = path
-            .as_ref()
-            .and_then(|p| self.folders.iter().find(|f| f.trim_end_matches('/') == p));
-        let file = self
-            .posts
-            .iter()
-            .position(|p| Some(&p.path) == path.as_ref());
+        let dir = path.as_deref().and_then(|p| self.vfs.folder(p));
+        let file = path.as_deref().and_then(|p| self.vfs.find(p));
         let result = match name {
             "help" => abi::COMMANDS.join("   "),
             "pwd" => format!("/{}", sh.cwd.trim_end_matches('/')),
@@ -80,27 +75,23 @@ impl Desktop {
                 return;
             }
             "cd" if dir.is_some() => {
-                sh.cwd = dir.unwrap().clone();
+                sh.cwd = self.vfs.folders[dir.unwrap()].clone();
                 return;
             }
-            "ls" if dir.is_some() => {
-                let prefix = dir.unwrap().as_str();
-                self.folders
-                    .iter()
-                    .chain(self.posts.iter().map(|p| &p.path))
-                    .filter_map(|p| p.strip_prefix(prefix))
-                    .filter(|s| !s.is_empty() && !s.trim_end_matches('/').contains('/'))
-                    .collect::<Vec<_>>()
-                    .join("    ")
-            }
+            "ls" if dir.is_some() => self
+                .vfs
+                .children(dir.unwrap())
+                .map(|op| self.vfs.name(op))
+                .collect::<Vec<_>>()
+                .join("    "),
             "ls" if file.is_some() => sh.arg.clone(),
-            "cat" if file.is_some() => self.posts[file.unwrap()].source.clone(),
+            "cat" if file.is_some() => self.file_text(file.unwrap()),
             "open" if file.is_some() => {
                 self.dispatch(TERM, abi::OPEN, file.unwrap() as i32);
                 return;
             }
             "open" if dir.is_some() => {
-                let idx = self.folders.iter().position(|p| Some(p) == dir).unwrap();
+                let idx = dir.unwrap();
                 self.launch(FILES);
                 self.dispatch(FILES, abi::LIST, 0);
                 self.dispatch(FILES, abi::FOLDER, idx as i32);
@@ -128,6 +119,7 @@ impl Desktop {
             "echo" => sh.arg.clone(),
             _ => "알 수 없는 명령입니다. help로 명령어를 확인하세요.".into(),
         };
+        let sh = &mut self.terminal;
         sh.lines.extend(result.lines().map(str::to_string));
         sh.lines.drain(..sh.lines.len().saturating_sub(500));
     }

@@ -118,20 +118,22 @@ impl Music {
     pub(super) fn editing(&self) -> bool {
         self.draft.is_some()
     }
+    pub(super) fn titles(&self) -> impl Iterator<Item = &str> {
+        self.mixes.iter().map(|m| m.title.as_str())
+    }
+    pub(super) fn json(&self, i: usize) -> String {
+        serde_json::to_string_pretty(&self.mixes[i]).unwrap()
+    }
     pub(super) fn published_title(&self, i: usize) -> &str {
         &self.mixes[i].title
     }
-    pub(super) fn searchable(&self) -> impl Iterator<Item = (&str, String)> {
-        self.mixes.iter().map(|m| {
-            (
-                m.title.as_str(),
-                m.blocks
-                    .iter()
-                    .map(|e| e.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            )
-        })
+    pub(super) fn searchable(&self, i: usize) -> String {
+        self.mixes[i]
+            .blocks
+            .iter()
+            .map(|e| e.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
     }
     pub(super) fn featured(&self) -> Option<(usize, &str, usize, &str)> {
         let (i, m) = self.mixes.iter().enumerate().next()?;
@@ -294,7 +296,11 @@ impl Desktop {
                 m.draft = None;
                 m.page = 0;
             }
-            Save => m.save(),
+            Save => {
+                m.save();
+                self.vfs.sync_music(m);
+                self.kernel.set_volume_len(self.vfs.files.len());
+            }
             Page(p) => m.page = p,
             Track(i) => {
                 if let Some(link) = m.mixes[m.selected.unwrap()].blocks[i]
@@ -932,6 +938,7 @@ mod tests {
             data.extend(s.as_bytes());
         }
         let mut os = Desktop::new("/music/", &data, true);
+        os.launch(FILES);
         os.music_action(Open(0));
         os.music_action(Edit);
         os.music_action(Add(false));
@@ -943,6 +950,11 @@ mod tests {
         os.music_action(Remove(5));
         os.music_action(Save);
         assert_eq!(os.music.selected, Some(1));
+        let local = os.vfs.find("music/local-1.json").unwrap();
+        os.music_action(Back);
+        os.dispatch(FILES, abi::OPEN, local as i32);
+        assert_eq!(os.music.selected, Some(1));
+        assert_eq!(os.file_text(local), os.music.json(1));
         os.music_action(Export);
         let copy: Mix = serde_json::from_str(&os.take_mix_export()).unwrap();
         assert!(copy.valid());

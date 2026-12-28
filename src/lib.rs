@@ -30,6 +30,7 @@ mod settings;
 mod shell;
 mod terminal;
 mod tiling;
+mod vfs;
 mod widgets;
 use kernel::{Effect, Kernel, abi};
 mod content;
@@ -64,7 +65,7 @@ pub struct Desktop {
     hover: Option<Op>,
     focus: Option<Op>,
     posts: Vec<Post>,
-    folders: Vec<String>,
+    vfs: vfs::Volume,
     folder: Option<usize>,
     page: usize,
     list_view: bool,
@@ -119,16 +120,12 @@ impl Desktop {
     pub fn new(path: &str, data: &[u8], reduced: bool) -> Self {
         let posts = content::mount(data);
         let n = posts.len();
-        let mut folders = vec![String::new()];
-        for post in &posts {
-            let mut path = post.path.as_str();
-            while let Some((parent, _)) = path.rsplit_once('/') {
-                folders.push(format!("{parent}/"));
-                path = parent;
-            }
-        }
-        folders.sort();
-        folders.dedup();
+        let gallery = gallery::Gallery::mount(data);
+        let profile = profile::Profile::mount(data);
+        let music = music::Music::mount(data);
+        let vfs = vfs::Volume::mount(&posts, &gallery, &music, &profile);
+        let mut kernel = Kernel::new(n, vfs.folders.len());
+        kernel.set_volume_len(vfs.files.len());
         let selected = posts.iter().position(|p| p.url == path).unwrap_or_default();
         let mut wm = Manager::new();
         wm.motion = !reduced;
@@ -136,7 +133,7 @@ impl Desktop {
         let mut desktop = Self {
             board,
             inbox: Default::default(),
-            kernel: Kernel::new(n, folders.len()),
+            kernel,
             wm,
             canvas: Canvas::new(),
             scene: Default::default(),
@@ -145,13 +142,13 @@ impl Desktop {
             hover: None,
             focus: None,
             notes: Notes::default(),
-            gallery: gallery::Gallery::mount(data),
-            profile: profile::Profile::mount(data),
+            gallery,
+            profile,
             projects: Default::default(),
-            music: music::Music::mount(data),
+            music,
             selected,
             posts,
-            folders,
+            vfs,
             folder: None,
             page: 0,
             list_view: false,
@@ -433,7 +430,8 @@ impl Desktop {
                     "실행"
                 }
             ),
-            Op::Note(i) | Op::Pick(i) | Op::Result(i) => self.posts[i].title.clone(),
+            Op::Pick(i) => self.vfs.files[i].title.clone(),
+            Op::Note(i) | Op::Result(i) => self.posts[i].title.clone(),
             Op::Link(i) => self.posts[self.selected]
                 .blocks
                 .get(i)
@@ -444,8 +442,8 @@ impl Desktop {
                 self.posts[i].title,
                 if self.marks[i] { "해제" } else { "추가" }
             ),
-            Op::Folder(i) if hit.name == "폴더" => format!("{} 바로가기", self.folders[i]),
-            Op::Folder(i) => self.folders[i].clone(),
+            Op::Folder(i) if hit.name == "폴더" => format!("{} 바로가기", self.vfs.folders[i]),
+            Op::Folder(i) => self.vfs.folders[i].clone(),
             _ => hit.name.into(),
         }
     }
@@ -947,6 +945,7 @@ impl Desktop {
                 Effect::Profile(tab) => self.profile.select(tab),
                 Effect::Gallery(a, p) => self.gallery.navigate(a, p),
                 Effect::Configure(id) => self.configure(id),
+                Effect::Resource(i) => self.open_content(self.vfs.files[i].target),
                 Effect::Open(i) => {
                     self.notes.index = false;
                     self.notes.choosing = false;
@@ -1281,9 +1280,10 @@ impl Desktop {
             Op::Browse => self.dispatch(FILES, abi::BROWSE, 0),
             Op::Folder(i) => self.dispatch(FILES, abi::FOLDER, i as i32),
             Op::Up => {
-                let name = self.folders[self.folder.unwrap_or_default()].trim_end_matches('/');
+                let name = self.vfs.folders[self.folder.unwrap_or_default()].trim_end_matches('/');
                 let parent = name.rfind('/').map(|idx| &name[..=idx]).unwrap_or("");
                 let index = self
+                    .vfs
                     .folders
                     .iter()
                     .position(|s| s == parent)

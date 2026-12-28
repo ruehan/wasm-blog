@@ -13,6 +13,7 @@ const QUANTUM: u64 = 20000;
 #[derive(Debug, PartialEq)]
 pub enum Effect {
     Open(usize),
+    Resource(usize),
     Bookmark(usize),
     Scroll(usize, f32),
     View(Option<usize>, bool),
@@ -81,6 +82,7 @@ pub struct Kernel {
     processes: [Option<Process>; N],
     next: u64,
     files: usize,
+    volume_len: usize,
     dirs: usize,
     queue: VecDeque<(usize, i32, i32)>,
     pub failed: [bool; N],
@@ -108,9 +110,19 @@ impl Kernel {
             processes: std::array::from_fn(|_| None),
             next: 1,
             files,
+            volume_len: files,
             dirs,
             queue: VecDeque::new(),
             failed: [false; N],
+        }
+    }
+    pub fn set_volume_len(&mut self, len: usize) {
+        assert!(len >= self.files);
+        self.volume_len = len;
+        for id in [FILES, TERM] {
+            if let Some(p) = &mut self.processes[id] {
+                p.store.data_mut().files = len;
+            }
         }
     }
     pub fn stop(&mut self, id: usize) {
@@ -131,7 +143,11 @@ impl Kernel {
             &self.engine,
             Context {
                 role: id,
-                files: self.files,
+                files: if matches!(id, FILES | TERM) {
+                    self.volume_len
+                } else {
+                    self.files
+                },
                 directories: self.dirs,
                 effects: vec![],
                 message: None,
@@ -173,7 +189,11 @@ impl Kernel {
         // Commit effects only after normal return. A trap drops the whole process.
         out.append(&mut cx.effects);
         if let Some(doc) = cx.message.take() {
-            self.queue.push_back((READER, OPEN, doc));
+            if (doc as usize) < self.files {
+                self.queue.push_back((READER, OPEN, doc));
+            } else {
+                out.push(Effect::Resource(doc as usize));
+            }
         }
         Ok(())
     }
