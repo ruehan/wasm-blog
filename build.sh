@@ -8,4 +8,5 @@ if ! command -v wasm-bindgen >/dev/null; then
 fi
 RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128" cargo build --locked --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir dist target/wasm32-unknown-unknown/release/galpi.wasm
-rustc --edition=2024 --target wasm32-unknown-unknown --crate-type cdylib -O src/gateway.rs -o dist/gateway.wasm
+cargo build --locked --release --target wasm32-unknown-unknown --features gateway --example gateway
+cp target/wasm32-unknown-unknown/release/examples/gateway.wasm dist/gateway.wasm

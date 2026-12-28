@@ -221,14 +221,24 @@ impl Desktop {
         if active {
             self.canvas.shadow(frame, WINDOW_RADIUS);
         }
-        let overlap = self.wm.order.iter().take_while(|&&j| j != i).any(|&j| {
-            let b = self.wm.windows[j].pos;
-            self.wm.visible(j)
-                && header.y < b.bottom()
-                && header.bottom() > b.y
-                && header.x < b.right()
-                && header.right() > b.x
+        let over_widget = self.hits.iter().any(|hit| {
+            hit.win.is_none()
+                && hit.area.y < header.bottom()
+                && hit.area.bottom() > header.y
+                && hit.area.right() > header.x
+                && hit.area.x < header.right()
+                && !matches!(hit.op, Op::Body | Op::None)
         });
+        let overlap = over_widget
+            || self.wm.order.iter().take_while(|&&j| j != i).any(|&j| {
+                let b = self.wm.windows[j].pos;
+                self.wm.visible(j)
+                    && header.y < b.bottom()
+                    && header.bottom() > b.y
+                    && header.x < b.right()
+                    && header.right() > b.x
+            });
+        let share = self.share_url(i).is_some();
         let c = &mut self.canvas;
         if overlap {
             c.glass(r(x, y + 4., width, 40.), 17., 0x274860, 209);
@@ -258,12 +268,41 @@ impl Desktop {
             APPS[i]
         };
         c.text(
-            r(x + 46., y + 2., width - 180., 48.),
+            r(
+                x + 46.,
+                y + 2.,
+                width - if share { 213. } else { 180. },
+                48.,
+            ),
             title,
             14.,
             WHITE,
             false,
         );
+        if share {
+            let bx = a.right() - if self.wm.mobile { 124. } else { 166. };
+            let b = r(bx, y + 6., 40., 38.);
+            let op = Op::Share(i);
+            if self.hot(op) {
+                self.canvas.alpha(b, 11., WHITE, 64);
+            }
+            let x = bx + 20.;
+            let y = y + 25.;
+            if let Some(ok) = self.share.status(i) {
+                let mark = if ok { "✓" } else { "!" };
+                self.canvas.center(b, mark, 18., WHITE, true);
+            } else {
+                self.canvas.line(
+                    &[(x + 6., y - 7.), (x - 6., y), (x + 6., y + 7.)],
+                    1.7,
+                    WHITE,
+                );
+                for (dx, dy) in [(6., -7.), (-6., 0.), (6., 7.)] {
+                    self.canvas.circle(x + dx, y + dy, 3., WHITE);
+                }
+            }
+            self.add(Some(i), b, op, "링크 복사");
+        }
         for (index, (op, name)) in [
             (
                 Op::Close,
@@ -277,6 +316,7 @@ impl Desktop {
                     "음악 큐레이션 닫기",
                     "프로필 닫기",
                     "포트폴리오 닫기",
+                    "타임라인 닫기",
                 ],
             ),
             (
@@ -291,6 +331,7 @@ impl Desktop {
                     "음악 큐레이션 최대화",
                     "프로필 최대화",
                     "포트폴리오 최대화",
+                    "타임라인 최대화",
                 ],
             ),
             (
@@ -305,6 +346,7 @@ impl Desktop {
                     "음악 큐레이션 최소화",
                     "프로필 최소화",
                     "포트폴리오 최소화",
+                    "타임라인 최소화",
                 ],
             ),
         ]
@@ -380,6 +422,7 @@ impl Desktop {
                 GALLERY => self.gallery_window(a, t),
                 MUSIC => self.music_window(a, t),
                 PROFILE => self.profile_window(a, t),
+                TIMELINE => self.timeline_window(frame, t),
                 PROJECTS => self.projects_window(a, t),
                 MONITOR => self.monitor_window(frame, t),
                 _ => self.settings_window(frame, t),
@@ -766,6 +809,7 @@ impl Desktop {
                 .get(self.selected)
                 .map(|p| p.source.clone())
                 .unwrap_or_else(|| "문서 없음".into()),
+            TIMELINE => self.timeline.summary(),
             PROJECTS => self.projects_description(),
             PROFILE => self.profile.description(),
             MUSIC => self.music.description(),

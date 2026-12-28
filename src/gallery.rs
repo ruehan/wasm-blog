@@ -25,12 +25,14 @@ impl Caption {
     }
 }
 pub(super) struct Album {
+    pub date: String,
     pub source: notifications::Source,
     pub title: String,
     caption: Caption,
     pub photos: Vec<Photo>,
 }
 pub(super) struct Photo {
+    pub file: String,
     pub title: String,
     caption: Caption,
     bytes: Cow<'static, [u8]>,
@@ -145,6 +147,12 @@ impl Gallery {
             let mut lines = text.lines().map(str::trim);
             let Some(title) = lines.next() else { continue };
             let caption = Caption::new(path.into(), lines.next().unwrap_or_default());
+            let date = lines
+                .clone()
+                .next()
+                .and_then(|s| s.strip_prefix("date:"))
+                .map(routes::date)
+                .unwrap_or_default();
             let mut photos = vec![];
             for line in lines.filter(|s| !s.is_empty()) {
                 let mut parts = line.splitn(3, '|').map(str::trim);
@@ -163,6 +171,7 @@ impl Gallery {
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| file.rsplit('/').next().unwrap());
                 photos.push(Photo {
+                    file: file.into(),
                     title: title.into(),
                     caption: Caption::new(
                         format!("{path}|{file}"),
@@ -173,6 +182,7 @@ impl Gallery {
                 });
             }
             g.albums.push(Album {
+                date,
                 source: notifications::Source::new(path, raw),
                 title: title.into(),
                 caption,

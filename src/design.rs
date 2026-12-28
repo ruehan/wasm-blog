@@ -44,7 +44,7 @@ impl Theme {
 }
 
 use crate::wm::{Op, PROJECTS};
-pub const DOCK: [Op; 13] = [
+pub const DOCK: [Op; 14] = [
     Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),
@@ -55,6 +55,7 @@ pub const DOCK: [Op; 13] = [
     Op::Dock(6),
     Op::Dock(7),
     Op::Dock(PROJECTS),
+    Op::Dock(crate::wm::TIMELINE),
     Op::Overview(crate::overview::Action::Toggle),
     Op::Search,
     Op::Inbox,

@@ -108,6 +108,7 @@ impl Desktop {
             "Music · 음악과 글",
             "Profile · 소개와 링크",
             "Projects · 프로젝트 모음",
+            "Timeline · 최신 활동",
         ];
         for (i, name) in APPS.iter().enumerate() {
             s.push(name, "앱", aliases[i], i, Op::Launch(i));

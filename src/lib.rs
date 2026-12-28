@@ -4,14 +4,17 @@ mod diagnostics;
 mod explorer;
 mod gallery;
 mod lock;
+mod mix;
 mod monitor;
 mod music;
 mod notes;
 mod notifications;
 mod overview;
+mod personal;
 mod profile;
 mod projects;
 mod quick;
+mod share;
 mod storage;
 #[derive(Default)]
 struct Notes {
@@ -38,6 +41,7 @@ mod settings;
 mod shell;
 mod terminal;
 mod tiling;
+mod timeline;
 mod vfs;
 mod widgets;
 use kernel::{Effect, Kernel, abi};
@@ -98,6 +102,9 @@ pub struct Desktop {
     marks: Vec<bool>,
     filter: bool,
     menu: u8,
+    personal: personal::Personal,
+    share: share::Share,
+    timeline: timeline::Timeline,
     diagnostics: diagnostics::Diagnostics,
     monitor: monitor::Monitor,
     samples: std::collections::VecDeque<(usize, u64)>,
@@ -181,6 +188,9 @@ impl Desktop {
             marks: vec![false; n],
             filter: false,
             menu: if path == "/" { 5 } else { 0 },
+            personal: personal::Personal::load(),
+            share: Default::default(),
+            timeline: Default::default(),
             diagnostics: Default::default(),
             monitor: Default::default(),
             samples: Default::default(),
@@ -223,6 +233,8 @@ impl Desktop {
             pressed: None,
             last: 0.,
         };
+        desktop.init_timeline();
+        desktop.init_links();
         desktop.init_inbox();
         let restored = desktop.restore_session(&storage::read(session::KEY), reduced);
         if restored && (path == "/" || (desktop.address() == path && desktop.menu == 0)) {
@@ -231,14 +243,21 @@ impl Desktop {
         if path != "/" {
             desktop.menu = 0;
         }
-        if path == "/projects/" {
+        if let Some(op) = desktop.share.find(path) {
+            desktop.open_content(op);
+        } else if path == "/timeline/" {
+            desktop.launch(TIMELINE);
+        } else if path == "/projects/" {
             desktop.launch(PROJECTS);
+            desktop.dispatch(PROJECTS, abi::BACK, 0);
         } else if path == "/profile/" {
             desktop.launch(PROFILE);
         } else if path == "/music/" {
             desktop.launch(MUSIC);
+            desktop.dispatch(MUSIC, abi::BACK, 0);
         } else if path == "/gallery/" {
             desktop.launch(GALLERY);
+            desktop.album_root();
         } else if path == "/dev/" {
             desktop.show_notes();
         } else if path != "/" {
@@ -329,7 +348,7 @@ impl Desktop {
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
         self.tick_shell(dt, rate);
-        for (i, op) in design::DOCK.iter().enumerate() {
+        for (i, op) in self.dock_order().iter().enumerate() {
             let target = if self.wm.motion
                 && matches!(self.menu, 0 | 5 | 6)
                 && self.hot_at(
@@ -418,6 +437,14 @@ impl Desktop {
         self.canvas.size.1
     }
     pub fn active(&self) -> usize {
+        if self.wm.visible(TIMELINE)
+            && (self.wm.front == TIMELINE
+                || ![READER, GALLERY, PROJECTS, PROFILE, MUSIC]
+                    .into_iter()
+                    .any(|i| self.wm.visible(i)))
+        {
+            return self.posts.len() + 6;
+        }
         if self.wm.visible(PROJECTS)
             && (self.wm.front == PROJECTS
                 || ![READER, GALLERY, MUSIC, PROFILE]
@@ -454,6 +481,18 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Personal(personal::Action::Swap(i)) => {
+                format!("독 위치 변경 · {}", APPS[self.personal.finish.order[i]])
+            }
+            Op::Share(id) => format!("{} 링크 복사", APPS[id]),
+            Op::Timeline(timeline::Action::Month(i)) => {
+                if i > 0 {
+                    "다음 기간".into()
+                } else {
+                    "이전 기간".into()
+                }
+            }
+            Op::Timeline(timeline::Action::Open(i)) => self.timeline.items[i].title.clone(),
             Op::Widget(desk::Action::Page(i)) => format!("바탕화면 위젯 {}쪽으로 이동", i + 1),
             Op::File(_, explorer::Action::Open(i)) if hit.name == "바로가기" => {
                 format!("{} 바로가기", self.vfs.files[i].title)
@@ -866,6 +905,7 @@ impl Desktop {
             ("6", true) => self.launch(GALLERY),
             ("7", true) => self.launch(MUSIC),
             ("8", true) => self.launch(PROFILE),
+            ("0", true) => self.launch(TIMELINE),
             ("9", true) => self.launch(PROJECTS),
             ("ArrowDown", false) if f == PROJECTS => self.projects_scroll(48.),
             ("ArrowUp", false) if f == PROJECTS => self.projects_scroll(-48.),
@@ -944,17 +984,20 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.active() == self.posts.len() + 6 {
+            return "/timeline/".into();
+        }
         if self.active() == self.posts.len() + 5 {
-            return "/projects/".into();
+            return self.share_url(PROJECTS).unwrap_or("/projects/").into();
         }
         if self.active() == self.posts.len() + 4 {
             return "/profile/".into();
         }
         if self.active() == self.posts.len() + 3 {
-            return "/music/".into();
+            return self.share_url(MUSIC).unwrap_or("/music/").into();
         }
         if self.active() == self.posts.len() + 2 {
-            return "/gallery/".into();
+            return self.share_url(GALLERY).unwrap_or("/gallery/").into();
         }
         if self.active() == 0 {
             return "/".into();
@@ -971,8 +1014,25 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
+        if let Some(op) = self.share.find(path) {
+            self.menu = 0;
+            self.open_content(op);
+            self.invalidate();
+            return;
+        }
+
+        if path == "/timeline/" {
+            self.launch(TIMELINE);
+            self.menu = 0;
+            self.invalidate();
+            return;
+        }
+        if self.wm.visible(TIMELINE) {
+            self.wm.hide(TIMELINE, false);
+        }
         if path == "/projects/" {
             self.launch(PROJECTS);
+            self.dispatch(PROJECTS, abi::BACK, 0);
             self.menu = 0;
             self.invalidate();
             return;
@@ -991,6 +1051,9 @@ impl Desktop {
         }
         if path == "/music/" {
             self.launch(MUSIC);
+            if !self.music.editing() {
+                self.dispatch(MUSIC, abi::BACK, 0);
+            }
             self.menu = 0;
             self.invalidate();
             return;
@@ -1000,6 +1063,7 @@ impl Desktop {
         }
         if path == "/gallery/" {
             self.launch(GALLERY);
+            self.album_root();
             self.menu = 0;
             self.invalidate();
             return;
@@ -1041,6 +1105,12 @@ impl Desktop {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
     fn stop(&mut self, id: usize) {
+        if id == PREFS {
+            self.personal.reset_view();
+        }
+        if id == TIMELINE {
+            self.timeline.filter(0);
+        }
         if id == MONITOR {
             self.monitor.reset_view();
             self.diagnostics.reset_view();
@@ -1149,6 +1219,7 @@ impl Desktop {
                     self.wm.show(READER);
                     self.menu = 0;
                 }
+                Effect::Timeline(k) => self.timeline.filter(k),
                 Effect::Bookmark(i) => self.marks[i] = !self.marks[i],
                 Effect::Scroll(i, delta) => {
                     self.scroll[i] = (self.scroll[i] + delta).clamp(0., self.limit)
@@ -1394,6 +1465,9 @@ impl Desktop {
                 self.selection = None;
                 self.shortcut(id);
             }
+            Op::Timeline(a) => self.timeline_action(a),
+            Op::Personal(a) => self.personal_action(a),
+            Op::Share(id) => self.copy_address(id),
             Op::Diagnostic(a) => self.diagnostic_action(a),
             Op::Monitor(a) => self.monitor_action(a),
             Op::Dock(id) => {

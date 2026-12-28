@@ -1,5 +1,8 @@
 //! Standalone Wasm HTTP handler for the loopback development transport.
+mod mix;
+mod publish;
 mod routes;
+thread_local! {static DYNAMIC:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
 use std::cell::{RefCell, UnsafeCell};
 thread_local! {static VOLUME:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};}
 #[unsafe(no_mangle)]
@@ -11,17 +14,21 @@ pub extern "C" fn mount(size: usize) -> *mut u8 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn needs_volume(n: usize) -> bool {
-    request(n, |method, url| {
-        matches!(method, "GET" | "HEAD") && (url == "/volume" || (url != "/" && url.ends_with('/')))
+    request(n, |method, _, url| {
+        matches!(method, "GET" | "HEAD")
+            && (matches!(url, "/volume" | "/feed.xml")
+                || url.starts_with("/preview/")
+                || (url != "/" && url.ends_with('/')))
     })
 }
-fn request<T>(n: usize, run: impl FnOnce(&str, &str) -> T) -> T {
+fn request<T>(n: usize, run: impl FnOnce(&str, &str, &str) -> T) -> T {
     REQUEST.with(|p| {
         // No callbacks into the host while the request is borrowed.
         let bytes = unsafe { &*p.get() };
         let raw = std::str::from_utf8(&bytes[..n.min(bytes.len())]).unwrap_or("");
         let (method, url) = raw.split_once(' ').unwrap_or_default();
-        run(method, url.split('?').next().unwrap())
+        let (origin, url) = url.split_once(' ').unwrap_or_default();
+        run(method, origin, url.split('?').next().unwrap())
     })
 }
 thread_local! {static REQUEST:UnsafeCell<[u8;4096]>=const{UnsafeCell::new([0;4096])};}
@@ -34,7 +41,7 @@ thread_local! {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn handle(n: usize) -> u32 {
-    let data = request(n, |method, url| {
+    let data = request(n, |method, origin, url| {
         if !matches!(method, "GET" | "HEAD") {
             return (405, &[][..], 0);
         }
@@ -46,13 +53,19 @@ pub extern "C" fn handle(n: usize) -> u32 {
             "/favicon.ico" => return (204, &[][..], 0),
             "/volume" if method == "HEAD" => (&[], 0),
             "/volume" => (&[], 3),
-            "/" | "/dev/" | "/gallery/" | "/music/" | "/profile/" | "/projects/" => (include_bytes!("../web/index.html"), 0),
-            p if p.ends_with('/')
-                && VOLUME.with_borrow(|v| {
-                    routes::files(v).any(|(name, _)| routes::address(name).as_deref() == Some(p))
-                }) =>
-            {
+            "/" | "/dev/" | "/gallery/" | "/music/" | "/profile/" | "/projects/" | "/timeline/" => {
                 (include_bytes!("../web/index.html"), 0)
+            }
+            p if p.ends_with('/') || p == "/feed.xml" || p.starts_with("/preview/") => {
+                let Some((bytes, kind)) = VOLUME.with_borrow(|v| publish::response(v, p, origin))
+                else {
+                    return (404, &[][..], 0);
+                };
+                if method != "HEAD" {
+                    DYNAMIC.set(bytes);
+                    return (200, &[][..], kind + 10);
+                }
+                (&[], kind)
             }
             _ => return (404, &[][..], 0),
         };
@@ -66,6 +79,9 @@ pub extern "C" fn response() -> *const u8 {
     if mime() == 3 {
         return VOLUME.with_borrow(|v| v.as_ptr());
     }
+    if RESPONSE.get().1 >= 10 {
+        return DYNAMIC.with_borrow(|v| v.as_ptr());
+    }
     RESPONSE.get().0.as_ptr()
 }
 #[unsafe(no_mangle)]
@@ -73,9 +89,12 @@ pub extern "C" fn len() -> usize {
     if mime() == 3 {
         return VOLUME.with_borrow(|v| v.len());
     }
+    if RESPONSE.get().1 >= 10 {
+        return DYNAMIC.with_borrow(|v| v.len());
+    }
     RESPONSE.get().0.len()
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn mime() -> u32 {
-    RESPONSE.get().1
+    RESPONSE.get().1 % 10
 }

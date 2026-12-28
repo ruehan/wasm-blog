@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const EDIT: u8 = 9;
 const KEY: &str = "galpi:desktop-widgets:v1";
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 8] = [
     "시계",
     "달력",
     "사진",
@@ -14,8 +14,9 @@ const NAMES: [&str; 7] = [
     "음악",
     "시스템 모니터",
     "집중 타이머",
+    "최신 활동",
 ];
-const ICONS: [usize; 7] = [9, 12, GALLERY, READER, MUSIC, MONITOR, 9];
+const ICONS: [usize; 8] = [17, 12, GALLERY, READER, MUSIC, MONITOR, 17, TIMELINE];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -64,7 +65,7 @@ impl Default for Layout {
 impl Layout {
     fn parse(s: &str) -> Option<Self> {
         let value: Self = serde_json::from_str(s).ok()?;
-        let mut used = [false; 7];
+        let mut used = [false; 8];
         for item in &value.items {
             if item.kind >= NAMES.len()
                 || used[item.kind]
@@ -511,6 +512,7 @@ impl Desktop {
                     }
                     self.add(None, b, Op::Launch(MONITOR), "작업 관리자 열기");
                 }
+                7 => self.latest_widget(b, t),
                 _ => {
                     let remaining = self
                         .focus_start
@@ -708,7 +710,7 @@ mod tests {
         ] {
             for icons in [true, false] {
                 for size in 0..3 {
-                    let items = (0..7)
+                    let items = (0..NAMES.len())
                         .map(|kind| Item {
                             size,
                             ..Item::new(kind)
@@ -759,7 +761,7 @@ mod tests {
         let mut layout = Layout::default();
         for bad in [
             Item::new(0),
-            Item::new(7),
+            Item::new(NAMES.len()),
             Item {
                 x: 101,
                 ..Item::new(2)

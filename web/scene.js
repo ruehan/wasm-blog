@@ -276,6 +276,7 @@ function renderer(device, ctx, format) {
     width,
     height,
     scale,
+    blurSize,
     commands,
     surfaces,
     uploads,
@@ -315,8 +316,8 @@ function renderer(device, ctx, format) {
       });
     }
     device.queue.writeBuffer(instances, 0, commands);
-    const bw = Math.ceil(width / (10 * scale)),
-      bh = Math.ceil(height / (10 * scale));
+    const bw = Math.ceil(width / (blurSize * scale)),
+      bh = Math.ceil(height / (blurSize * scale));
     if (!small || small.width !== bw || small.height !== bh) {
       small?.destroy();
       frost?.destroy();
@@ -351,11 +352,13 @@ function renderer(device, ctx, format) {
         opacity,
       ]);
       if (
+        l.blurSize !== blurSize ||
         l.x !== x ||
         l.y !== y ||
         l.background !== background ||
         !same(l.batch, batch)
       ) {
+        l.blurSize = blurSize;
         l.x = x;
         l.y = y;
         l.batch = batch.slice();

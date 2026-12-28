@@ -386,7 +386,7 @@ mod tests {
             area: Rect::default(),
             name: "사진",
         });
-        assert_eq!(os.address(), "/projects/");
+        assert_eq!(os.address(), routes::project("사진", 0));
         assert!(os.projects_description().contains("사진"));
         os.run(Hit {
             win: Some(PROJECTS),

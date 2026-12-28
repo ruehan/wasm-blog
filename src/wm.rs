@@ -9,7 +9,8 @@ pub const GALLERY: usize = 5;
 pub const MUSIC: usize = 6;
 pub const PROFILE: usize = 7;
 pub const PROJECTS: usize = 8;
-pub const N: usize = 9;
+pub const TIMELINE: usize = 9;
+pub const N: usize = 10;
 pub const APPS: [&str; N] = [
     "파일",
     "개발 노트",
@@ -20,6 +21,7 @@ pub const APPS: [&str; N] = [
     "음악 큐레이션",
     "프로필",
     "포트폴리오",
+    "타임라인",
 ];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -177,6 +179,9 @@ pub enum Op {
     Palette(usize),
     Accent(usize),
     Documents,
+    Personal(crate::personal::Action),
+    Share(usize),
+    Timeline(crate::timeline::Action),
     Diagnostic(crate::diagnostics::Action),
     Monitor(crate::monitor::Action),
 
@@ -306,6 +311,7 @@ impl Manager {
                     900.,
                     800.,
                     1000.,
+                    820.,
                 ][i]
                     .min(desk.w);
                 let height = [
@@ -318,6 +324,7 @@ impl Manager {
                     680.,
                     664.,
                     720.,
+                    702.,
                 ][i]
                     .min(desk.h);
 

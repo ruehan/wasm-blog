@@ -159,7 +159,8 @@ impl Desktop {
             );
         }
         let area = self.wm.windows[id].pos;
-        let dx = (1. - ease) * (design::dock_x(w, id + 1) - 0.14 * (area.x + area.w * 0.5));
+        let dx =
+            (1. - ease) * (design::dock_x(w, self.dock_slot(id)) - 0.14 * (area.x + area.w * 0.5));
         let dy = (1. - ease) * (h - 35. - 0.14 * (area.y + area.h * 0.5));
         (0.14 + 0.86 * ease, dx, dy, ease.sqrt())
     }

@@ -22,3 +22,15 @@ serde_json = "1.0.157"
 lto = "thin"
 opt-level = 3
 strip = "debuginfo"
+
+[[example]]
+name = "gateway"
+path = "src/gateway.rs"
+crate-type = ["cdylib"]
+required-features = ["gateway"]
+
+[features]
+gateway = []
+
+[dev-dependencies]
+ttf-parser = { version = "0.21.1", default-features = false }

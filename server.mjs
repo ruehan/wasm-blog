@@ -9,6 +9,8 @@ const mime = [
   "text/javascript; charset=utf-8",
   "application/wasm",
   "application/octet-stream",
+  "application/rss+xml; charset=utf-8",
+  "image/png",
 ];
 // Copy only public files. No request path ever reaches the filesystem.
 function snapshot() {
@@ -46,10 +48,12 @@ function snapshot() {
   return Buffer.concat(chunks);
 }
 
+const origin = new URL(process.env.GALPI_ORIGIN || "http://127.0.0.1:" + Number(process.argv[2] ?? 4173));
+if (!["http:", "https:"].includes(origin.protocol)) throw new Error("Invalid GALPI_ORIGIN");
 createServer((req, res) => {
   const view = Buffer.from(vm.memory.buffer);
   const length = view.write(
-    req.method + " " + req.url,
+    req.method + " " + origin.origin + " " + req.url,
     vm.buffer(),
     4096,
     "utf8",

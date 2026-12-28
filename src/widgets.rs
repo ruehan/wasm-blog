@@ -151,7 +151,7 @@ impl Desktop {
         let step = dock_step(w);
         let size = step * 0.82;
         let y = h - 35.;
-        for (i, op) in DOCK.into_iter().enumerate() {
+        for (i, op) in self.dock_order().into_iter().enumerate() {
             let x = dock_x(w, i);
             let a = r(x - step / 2., y - 32., step, 64.);
             let active = match op {
@@ -243,10 +243,11 @@ impl Desktop {
                     "음악 큐레이션 열기",
                     "프로필 열기",
                     "포트폴리오 열기",
+                    "타임라인 열기",
                     "작업 공간 한눈에 보기",
                     "통합 검색",
                     "알림 센터",
-                ][i],
+                ][if let Op::Dock(id) = op { id + 1 } else { i }],
             );
         }
     }
@@ -511,7 +512,7 @@ impl Desktop {
             (3, Op::Launch(MONITOR), "작업 관리"),
             (11, Op::Saved, "책갈피"),
             (12, Op::Calendar, "캘린더"),
-            (9, Op::Focus, "집중"),
+            (17, Op::Focus, "집중"),
             (MUSIC, Op::Launch(MUSIC), "음악"),
             (PROFILE, Op::Launch(PROFILE), "프로필"),
             (PROJECTS, Op::Launch(PROJECTS), "포트폴리오"),

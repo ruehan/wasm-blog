@@ -16,6 +16,8 @@ pub struct Canvas {
     variant: usize,
 
     pub day: u8,
+    pub tint: i16,
+    pub blur: f32,
     layer: Option<Pixmap>,
     backdrop: Option<Pixmap>,
     fonts: FontSystem,
@@ -72,6 +74,8 @@ impl Canvas {
             backdrop: None,
 
             day: 1,
+            tint: 0,
+            blur: 10.,
             source: None,
             variant: 0,
             wallpaper: Pixmap::new(1, 1).unwrap(),
@@ -558,6 +562,7 @@ impl Canvas {
     }
     // Average small tiles of the backing surface and interpolate under the tint.
     pub fn glass(&mut self, a: Rect, radius: f32, color: u32, opacity: u8) {
+        let opacity = (opacity as i16 + self.tint).clamp(42, 255) as u8;
         if let Some(g) = &mut self.gpu {
             g.quad(
                 a,
@@ -570,8 +575,8 @@ impl Canvas {
             self.reflection(a, radius, color < 0x808080);
             return;
         }
-        let w = (a.w / 10.).ceil() as u32;
-        let h = (a.h / 10.).ceil() as u32;
+        let w = (a.w / self.blur).ceil() as u32;
+        let h = (a.h / self.blur).ceil() as u32;
         let Some(mut tiles) = Pixmap::new(w, h) else {
             return;
         };

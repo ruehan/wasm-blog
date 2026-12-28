@@ -1,7 +1,7 @@
 use super::*;
+use crate::mix::{Entry, Mix, video};
 use Action::*;
 use design::*;
-use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -23,59 +23,6 @@ pub enum Action {
     Track(usize),
     Page(usize),
     Clear,
-}
-#[derive(Default, Clone, Serialize, Deserialize)]
-struct Mix {
-    title: String,
-    blocks: Vec<Entry>,
-}
-#[derive(Default, Clone, Serialize, Deserialize)]
-struct Entry {
-    text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    youtube: Option<String>,
-}
-impl Mix {
-    fn songs(&self) -> usize {
-        self.blocks.iter().filter(|e| e.youtube.is_some()).count()
-    }
-    fn valid(&self) -> bool {
-        !self.title.trim().is_empty()
-            && self.songs() > 0
-            && self.blocks.iter().all(|b| {
-                !b.text.trim().is_empty() && b.youtube.as_deref().is_none_or(|s| video(s).is_some())
-            })
-    }
-}
-// Only emit a canonical URL constructed from a validated video ID.
-fn video(raw: &str) -> Option<String> {
-    let s = raw.trim();
-    let s = s
-        .strip_prefix("https://")
-        .or_else(|| s.strip_prefix("http://"))
-        .unwrap_or(s);
-    let (host, path) = s.split_once('/')?;
-    let path = path.split('#').next()?;
-    let id = match host {
-        "youtu.be" => path.split('?').next()?,
-        "youtube.com" | "www.youtube.com" | "music.youtube.com" | "m.youtube.com" => {
-            if let Some(q) = path.strip_prefix("watch?") {
-                q.split('&').find_map(|pair| pair.strip_prefix("v="))?
-            } else {
-                let (kind, id) = path.split_once('/')?;
-                if !matches!(kind, "embed" | "shorts" | "live") {
-                    return None;
-                }
-                id.split('?').next()?
-            }
-        }
-        _ => return None,
-    };
-    (id.len() == 11
-        && id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
-    .then(|| format!("https://www.youtube.com/watch?v={id}"))
 }
 struct Form {
     // None edits the collection title. A block at len() is a new entry.
@@ -123,6 +70,9 @@ impl Music {
     }
     pub(super) fn json(&self, i: usize) -> String {
         serde_json::to_string_pretty(&self.mixes[i]).unwrap()
+    }
+    pub(super) fn published_date(&self, i: usize) -> String {
+        routes::date(&self.mixes[i].date)
     }
     pub(super) fn published_title(&self, i: usize) -> &str {
         &self.mixes[i].title

@@ -34,7 +34,7 @@ impl Desktop {
                 ("프로세스", Op::Launch(MONITOR), 3),
                 ("터미널", Op::Launch(TERM), 2),
                 ("개인 설정", Op::None, 0),
-                ("모양", Op::Launch(PREFS), 4),
+                ("모양", Op::Personal(crate::personal::Action::Tab(0)), 4),
                 ("바탕화면 보기", Op::Desktop, 7),
                 ("빠른 설정", Op::Menu(2), 8),
                 ("라이브러리", Op::None, 0),
@@ -58,8 +58,11 @@ impl Desktop {
                     );
                     continue;
                 }
-                if op == Op::Launch(id) || self.hot(op) {
-                    let selected = op == Op::Launch(id);
+                if op == Op::Personal(crate::personal::Action::Tab(0)) && self.personal.tab == 0
+                    || self.hot(op)
+                {
+                    let selected = op == Op::Personal(crate::personal::Action::Tab(0))
+                        && self.personal.tab == 0;
                     self.canvas
                         .alpha(b.inset(1.), 10., t.bg, if selected { 190 } else { 100 });
                     if selected {
@@ -142,7 +145,7 @@ impl Desktop {
                     name,
                     13.,
                     t.ink,
-                    op == Op::Launch(id),
+                    op == Op::Personal(crate::personal::Action::Tab(0)) && self.personal.tab == 0,
                 );
                 self.add(Some(id), b, op, name);
             }
@@ -162,9 +165,9 @@ impl Desktop {
             surface.w - inset * 2.,
             surface.h - dy * 2.,
         );
-        self.canvas
-            .text(r(area.x, area.y, area.w, 33.), "모양", 22., t.ink, true);
-        self.appearance(area, t);
+        if !self.personal_view(area, t) {
+            self.appearance(area, t);
+        }
     }
     fn appearance(&mut self, a: Rect, t: Theme) {
         let cols = if a.w >= 465. {

@@ -131,6 +131,9 @@ impl Explorer {
     fn save(&mut self) {
         self.failed = !storage::write(KEY, &serde_json::to_string(&self.saved).unwrap());
     }
+    pub fn wallpaper_path(&self) -> Option<String> {
+        self.saved.wallpaper.clone()
+    }
     pub fn custom_wallpaper(&self) -> bool {
         self.saved.wallpaper.is_some()
     }
@@ -367,7 +370,7 @@ impl Desktop {
         }
         self.apply_pane(self.explorer.active);
     }
-    fn photo_wallpaper(&mut self, i: usize) {
+    pub(super) fn photo_wallpaper(&mut self, i: usize) {
         if let Op::Board(Photo(a, b)) = self.vfs.files[i].target
             && self.gallery.albums[a].photos[b].preview().is_some()
         {

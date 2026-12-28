@@ -8,6 +8,8 @@ pub(super) const KEY: &str = "galpi:session:v1";
 
 #[derive(Serialize, Deserialize)]
 struct Session {
+    #[serde(default)]
+    finish: personal::Finish,
     wm: Manager,
     dashboard: bool,
     #[serde(default)]
@@ -55,6 +57,7 @@ impl Session {
         };
         let album = os.gallery.album;
         Self {
+            finish: os.personal.finish.clone(),
             wm: os.wm.clone(),
             dashboard: matches!(os.menu, 5 | 6)
                 || (os.menu == overview::MENU && matches!(os.overview.previous, 5 | 6)),
@@ -138,10 +141,47 @@ impl Desktop {
         }
     }
     pub(super) fn restore_session(&mut self, raw: &str, reduced: bool) -> bool {
-        let Ok(mut s) = serde_json::from_str::<Session>(raw) else {
+        let Ok(mut s) = serde_json::from_str::<Session>(raw).or_else(|err| {
+            // Expand the nine-app window layout saved before Timeline.
+            let mut v: serde_json::Value = serde_json::from_str(raw)?;
+            let Some(wm) = v.get_mut("wm") else {
+                return Err(err);
+            };
+            if wm["windows"].as_array().map(Vec::len) != Some(TIMELINE) {
+                return Err(err);
+            }
+            let defaults = serde_json::to_value(Manager::new())?;
+            for key in ["windows", "order", "slots", "parked"] {
+                if let Some(a) = wm[key].as_array_mut() {
+                    a.push(defaults[key][TIMELINE].clone());
+                }
+            }
+            for i in 0..3 {
+                if let Some(a) = wm
+                    .get_mut("places")
+                    .and_then(|v| v.get_mut(i))
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    a.push(TIMELINE.into());
+                }
+                if let Some(rows) = wm
+                    .get_mut("ratios")
+                    .and_then(|v| v.get_mut(i))
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    for row in rows.iter_mut() {
+                        if let Some(a) = row.as_array_mut() {
+                            a.push(0.into());
+                        }
+                    }
+                    rows.push(defaults["ratios"][i][N].clone());
+                }
+            }
+            serde_json::from_value(v)
+        }) else {
             return false;
         };
-        if !s.valid() {
+        if !s.valid() || !s.finish.valid() {
             return false;
         }
         let target = |path: &Option<String>| {
@@ -243,6 +283,8 @@ impl Desktop {
                 _ => {}
             }
         }
+        self.personal.finish = s.finish;
+        self.apply_finish();
         self.wm = s.wm;
         self.motion.space = self.wm.space as f32;
         self.menu = if s.dashboard { 5 } else { 0 };
@@ -267,6 +309,42 @@ mod tests {
         os.wm.size(1440., 900.);
         os.menu = 0;
         os
+    }
+
+    #[test]
+    fn expands_previous_desktop_without_losing_open_apps() {
+        let mut old = desktop(&[]);
+        old.launch(TERM);
+        old.accent = 2;
+        let mut v = serde_json::to_value(Session::capture(&old)).unwrap();
+        v.as_object_mut().unwrap().remove("finish");
+        let wm = v.get_mut("wm").unwrap();
+        for key in ["windows", "parked"] {
+            wm[key].as_array_mut().unwrap().pop();
+        }
+        for key in ["order", "slots"] {
+            wm[key].as_array_mut().unwrap().retain(|id| id != TIMELINE);
+        }
+        for i in 0..3 {
+            wm["places"][i]
+                .as_array_mut()
+                .unwrap()
+                .retain(|id| id != TIMELINE);
+            let rows = wm
+                .get_mut("ratios")
+                .and_then(|v| v.get_mut(i))
+                .and_then(serde_json::Value::as_array_mut)
+                .unwrap();
+            rows.pop();
+            for row in rows {
+                row.as_array_mut().unwrap().pop();
+            }
+        }
+        let mut restored = desktop(&[]);
+        assert!(restored.restore_session(&v.to_string(), false));
+        assert!(restored.wm.visible(TERM));
+        assert!(!restored.wm.open(TIMELINE));
+        assert_eq!(restored.accent, 2);
     }
 
     #[test]

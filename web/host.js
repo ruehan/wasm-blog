@@ -57,7 +57,7 @@ os.webgpu_api(Boolean(navigator.gpu));
 let cpu = canvas.getContext("2d", { alpha: false }),
   gpu = null,
   scheduled = false,
-  last = os.active();
+  last = os.address();
 
 // The guest owns the scene. Only new texture data and compact instance
 // records cross the worker boundary, never a full RGBA frame.
@@ -84,6 +84,7 @@ function submit(width, height) {
       width,
       height,
       scale: width / os.logical_width(),
+      blurSize: os.blur_size(),
       commands,
       surfaces,
       uploads,
@@ -273,9 +274,9 @@ function draw(now) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveSession, 600);
     }
-    if (last !== os.active()) {
-      last = os.active();
-      history.pushState(null, "", os.address());
+    if (last !== os.address()) {
+      last = os.address();
+      history.pushState(null, "", last);
     }
   }
   if (os.pending()) wake();
@@ -328,7 +329,21 @@ root.onwheel = (e) => {
   os.wheel(...point(e), e.deltaY * (e.deltaMode === 1 ? 16 : 1));
   wake();
 };
+let copyTimer;
 function openLink() {
+  const path = os.take_share();
+  if (path) {
+    const url = new URL(path, location.origin).href;
+    const done = ok => {
+      os.copy_result(path, ok);
+      wake();
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { os.copy_result("", false); wake(); }, 1700);
+      if (!ok) window.prompt("링크 복사", url);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
+    else done(false);
+  }
   const mix = os.take_mix_export();
   if (mix) {
     const file = URL.createObjectURL(
@@ -433,7 +448,7 @@ window.onkeydown = (e) => {
 };
 window.onpopstate = () => {
   os.navigate(location.pathname);
-  last = os.active();
+  last = os.address();
   wake();
 };
 function clock() {

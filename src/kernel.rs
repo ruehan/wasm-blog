@@ -1,7 +1,9 @@
 //! Event-driven Wasm processes. Guests receive no WASI, JS, or shared memory.
 #[path = "../apps/abi.rs"]
 pub mod abi;
-use crate::wm::{FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, TERM};
+use crate::wm::{
+    FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, TERM, TIMELINE,
+};
 use crate::{
     diagnostics::{Journal, Kind},
     wm::APPS,
@@ -32,6 +34,7 @@ const QUANTUM: u64 = 20000;
 
 #[derive(Debug, PartialEq)]
 pub enum Effect {
+    Timeline(usize),
     Open(usize),
     Resource(usize, usize),
     Bookmark(usize),
@@ -63,6 +66,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
         }
         (MUSIC, VIEW) if a >= -1 => Effect::Mix(usize::try_from(a).ok()),
         (PROFILE, VIEW) if (0..3).contains(&a) => Effect::Profile(a as usize),
+        (TIMELINE, VIEW) if (0..5).contains(&a) => Effect::Timeline(a as usize),
         (PROJECTS, VIEW) if a >= -1 => Effect::Project(usize::try_from(a).ok()),
         (TERM, COMMAND) => Effect::Command(a),
         (MONITOR, CONTROL) if (0..N as i32).contains(&a) => Effect::Control(a as usize),
@@ -128,6 +132,7 @@ impl Kernel {
             include_bytes!(concat!(env!("OUT_DIR"), "/music.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/profile.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/projects.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/timeline.wasm")),
         ]
         .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {
@@ -289,7 +294,7 @@ mod tests {
         assert_eq!(k.send(PREFS, CONFIGURE, 2), [Effect::Configure(2)]);
         assert_eq!(k.send(MONITOR, CONTROL, 0), [Effect::Control(0)]);
         assert!(k.send(TERM, CONTROL, 0).is_empty());
-        assert!(k.send(MONITOR, CONTROL, 9).is_empty());
+        assert!(k.send(MONITOR, CONTROL, N as i32).is_empty());
         assert!(k.send(TERM, RESTART, 0).is_empty());
         assert!(k.send(MONITOR, RESTART, -1).is_empty());
         assert_eq!(

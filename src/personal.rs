@@ -1,0 +1,500 @@
+//! Display settings are part of the session. Named slots are independent snapshots.
+use super::*;
+use Action::*;
+use design::*;
+use serde::{Deserialize, Serialize};
+
+const KEY: &str = "galpi:themes:v1";
+const SLOTS: [&str; 3] = ["테마 1", "테마 2", "테마 3"];
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Finish {
+    pub order: [usize; N],
+    tint: usize,
+    blur: usize,
+}
+impl Default for Finish {
+    fn default() -> Self {
+        Self {
+            order: std::array::from_fn(|i| i),
+            tint: 1,
+            blur: 1,
+        }
+    }
+}
+impl Finish {
+    pub fn valid(&self) -> bool {
+        let mut ids = self.order;
+        ids.sort_unstable();
+        ids == Self::default().order && self.tint < 3 && self.blur < 3
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Preset {
+    finish: Finish,
+    palette: usize,
+    accent: usize,
+    dark: bool,
+    motion: bool,
+    wallpaper: usize,
+    photo: Option<String>,
+}
+impl Preset {
+    fn valid(&self) -> bool {
+        self.finish.valid()
+            && self.palette < PALETTES.len()
+            && self.accent < ACCENTS.len()
+            && self.wallpaper < wallpaper::NAMES.len()
+    }
+}
+#[derive(Default)]
+pub(super) struct Personal {
+    backgrounds: Vec<tiny_skia::Pixmap>,
+    samples: [Option<tiny_skia::Pixmap>; 3],
+    pub tab: usize,
+    pub finish: Finish,
+    swap: Option<usize>,
+    slots: [Option<Preset>; 3],
+    slot: usize,
+    message: &'static str,
+}
+impl Personal {
+    pub fn load() -> Self {
+        let slots = serde_json::from_str::<[Option<Preset>; 3]>(&storage::read(KEY))
+            .unwrap_or_default()
+            .map(|p| p.filter(Preset::valid));
+        Self {
+            slots,
+            ..Default::default()
+        }
+    }
+    pub fn reset_view(&mut self) {
+        self.swap = None;
+        self.tab = 0;
+        self.message = "";
+    }
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Action {
+    Tab(usize),
+    Tint(usize),
+    Blur(usize),
+    Swap(usize),
+    Reset,
+    Slot(usize),
+    Save,
+    Apply,
+    Background(usize),
+}
+#[wasm_bindgen]
+impl Desktop {
+    pub fn blur_size(&self) -> f32 {
+        self.canvas.blur
+    }
+}
+impl Desktop {
+    pub(super) fn dock_order(&self) -> [Op; DOCK.len()] {
+        DOCK.map(|o| {
+            if let Op::Dock(i) = o {
+                Op::Dock(self.personal.finish.order[i])
+            } else {
+                o
+            }
+        })
+    }
+    pub(super) fn dock_slot(&self, id: usize) -> usize {
+        1 + self
+            .personal
+            .finish
+            .order
+            .iter()
+            .position(|&i| i == id)
+            .unwrap_or(id)
+    }
+    pub(super) fn apply_finish(&mut self) {
+        let f = &self.personal.finish;
+        self.canvas.tint = [-46, 0, 64][f.tint];
+        self.canvas.blur = [5., 10., 18.][f.blur];
+        self.scene = Default::default();
+        self.invalidate();
+    }
+    fn set_background(&mut self, n: usize) {
+        self.explorer.reset_wallpaper();
+        self.wallpaper = n;
+        self.canvas.set_wallpaper(n);
+    }
+    pub(super) fn personal_action(&mut self, a: Action) {
+        let p = &mut self.personal;
+        p.message = "";
+        if !matches!(a, Swap(_)) {
+            p.swap = None;
+        }
+        match a {
+            Tab(i) => p.tab = i,
+            Tint(i) => p.finish.tint = i,
+            Blur(i) => p.finish.blur = i,
+            Reset => p.finish = Finish::default(),
+            Swap(i) => {
+                if let Some(j) = p.swap.take() {
+                    p.finish.order.swap(i, j);
+                } else {
+                    p.swap = Some(i);
+                }
+            }
+            Slot(i) => p.slot = i,
+            Background(n) => self.set_background(n),
+            Save => {
+                let mut slots = p.slots.clone();
+                slots[p.slot] = Some(Preset {
+                    finish: p.finish.clone(),
+                    palette: self.palette,
+                    accent: self.accent,
+                    dark: self.dark,
+                    motion: self.wm.motion,
+                    wallpaper: self.wallpaper,
+                    photo: self.explorer.wallpaper_path(),
+                });
+                if storage::write(KEY, &serde_json::to_string(&slots).unwrap()) {
+                    p.slots = slots;
+                    p.message = "저장됨";
+                } else {
+                    p.message = "저장 실패";
+                }
+            }
+            Apply => {
+                if let Some(s) = p.slots[p.slot].clone() {
+                    p.finish = s.finish;
+                    self.palette = s.palette;
+                    self.accent = s.accent;
+                    self.dark = s.dark;
+                    self.wm.motion = s.motion;
+                    self.set_background(s.wallpaper);
+                    if let Some(i) = s.photo.and_then(|path| self.vfs.find(&path)) {
+                        self.photo_wallpaper(i);
+                    }
+                    self.personal.message = "적용됨";
+                }
+            }
+        }
+        self.apply_finish();
+    }
+    fn personal_button(
+        &mut self,
+        b: Rect,
+        a: Action,
+        name: &'static str,
+        selected: bool,
+        t: Theme,
+    ) {
+        let op = Op::Personal(a);
+        let hot = selected || self.hot(op);
+        self.canvas.alpha(
+            b,
+            10.,
+            if hot { t.selected } else { t.bg },
+            if hot { 220 } else { 153 },
+        );
+        self.canvas.center(
+            b,
+            name,
+            if b.w < 70. { 11. } else { 13. },
+            if hot { t.accent } else { t.ink },
+            true,
+        );
+        self.add(Some(PREFS), b, op, name);
+    }
+    pub(super) fn personal_view(&mut self, a: Rect, t: Theme) -> bool {
+        let dx = (a.w / 4.).min(117.);
+        for (i, label) in ["모양", "배경화면", "유리와 독", "내 테마"]
+            .into_iter()
+            .enumerate()
+        {
+            self.personal_button(
+                r(a.x + i as f32 * dx, a.y, dx - 4., 33.),
+                Tab(i),
+                label,
+                self.personal.tab == i,
+                t,
+            );
+        }
+        let b = r(a.x, a.y + 45., a.w, a.h - 45.);
+        match self.personal.tab {
+            0 => return false,
+            1 => self.backgrounds(b, t),
+            2 => self.glass_dock(b, t),
+            _ => self.presets(b, t),
+        }
+        true
+    }
+    fn backgrounds(&mut self, a: Rect, t: Theme) {
+        if self.personal.backgrounds.is_empty() {
+            self.personal.backgrounds = [0, 4, 5, 6]
+                .map(|n| {
+                    let mut image = tiny_skia::Pixmap::new(280, 160).unwrap();
+                    wallpaper::paint(&mut image, n);
+                    image
+                })
+                .into();
+        }
+        let cols = if a.w > 470. || a.h < 275. { 4 } else { 3 };
+        let dx = a.w / cols as f32;
+        let dy = (a.h / (7usize.div_ceil(cols)) as f32).min(dx * 0.85 + 24.);
+        for (i, label) in wallpaper::NAMES.into_iter().enumerate() {
+            let b = r(
+                a.x + (i % cols) as f32 * dx + 3.,
+                a.y + (i / cols) as f32 * dy + 3.,
+                dx - 8.,
+                dy - 29.,
+            );
+            let op = Op::Personal(Background(i));
+            let active = !self.explorer.custom_wallpaper() && self.wallpaper == i;
+            if self.hot(op) || active {
+                self.canvas.panel(b.inset(-2.5), 11., t.accent);
+            }
+            if let Some(j) = [1, 3, 2].iter().position(|&n| n == i) {
+                widgets::cover(&mut self.canvas, &self.photos[j], b, 9.);
+            } else {
+                let j = i.saturating_sub(3);
+                widgets::cover(&mut self.canvas, &self.personal.backgrounds[j], b, 9.);
+            }
+            let hit = r(b.x, b.y, b.w, b.h + 23.);
+            self.canvas.center(
+                r(b.x, b.bottom() + 2., b.w, 21.),
+                label,
+                12.,
+                if active { t.accent } else { t.ink },
+                active,
+            );
+            self.add(Some(PREFS), hit, op, label);
+        }
+    }
+    fn glass_dock(&mut self, a: Rect, t: Theme) {
+        let a = if a.h > 420. {
+            let height = (a.h * 0.26).min(162.);
+            let preview = r(a.x, a.y, a.w - 4., height);
+            widgets::cover(&mut self.canvas, &self.photos[0], preview, 15.);
+            let b = preview.inset(17.);
+            let level = self.personal.finish.blur;
+            let photo = &self.photos[0];
+            let sample = self.personal.samples[level].get_or_insert_with(|| {
+                let source = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(
+                    photo.width(),
+                    photo.height(),
+                    photo.data(),
+                )
+                .unwrap();
+                let width = [112, 50, 22][level];
+                let size = tiny_skia::IntSize::from_wh(width, width * 3 / 5).unwrap();
+                tiny_skia::Pixmap::from_vec(
+                    image::imageops::thumbnail(&source, width, size.height()).into_raw(),
+                    size,
+                )
+                .unwrap()
+            });
+            let pane = r(b.x, b.y, (b.w * 0.62).max(148.), b.h);
+            let h = preview.w * 0.6;
+            self.canvas.picture(
+                sample,
+                r(preview.x, preview.y + (preview.h - h) * 0.5, preview.w, h),
+                pane,
+                13.,
+            );
+            self.canvas
+                .alpha(pane, 13., t.head, (153 + self.canvas.tint) as u8);
+            self.canvas
+                .icon(PREFS, pane.x + 33., pane.y + pane.h / 2., 38.);
+            self.canvas.text(
+                r(pane.x + 62., pane.y, pane.w - 68., pane.h),
+                "시스템 설정",
+                15.,
+                t.ink,
+                true,
+            );
+            r(a.x, a.y + height + 17., a.w, a.h - height - 17.)
+        } else {
+            a
+        };
+        let compact = a.h < 220.;
+        let step = (a.h * 0.18).clamp(27., 61.);
+        let pad = if a.w < 405. { 56. } else { 96. };
+        let dx = (a.w - pad) / 3.;
+        for (j, (title, options)) in [
+            ("투명도", ["높게", "기본", "낮게"]),
+            ("흐림", ["약하게", "보통", "강하게"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = a.y + j as f32 * step;
+            let h = step.min(45.) - 4.;
+            self.canvas.text(r(a.x, y, pad, h), title, 13., t.ink, true);
+            for (i, name) in options.into_iter().enumerate() {
+                let (action, sel) = if j == 0 {
+                    (Tint(i), self.personal.finish.tint)
+                } else {
+                    (Blur(i), self.personal.finish.blur)
+                };
+                self.personal_button(
+                    r(a.x + pad + dx * i as f32, y, dx - 4., h),
+                    action,
+                    name,
+                    i == sel,
+                    t,
+                );
+            }
+        }
+        let y = a.y + step * 2.;
+        let head = if compact { 24. } else { 42. };
+        self.canvas.text(
+            r(a.x, y, a.w - 88., head),
+            "독에서 바꿀 앱 두 개 선택",
+            if a.w < 330. { 11. } else { 14. },
+            t.ink,
+            true,
+        );
+        self.personal_button(
+            r(a.right() - 84., y, 80., head - 3.),
+            Reset,
+            "기본값",
+            false,
+            t,
+        );
+        let cols = if a.w >= 770. { 10 } else { 5 };
+        let dx = a.w / cols as f32;
+        let dy = ((a.bottom() - y - head) / N.div_ceil(cols) as f32).clamp(20., 96.);
+        let labels = dy > 64. && dx > 51.;
+        let size = (dy - if labels { 28. } else { 5. }).min(dx - 8.).min(46.);
+        for i in 0..N {
+            let id = self.personal.finish.order[i];
+            let b = r(
+                a.x + (i % cols) as f32 * dx,
+                y + head + (i / cols) as f32 * dy,
+                dx - 4.,
+                dy - 2.,
+            );
+            let op = Op::Personal(Swap(i));
+            let active = self.personal.swap == Some(i) || self.hot(op);
+            self.canvas.alpha(
+                b,
+                11.,
+                if active { t.selected } else { t.bg },
+                if active { 230 } else { 135 },
+            );
+            self.canvas.icon(
+                id,
+                b.x + b.w / 2.,
+                b.y + (b.h - if labels { 19. } else { 0. }) / 2.,
+                size,
+            );
+            if labels {
+                self.canvas.center(
+                    r(b.x, b.bottom() - 24., b.w, 21.),
+                    [
+                        "파일",
+                        "노트",
+                        "터미널",
+                        "모니터",
+                        "설정",
+                        "갤러리",
+                        "음악",
+                        "프로필",
+                        "프로젝트",
+                        "활동",
+                    ][id],
+                    11.,
+                    t.ink,
+                    true,
+                );
+            }
+            self.add(Some(PREFS), b, op, APPS[id]);
+        }
+    }
+    fn presets(&mut self, a: Rect, t: Theme) {
+        let compact = a.h < 210.;
+        let top = if compact { 0. } else { 47. };
+        if !compact {
+            self.canvas.text(
+                r(a.x, a.y, a.w, 30.),
+                "색상 · 배경 · 유리 효과 · 독 · 동작 효과",
+                if a.w < 360. { 12. } else { 14. },
+                t.muted,
+                false,
+            );
+        }
+        let dx = a.w / 3.;
+        let h = (a.h - top - 49.).min(162.);
+        for (i, label) in SLOTS.into_iter().enumerate() {
+            let b = r(a.x + dx * i as f32 + 2., a.y + top, dx - 8., h);
+            let op = Op::Personal(Slot(i));
+            let active = i == self.personal.slot;
+            if active || self.hot(op) {
+                self.canvas.panel(b.inset(-2.), 14., t.accent);
+            }
+            self.canvas.panel(b, 13., t.bg);
+            if let Some(s) = &self.personal.slots[i] {
+                let (_, c1, c2, _) = PALETTES[s.palette];
+                self.canvas
+                    .enamel(r(b.x + 5., b.y + 5., b.w - 10., b.h - 32.), 9., c1, c2);
+                self.canvas.circle(
+                    b.x + b.w / 2.,
+                    b.y + (b.h - 26.) / 2.,
+                    11.,
+                    ACCENTS[s.accent],
+                );
+            } else {
+                self.canvas.center(
+                    r(b.x, b.y, b.w, b.h - 24.),
+                    "비어 있음",
+                    12.,
+                    t.muted,
+                    false,
+                );
+            }
+            self.canvas
+                .center(r(b.x, b.bottom() - 26., b.w, 23.), label, 12., t.ink, true);
+            self.add(Some(PREFS), b, op, label);
+        }
+        let y = a.y + top + h + 10.;
+        let used = self.personal.slots[self.personal.slot].is_some();
+        self.personal_button(
+            r(a.x, y, 94., 35.),
+            Save,
+            if used {
+                "덮어쓰기"
+            } else {
+                "현재 설정 저장"
+            },
+            false,
+            t,
+        );
+        if used {
+            self.personal_button(r(a.x + 100., y, 70., 35.), Apply, "적용", true, t);
+        }
+        self.canvas.text(
+            r(a.x + 179., y, a.w - 179., 35.),
+            self.personal.message,
+            12.,
+            t.muted,
+            true,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn saved_theme_restores_renderer_and_app_positions() {
+        let mut os = Desktop::new("/", &[], false);
+        for a in [Tint(2), Blur(2), Swap(0), Swap(9), Save, Reset] {
+            os.personal_action(a);
+        }
+        assert_eq!(os.dock_slot(FILES), 1);
+        os.personal_action(Apply);
+        assert_eq!(os.dock_order()[1], Op::Dock(TIMELINE));
+        assert_eq!(os.dock_slot(FILES), 10);
+        assert_eq!((os.canvas.tint, os.canvas.blur), (64, 18.));
+        let mut bad = os.personal.finish.clone();
+        bad.order[1] = bad.order[0];
+        assert!(!bad.valid());
+    }
+}

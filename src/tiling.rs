@@ -41,6 +41,7 @@ impl Plan {
                     FILES => 250.,
                     READER => 360.,
                     PROFILE | PROJECTS => 320.,
+                    TIMELINE => 300.,
                     _ => 340.,
                 },
                 266.,
