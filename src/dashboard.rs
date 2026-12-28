@@ -311,7 +311,7 @@ impl Desktop {
         }
     }
     pub(super) fn widget_dashboard(&mut self, t: Theme) {
-        let a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
+        let a = self.dashboard_area();
         self.frosted(a, WINDOW_RADIUS, t);
         self.add(None, a, Op::Body, "");
         let pad = if a.w >= 860. { 22. } else { 12. };

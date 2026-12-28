@@ -129,7 +129,7 @@ impl Session {
 
 impl Desktop {
     pub(super) fn store_session(&mut self) {
-        if self.menu == welcome::MENU || self.wm.dragging() || self.wm.w == 0. {
+        if self.wm.dragging() || self.wm.w == 0. {
             return;
         }
         let Ok(raw) = serde_json::to_string(&Session::capture(self)) else {

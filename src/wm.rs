@@ -104,6 +104,7 @@ impl Window {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Op {
+    Welcome(Option<usize>),
     File(usize, crate::explorer::Action),
     Widget(crate::desk::Action),
     Brightness,

@@ -21,13 +21,11 @@ impl Desktop {
         if self.lock.active || matches!(self.menu, desk::EDIT | explorer::INFO) {
             return "";
         }
-        if self.menu == welcome::MENU && h.op == Op::Menu(5) {
-            return "Escape";
-        }
         let active = h.win == Some(self.wm.front) && self.menu == 0;
         match h.op {
             Op::Dock(i) if self.wm.front == i && self.wm.open(i) => "Alt+M",
-            Op::Dock(i) | Op::Launch(i) => app_key(i),
+            Op::Welcome(None) => "Escape",
+            Op::Dock(i) | Op::Launch(i) | Op::Welcome(Some(i)) => app_key(i),
             Op::Menu(2) => "Alt+Q",
             Op::Lock => "Alt+L",
             Op::Tile => "Alt+T",
@@ -61,7 +59,7 @@ impl Desktop {
     }
 
     pub(super) fn hintable(&self, h: Hit) -> bool {
-        if self.menu == welcome::MENU
+        if matches!(h.op, Op::Welcome(_))
             || self.lock.active
             || self.preview_visible()
             || h.name.is_empty()

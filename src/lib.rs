@@ -143,7 +143,7 @@ pub struct Desktop {
     dark: bool,
     time: String,
     boot: bool,
-    welcome_phase: f32,
+    welcome: bool,
     dirty: bool,
     animating: bool,
     pressed: Option<Op>,
@@ -238,7 +238,7 @@ impl Desktop {
             dark: false,
             time: String::new(),
             boot: true,
-            welcome_phase: 1.,
+            welcome: false,
             dirty: true,
             animating: false,
             pressed: None,
@@ -335,6 +335,15 @@ impl Desktop {
         self.brightness
     }
     pub fn dashboard_tick(&mut self) -> bool {
+        if self.welcome
+            && self.pressed.is_none()
+            && self.focus.is_none()
+            && !matches!(self.hover, Some(Op::Welcome(_)))
+        {
+            self.dismiss_welcome();
+            self.board_tick();
+            return true;
+        }
         !self.lock.active && self.board_tick()
     }
     pub fn frame(&mut self, ms: f64) -> bool {
@@ -368,8 +377,8 @@ impl Desktop {
         self.scene.hover_only = false;
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
-        if self.menu == welcome::MENU && self.welcome_phase < 1. {
-            self.animating |= design::timed_transition(&mut self.welcome_phase, true, dt, 420.);
+        if self.menu != 5 || self.lock.active {
+            self.dismiss_welcome();
         }
         self.tick_shell(dt);
         self.tick_preview(dt);
@@ -648,7 +657,7 @@ impl Desktop {
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
         self.clear_hint();
-        if self.lock.active || self.menu == welcome::MENU {
+        if self.lock.active {
             return;
         }
         if self.file_context(x, y) {
@@ -901,7 +910,7 @@ impl Desktop {
     }
     pub fn toggle_search(&mut self) {
         self.clear_hint();
-        if self.lock.active || self.menu == welcome::MENU {
+        if self.lock.active {
             return;
         }
         if self.menu == 1 {
@@ -925,8 +934,9 @@ impl Desktop {
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         self.clear_hint();
-        if self.menu == welcome::MENU {
-            return self.welcome_key(key, alt);
+        if self.welcome && key == "Escape" {
+            self.dismiss_welcome();
+            return true;
         }
         if self.lock.active {
             if !alt && matches!(key, "Enter" | " ") {
@@ -1189,9 +1199,7 @@ impl Desktop {
         std::mem::take(&mut self.link)
     }
     pub fn navigate(&mut self, path: &str) {
-        if self.menu == welcome::MENU {
-            self.menu = 0;
-        }
+        self.dismiss_welcome();
         if let Some(op) = self.share.find(path) {
             self.menu = 0;
             self.open_content(op);
@@ -1569,9 +1577,8 @@ impl Desktop {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
-        if self.menu == welcome::MENU {
-            self.welcome_action(b.op);
-            return;
+        if self.welcome && b.op != Op::Body {
+            self.dismiss_welcome();
         }
         self.clear_preview();
         if self.lock.active {
@@ -1587,6 +1594,15 @@ impl Desktop {
             self.notes.editing = false;
         }
         match b.op {
+            Op::Welcome(target) => {
+                match target {
+                    Some(READER) => self.navigate("/dev/"),
+                    Some(GALLERY) => self.navigate("/gallery/"),
+                    Some(MUSIC) => self.navigate("/music/"),
+                    _ => {}
+                }
+                return;
+            }
             Op::Widget(action) => {
                 self.desk_action(action);
                 return;

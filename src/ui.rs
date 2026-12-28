@@ -83,11 +83,6 @@ impl Desktop {
             self.refresh_controls();
             return;
         }
-        if self.menu == welcome::MENU {
-            self.draw_welcome();
-            self.refresh_controls();
-            return;
-        }
         if self.menu == 0
             && self.wm.front == READER
             && self.wm.visible(READER)
@@ -226,6 +221,9 @@ impl Desktop {
         self.drag_badge();
         self.scene.base_hits = self.hits.len();
         self.panel_hits();
+        if self.welcome {
+            self.draw_welcome(t);
+        }
         self.refresh_controls();
     }
     pub(super) fn refresh_controls(&mut self) {
@@ -929,8 +927,8 @@ impl Desktop {
         if self.lock.active {
             return format!("잠금 화면 · {} {}", self.date, self.time);
         }
-        if self.menu == welcome::MENU {
-            return "갈피 OS 시작 안내 · 먼저 열어 볼 앱을 선택하거나 Esc로 대시보드 열기".into();
+        if self.welcome {
+            return "갈피 OS · 대시보드 · 시작 안내는 Esc로 닫을 수 있습니다".into();
         }
         if self.menu == 5 {
             return "갈피 OS · 대시보드".into();

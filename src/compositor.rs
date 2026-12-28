@@ -124,10 +124,7 @@ impl Desktop {
     }
     pub(super) fn dashboard_surface(&mut self, t: design::Theme, open: bool) {
         if self.canvas.gpu.is_some() {
-            self.gpu_layer(
-                N,
-                widgets::dashboard_bounds(self.wm.w, self.wm.h).inset(-32.),
-            );
+            self.gpu_layer(N, self.dashboard_area().inset(-32.));
             let start = self.hits.len();
             self.widget_dashboard(t);
             let (scale, dx, dy, _) = self.transform_for(N);
@@ -152,7 +149,7 @@ impl Desktop {
         let start = self.hits.len();
         self.canvas.begin_layer();
         self.widget_dashboard(t);
-        let area = widgets::dashboard_bounds(self.wm.w, self.wm.h);
+        let area = self.dashboard_area();
         if self.motion.panel < 1. {
             self.retain_layer(N, area, start);
         } else {
