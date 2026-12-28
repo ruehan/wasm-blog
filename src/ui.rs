@@ -1137,7 +1137,7 @@ impl Desktop {
             return "갈피 OS · 대시보드".into();
         }
         if self.menu == 1 {
-            return "애플리케이션".into();
+            return self.search.summary();
         }
         if !self.wm.open(self.wm.front) {
             return format!("갈피 OS · 작업 공간 {}", self.wm.space + 1);

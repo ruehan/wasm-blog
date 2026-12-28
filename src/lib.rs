@@ -24,6 +24,7 @@ mod gpu;
 mod icons;
 mod kernel;
 mod motion;
+mod search;
 mod settings;
 mod shell;
 mod terminal;
@@ -66,7 +67,7 @@ pub struct Desktop {
     folder: Option<usize>,
     page: usize,
     list_view: bool,
-    query: String,
+    search: search::Search,
     link: String,
     scroll: Vec<f32>,
     limit: f32,
@@ -151,7 +152,7 @@ impl Desktop {
             folder: None,
             page: 0,
             list_view: false,
-            query: String::new(),
+            search: Default::default(),
             link: String::new(),
             scroll,
             limit: 0.,
@@ -409,6 +410,7 @@ impl Desktop {
     pub fn label(&self, index: usize) -> String {
         let hit = self.controls[index];
         match hit.op {
+            Op::Found(i) if hit.name == "결과 열기" => self.search.label(i),
             Op::Board(action) => self.board.label(action, hit.name),
             Op::Mix(action) => self.music.label(action, hit.name),
             Op::Project(i) => self.profile.label(true, i),
@@ -491,6 +493,12 @@ impl Desktop {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
         self.motion.pointer = Some((x, y));
+        if phase == 1
+            && self.menu == 1
+            && let Some(Op::Found(i)) = op
+        {
+            self.preview_result(i);
+        }
         if phase == 1 && op == Some(Op::Launch(MONITOR)) && matches!(self.menu, 5 | 6) {
             self.invalidate();
         }
@@ -633,6 +641,13 @@ impl Desktop {
             _ => {}
         }
     }
+    pub fn toggle_search(&mut self) {
+        if self.menu == 1 {
+            self.close_search();
+        } else {
+            self.open_search();
+        }
+    }
     pub fn accepts_text(&self) -> bool {
         self.music_input()
             || self.gallery_input()
@@ -684,34 +699,15 @@ impl Desktop {
                 return true;
             }
         }
-        if self.menu == 1 && !alt && key != "Escape" {
-            match key {
-                "Enter" => {
-                    if let Some(op) = self.matches().first().copied() {
-                        self.run(Hit {
-                            area: Rect::default(),
-                            win: None,
-                            op,
-                            name: "",
-                        });
-                    }
-                }
-                "Backspace" => {
-                    self.query.pop();
-                }
-                _ if key.chars().count() == 1 && self.query.len() < 100 => self.query.push_str(key),
-                _ => return false,
-            }
-            self.invalidate();
-            return true;
+        if self.menu == 1 && !alt {
+            return self.search_key(key);
         }
         if !alt && self.menu == 0 && f == TERM && self.wm.open(TERM) && self.type_key(key) {
             return true;
         }
         match (key, alt) {
             ("/", false) if matches!(self.menu, 0 | 5 | 6) => {
-                self.query.clear();
-                self.menu = 1;
+                self.open_search();
             }
             ("Enter", false) if self.selection.is_some() => self.shortcut(self.selection.unwrap()),
             ("3", true) => self.launch(TERM),
@@ -753,6 +749,10 @@ impl Desktop {
         true
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
+        if self.menu == 1 {
+            self.search_wheel(dy);
+            return;
+        }
         let win = self.at(x, y).and_then(|b| b.win);
         if win == Some(PROJECTS) {
             self.projects_scroll(dy);
@@ -898,26 +898,6 @@ impl Desktop {
         self.launch(FILES);
         self.dispatch(FILES, abi::LIST, 0);
         self.dispatch(FILES, abi::FOLDER, 0);
-    }
-    fn matches(&self) -> Vec<Op> {
-        let term = self.query.to_lowercase();
-        let aliases = [
-            "files", "reader", "terminal", "monitor", "settings", "gallery", "music", "profile",
-            "projects",
-        ];
-        let mut results = Vec::new();
-        for (index, name) in APPS.iter().enumerate() {
-            if name.contains(&term) || aliases[index].contains(&term) {
-                results.push(Op::Launch(index));
-            }
-        }
-        for (index, post) in self.posts.iter().enumerate() {
-            if post.title.to_lowercase().contains(&term) || post.path.to_lowercase().contains(&term)
-            {
-                results.push(Op::Result(index));
-            }
-        }
-        results
     }
     fn documents(&mut self) {
         self.launch(FILES);
@@ -1143,9 +1123,16 @@ impl Desktop {
                 self.dispatch(FILES, abi::LIMIT, 0);
             }
             Op::Home => self.home_folder(),
+            Op::Found(i) => {
+                self.open_result(i);
+                return;
+            }
+            Op::SearchStep(d) => {
+                self.move_result(d as isize);
+                return;
+            }
             Op::Search => {
-                self.query.clear();
-                self.menu = 1;
+                self.toggle_search();
                 return;
             }
             Op::Result(i) => self.pick(i),
@@ -1178,7 +1165,6 @@ impl Desktop {
                     self.board.tools = false;
                     self.board.exit_edit();
                 }
-                self.query.clear();
                 self.menu = if self.menu == i { 0 } else { i };
                 return;
             }

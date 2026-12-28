@@ -117,6 +117,18 @@ impl Music {
     pub(super) fn editing(&self) -> bool {
         self.draft.is_some()
     }
+    pub(super) fn searchable(&self) -> impl Iterator<Item = (&str, String)> {
+        self.mixes.iter().map(|m| {
+            (
+                m.title.as_str(),
+                m.blocks
+                    .iter()
+                    .map(|e| e.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        })
+    }
     pub(super) fn featured(&self) -> Option<(usize, &str, usize, &str)> {
         let (i, m) = self.mixes.iter().enumerate().next()?;
         Some((

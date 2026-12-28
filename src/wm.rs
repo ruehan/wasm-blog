@@ -114,6 +114,8 @@ pub enum Op {
     Home,
     Grid(bool),
     Search,
+    Found(usize),
+    SearchStep(i32),
     Result(usize),
     Up,
     Page(i32),

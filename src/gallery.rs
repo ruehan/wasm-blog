@@ -39,7 +39,15 @@ struct Picture {
     image: Pixmap,
     details: Vec<String>,
 }
+impl Album {
+    pub(super) fn description(&self) -> &str {
+        &self.caption.text
+    }
+}
 impl Photo {
+    pub(super) fn description(&self) -> &str {
+        &self.caption.text
+    }
     pub(super) fn preview(&self) -> Option<&Pixmap> {
         self.get().map(|p| &p.image)
     }

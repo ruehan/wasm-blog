@@ -373,6 +373,13 @@ root.ondblclick = (e) => {
   wake();
 };
 window.onkeydown = (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyK" && !e.isComposing) {
+    e.preventDefault();
+    if (!e.repeat) os.toggle_search();
+    syncKeyboard();
+    wake();
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.isComposing || e.keyCode === 229) return;
   if (e.key === "Escape") root.style.cursor = "";
   if (os.key(e.altKey ? e.code.replace(/^(Digit|Key)/, "") : e.key, e.altKey)) {
