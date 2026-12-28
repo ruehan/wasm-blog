@@ -298,6 +298,19 @@ impl Desktop {
             };
             self.canvas
                 .text(r(x + 26., y, 104., 35.), heading, 17., t.ink, true);
+        } else if content.w < 300. && !editing {
+            self.widget_button(
+                r(x, y, 27., 35.),
+                Page((self.board.page + pages - 1) % pages),
+                "‹",
+                t,
+            );
+            self.widget_button(
+                r(x + 31., y, 27., 35.),
+                Page((self.board.page + 1) % pages),
+                "›",
+                t,
+            );
         } else {
             self.widget_button(
                 r(x, y, 32., 35.),
@@ -335,6 +348,15 @@ impl Desktop {
                 );
             }
         } else {
+            let b = r(right - 190., y, 35., 35.);
+            self.canvas.alpha(
+                b,
+                17.,
+                if self.hot(Op::Lock) { t.selected } else { t.bg },
+                165,
+            );
+            lock::padlock(&mut self.canvas, b.x + 17.5, y + 17., t.ink);
+            self.add(None, b, Op::Lock, "화면 잠금");
             self.widget_button(r(right - 148., y, 48., 35.), Tools, "도구", t);
             let close = r(right - 35., y, 35., 35.);
             self.canvas.alpha(

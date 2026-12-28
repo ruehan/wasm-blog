@@ -102,6 +102,8 @@ impl Window {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Op {
+    Lock,
+    Unlock,
     Body,
     Move,
     Size(u8),

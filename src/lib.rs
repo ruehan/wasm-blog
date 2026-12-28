@@ -1,5 +1,6 @@
 mod dashboard;
 mod gallery;
+mod lock;
 mod music;
 mod notes;
 mod notifications;
@@ -82,6 +83,7 @@ pub struct Desktop {
     profile: profile::Profile,
     board: dashboard::Board,
     inbox: notifications::Inbox,
+    lock: lock::Screen,
     overview: overview::Overview,
     gallery: gallery::Gallery,
     notes: Notes,
@@ -137,6 +139,7 @@ impl Desktop {
         let mut desktop = Self {
             board,
             inbox: Default::default(),
+            lock: Default::default(),
             overview: Default::default(),
             kernel,
             wm,
@@ -273,7 +276,7 @@ impl Desktop {
         self.store_session();
     }
     pub fn dashboard_tick(&mut self) -> bool {
-        self.board_tick()
+        !self.lock.active && self.board_tick()
     }
     pub fn frame(&mut self, ms: f64) -> bool {
         if !self.dirty && !self.animating {
@@ -285,6 +288,9 @@ impl Desktop {
             16.
         };
         self.last = ms;
+        if self.lock.active && self.lock_frame(dt) {
+            return true;
+        }
         let step = 1. - (-dt / 44.).exp();
         let layout = self.wm.tick(step);
         let old_lift = self.lift;
@@ -504,6 +510,9 @@ impl Desktop {
         self.dirty |= self.hover.take().is_some();
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
+        if self.lock.active {
+            return;
+        }
         self.context = (x, y);
         self.menu = 3;
         self.invalidate();
@@ -512,6 +521,10 @@ impl Desktop {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
         self.motion.pointer = Some((x, y));
+        if self.lock.active {
+            self.lock_pointer(phase, op, x, y);
+            return;
+        }
         if self.menu == overview::MENU && self.overview_pointer(phase, op, x, y) {
             return;
         }
@@ -664,6 +677,9 @@ impl Desktop {
         }
     }
     pub fn toggle_search(&mut self) {
+        if self.lock.active {
+            return;
+        }
         if self.menu == 1 {
             self.close_search();
         } else {
@@ -671,6 +687,9 @@ impl Desktop {
         }
     }
     pub fn accepts_text(&self) -> bool {
+        if self.lock.active {
+            return false;
+        }
         (self.menu == overview::MENU && self.overview.editing.is_some())
             || self.music_input()
             || self.gallery_input()
@@ -679,6 +698,17 @@ impl Desktop {
             || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
+        if self.lock.active {
+            if !alt && matches!(key, "Enter" | " ") {
+                self.lock_click(self.focus.unwrap_or(Op::Unlock));
+            }
+            return key != "Tab";
+        }
+        if alt && matches!(key, "L" | "l") {
+            self.lock_screen();
+            return true;
+        }
+
         let f = self.wm.front;
         if alt && matches!(key, "W" | "w") {
             self.overview_action(overview::Action::Toggle);
@@ -789,6 +819,9 @@ impl Desktop {
         true
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
+        if self.lock.active {
+            return;
+        }
         if self.menu == notifications::MENU {
             self.notice_wheel(dy);
             return;
@@ -1132,6 +1165,10 @@ impl Desktop {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
+        if self.lock.active {
+            self.lock_click(b.op);
+            return;
+        }
         let f = b.win.unwrap_or(self.wm.front);
         if let Some(i) = b.win {
             self.wm.show(i);
@@ -1141,6 +1178,11 @@ impl Desktop {
             self.notes.editing = false;
         }
         match b.op {
+            Op::Lock => {
+                self.lock_screen();
+                return;
+            }
+            Op::Unlock => return,
             Op::Palette(i) => {
                 self.palette = i;
                 self.dark = matches!(i, 1 | 2 | 3 | 4 | 10);

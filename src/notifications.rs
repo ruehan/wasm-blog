@@ -64,6 +64,11 @@ pub(super) struct Inbox {
     wheel: f32,
 }
 impl Inbox {
+    pub(super) fn preview(&self, i: usize) -> Option<(usize, &str, &str, bool)> {
+        self.entries
+            .get(i)
+            .map(|e| (e.icon, e.kind, e.title.as_str(), e.state.unread))
+    }
     fn push(
         &mut self,
         source: Source,

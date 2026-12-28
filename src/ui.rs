@@ -79,6 +79,12 @@ impl Desktop {
             t.head = graphics::mix(t.head, tint, 0.42);
         }
         self.reset_scene(t);
+        if self.lock.active {
+            self.scene.panel = None;
+            self.draw_lock();
+            self.refresh_controls();
+            return;
+        }
         if self.menu == overview::MENU {
             self.shell(t);
             self.refresh_controls();
@@ -1140,6 +1146,9 @@ impl Desktop {
         );
     }
     pub(super) fn readable(&self) -> String {
+        if self.lock.active {
+            return format!("잠금 화면 · {} {}", self.date, self.time);
+        }
         if matches!(self.menu, 5 | 6) {
             return "갈피 OS · 대시보드".into();
         }

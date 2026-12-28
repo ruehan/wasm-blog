@@ -163,11 +163,12 @@ impl Desktop {
             (Op::Shortcuts, "바탕화면 아이콘 전환"),
             (Op::Align, "아이콘 정렬"),
             (Op::Reset, "창 정돈"),
+            (Op::Lock, "화면 잠금"),
             (Op::Wallpaper, "배경화면 변경"),
             (Op::Launch(PREFS), "시스템 설정"),
         ];
-        let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 302.));
-        self.frosted(r(x, y, 235., 294.), 17.);
+        let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 342.));
+        self.frosted(r(x, y, 235., 334.), 17.);
         for (idx, (op, title)) in entries.into_iter().enumerate() {
             let a = r(x + 8., y + 7. + idx as f32 * 40., 219., 39.);
             if self.hot(op) {
