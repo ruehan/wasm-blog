@@ -203,25 +203,6 @@ impl Desktop {
             if active {
                 self.canvas.panel(r(x - 7., h - 9., 14., 3.), 1.5, t.accent);
             }
-            if !self.preview_visible()
-                && !down
-                && self.hot_at(op, a)
-                && (!self.wm.motion || lift > 0.91)
-            {
-                let label = match op {
-                    Op::Dock(id) => APPS[id],
-                    _ => "대시보드",
-                };
-                let width = label.chars().count() as f32 * 12. + 22.;
-                let tooltip = r(
-                    (x - width / 2.).clamp(4., w - width - 4.),
-                    h - 99.,
-                    width,
-                    26.,
-                );
-                self.canvas.alpha(tooltip, 9., 0x11273c, 221);
-                self.canvas.center(tooltip, label, 12., WHITE, false);
-            }
             if let Op::Dock(n) = op
                 && !active
                 && self.kernel.info(n).is_some()

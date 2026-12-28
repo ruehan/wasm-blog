@@ -4,6 +4,7 @@ mod desk;
 mod diagnostics;
 mod explorer;
 mod gallery;
+mod hints;
 mod lock;
 mod mix;
 mod monitor;
@@ -114,6 +115,7 @@ pub struct Desktop {
     personal: personal::Personal,
     share: share::Share,
     toast: toast::Toast,
+    hint: Option<hints::Hint>,
     timeline: timeline::Timeline,
     diagnostics: diagnostics::Diagnostics,
     monitor: monitor::Monitor,
@@ -201,6 +203,7 @@ impl Desktop {
             personal: personal::Personal::load(),
             share: Default::default(),
             toast: Default::default(),
+            hint: None,
             timeline: Default::default(),
             diagnostics: Default::default(),
             monitor: Default::default(),
@@ -271,6 +274,7 @@ impl Desktop {
         desktop
     }
     pub fn resize(&mut self, w: f32, h: f32, dpr: f32) {
+        self.clear_hint();
         let Some((w, h, scale)) = display_size(w, h, dpr) else {
             return;
         };
@@ -363,7 +367,8 @@ impl Desktop {
         self.tick_preview(dt);
         let was_visible = self.toast.visible();
         self.animating |= self.toast.tick(dt, self.wm.motion);
-        let feedback = self.tick_feedback(dt) || was_visible || self.toast.visible();
+        let feedback =
+            self.tick_feedback(dt) || self.hint.is_some() || was_visible || self.toast.visible();
         for (i, op) in self.dock_order().iter().enumerate() {
             let target = if self.wm.motion
                 && matches!(self.menu, 0 | 5)
@@ -573,12 +578,17 @@ impl Desktop {
         ]
     }
     pub fn activate(&mut self, index: usize) {
+        self.clear_hint();
         if let Some(b) = self.controls.get(index).copied() {
             self.run(b);
         }
     }
     pub fn highlight(&mut self, index: i32) {
-        self.focus = self.controls.get(index as usize).map(|a| a.op);
+        let hit = self.controls.get(index as usize).copied();
+        self.focus = hit.map(|a| a.op);
+        self.hint = hit
+            .filter(|&h| self.hintable(h))
+            .map(|hit| hints::Hint { hit, touch: false });
         self.invalidate();
     }
     pub fn cursor(&self, x: f32, y: f32) -> String {
@@ -619,6 +629,9 @@ impl Desktop {
         if self.motion.preview.is_some_and(|p| !p.pinned) {
             self.clear_preview();
         }
+        if self.hint.is_some_and(|h| !h.touch) {
+            self.clear_hint();
+        }
         self.motion.pointer = None;
         if !self.dirty {
             self.scene.hover_only = true;
@@ -626,6 +639,7 @@ impl Desktop {
         self.dirty |= self.hover.take().is_some();
     }
     pub fn context_menu(&mut self, x: f32, y: f32) {
+        self.clear_hint();
         if self.lock.active {
             return;
         }
@@ -678,6 +692,11 @@ impl Desktop {
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
         let op = hit.map(|b| b.op);
+        if phase == 1 {
+            self.hint_move(hit);
+        } else if phase != 2 {
+            self.clear_hint();
+        }
         let old_pointer = self.motion.pointer.replace((x, y));
         if phase == 0 {
             self.motion.origin = hit;
@@ -873,6 +892,7 @@ impl Desktop {
         }
     }
     pub fn toggle_search(&mut self) {
+        self.clear_hint();
         if self.lock.active {
             return;
         }
@@ -896,6 +916,7 @@ impl Desktop {
             || (self.menu == 0 && self.wm.front == TERM && self.wm.visible(TERM))
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
+        self.clear_hint();
         if self.lock.active {
             if !alt && matches!(key, "Enter" | " ") {
                 self.lock_click(self.focus.unwrap_or(Op::Unlock));
@@ -1083,6 +1104,7 @@ impl Desktop {
         true
     }
     pub fn wheel(&mut self, x: f32, y: f32, dy: f32) {
+        self.clear_hint();
         if self.lock.active {
             return;
         }

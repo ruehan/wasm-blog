@@ -137,12 +137,16 @@ impl Desktop {
             "보기"
         };
         self.canvas.title_line(
-            r(b.x + 14., b.y + 4., b.w - 76., 32.),
+            r(b.x + 14., b.y + 4., b.w - 135., 32.),
             &space,
             12.,
             t.muted,
             true,
         );
+        let key = r(b.right() - 116., b.y + 8., 54., 24.);
+        self.canvas.alpha(key, 8., t.ink, 24);
+        self.canvas
+            .center(key, hints::app_key(p.id), 12., t.ink, true);
         self.canvas.center(
             r(b.right() - 62., b.y + 4., 56., 32.),
             action,

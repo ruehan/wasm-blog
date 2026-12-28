@@ -241,6 +241,9 @@ impl Desktop {
         if !self.lock.active && self.file_context(x, y) {
             return true;
         }
+        if self.hold_hint(x, y) {
+            return true;
+        }
         if self.lock.active
             || self.menu != 0
             || y >= self.wm.h - 72.

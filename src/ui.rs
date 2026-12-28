@@ -47,6 +47,7 @@ impl Desktop {
     pub(super) fn draw(&mut self) {
         self.draw_scene();
         self.draw_toast();
+        self.draw_hint();
     }
     fn draw_scene(&mut self) {
         self.hits.clear();

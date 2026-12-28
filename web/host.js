@@ -251,6 +251,9 @@ function controls() {
       overlay.append(button);
     }
     button.setAttribute("aria-label", os.label(i));
+    const shortcut = os.key_hint(i);
+    if (shortcut) button.setAttribute("aria-keyshortcuts", shortcut);
+    else button.removeAttribute("aria-keyshortcuts");
     const [x, y, w, h] = os.bounds(i);
     Object.assign(button.style, {
       left: x * 100 + "%",
@@ -344,6 +347,7 @@ function point(e) {
   ];
 }
 root.onwheel = (e) => {
+  clearTimeout(hoverTimer);
   os.wheel(...point(e), e.deltaY * (e.deltaMode === 1 ? 16 : 1));
   wake();
 };
@@ -440,12 +444,13 @@ function openLink() {
   const url = os.take_link();
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
-let hold, held = false;
+let hold, held = false, hoverTimer;
 function cancelHold() {
   clearTimeout(hold?.timer);
   hold = undefined;
 }
 root.oncontextmenu = (e) => {
+  clearTimeout(hoverTimer);
   if (held || (hold && e.pointerType === "touch")) {
     e.preventDefault();
     return;
@@ -475,6 +480,7 @@ function endContact(e,cancel) {
   return true;
 }
 root.onpointerdown = (e) => {
+  clearTimeout(hoverTimer);
   if(e.pointerType==="touch"){
     // A compatibility mousedown after pointerup would blur the IME bridge.
     e.preventDefault();
@@ -524,7 +530,13 @@ root.onpointermove = (e) => {
   const p = point(e);
   if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) cancelHold();
   if (!held) os.pointer(1, ...p);
-  if (e.pointerType !== "touch") root.style.cursor = os.cursor(...p);
+  if (e.pointerType !== "touch") {
+    root.style.cursor = os.cursor(...p);
+    clearTimeout(hoverTimer);
+    if (!e.buttons) hoverTimer = setTimeout(() => {
+      if (os.hover_hint(...p)) wake();
+    }, 360);
+  }
   wake();
 };
 root.onpointerup = (e) => {
@@ -543,10 +555,12 @@ root.onpointerup = (e) => {
   wake();
 };
 root.onpointerleave = () => {
+  clearTimeout(hoverTimer);
   os.leave();
   wake();
 };
 root.onpointercancel = (e) => {
+  clearTimeout(hoverTimer);
   endContact(e,true);
   cancelHold();
   held = false;
@@ -559,6 +573,7 @@ root.ondblclick = (e) => {
   wake();
 };
 window.onkeydown = (e) => {
+  clearTimeout(hoverTimer);
   if (e.key === "Alt" || e.key === "Shift") return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === "KeyK" || (e.ctrlKey && e.code === "Space")) && !e.isComposing) {
     e.preventDefault();
