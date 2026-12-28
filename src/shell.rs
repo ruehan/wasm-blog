@@ -19,7 +19,7 @@ impl Desktop {
             self.hits.clear();
             self.add(None, r(0., 0., w, h), Op::None, "");
         }
-        let open = matches!(self.menu, 5 | 6);
+        let open = self.menu == 5;
         if self.motion.panel > 0. && (open || self.menu == 0) {
             self.dashboard_surface(t, open);
         }

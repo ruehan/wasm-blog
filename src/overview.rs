@@ -140,11 +140,7 @@ impl Desktop {
                 self.wm.end(true);
                 self.overview = Overview {
                     names: std::mem::take(&mut self.overview.names),
-                    previous: if matches!(self.menu, 5 | 6) {
-                        self.menu
-                    } else {
-                        0
-                    },
+                    previous: if self.menu == 5 { self.menu } else { 0 },
                     ..Default::default()
                 };
                 if !(1..=3).contains(&self.wallpaper) {

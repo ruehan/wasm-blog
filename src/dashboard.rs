@@ -14,7 +14,6 @@ const NAMES: [&str; 6] = [
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Edit,
-    Tools,
     Reset,
     Select(usize),
     Size(usize),
@@ -25,7 +24,6 @@ pub enum Action {
     Mix(usize),
     Project(usize),
     Bio,
-    Notes,
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Layout {
@@ -95,7 +93,6 @@ impl Layout {
 }
 #[derive(Default)]
 pub(super) struct Board {
-    pub tools: bool,
     pub last: Option<usize>,
     layout: Layout,
     editing: bool,
@@ -172,10 +169,6 @@ impl Desktop {
         self.gallery.albums.iter().map(|a| a.photos.len()).sum()
     }
     pub(super) fn dashboard_turn(&mut self, d: i32) {
-        if self.board.tools && self.menu != 0 {
-            self.turn_preview(d);
-            return;
-        }
         let n = self.slide_count();
         if n > 0 {
             self.board.slide = (self.board.slide as i32 + d).rem_euclid(n as i32) as usize;
@@ -196,8 +189,7 @@ impl Desktop {
     }
     pub(super) fn board_tick(&mut self) -> bool {
         self.remember_reading();
-        if !(self.menu == 0 && self.desk.photo
-            || self.menu == 5 && !self.board.tools && !self.board.editing)
+        if !(self.menu == 0 && self.desk.photo || self.menu == 5 && !self.board.editing)
             || self.board.paused
             || !self.wm.motion
             || self.pressed.is_some()
@@ -212,11 +204,6 @@ impl Desktop {
     }
     pub(super) fn board_action(&mut self, action: Action) {
         match action {
-            Tools => {
-                self.board.tools = !self.board.tools;
-                self.board.exit_edit();
-                self.menu = 5;
-            }
             Edit => {
                 self.board.editing = !self.board.editing;
                 self.board.selected = None;
@@ -264,7 +251,6 @@ impl Desktop {
                 self.dispatch(PROFILE, abi::OPEN, 0);
                 self.menu = 0;
             }
-            Notes => self.show_notes(),
         }
     }
     fn widget_button(&mut self, b: Rect, a: Action, name: &'static str, t: Theme) {
@@ -354,7 +340,7 @@ impl Desktop {
                     false,
                 );
             }
-            let b = r(right - 190., y, 35., 35.);
+            let b = r(right - 133., y, 35., 35.);
             self.canvas.alpha(
                 b,
                 17.,
@@ -363,7 +349,6 @@ impl Desktop {
             );
             lock::padlock(&mut self.canvas, b.x + 17.5, y + 17., t.ink);
             self.add(None, b, Op::Lock, "화면 잠금");
-            self.widget_button(r(right - 148., y, 48., 35.), Tools, "도구", t);
             let close = r(right - 35., y, 35., 35.);
             self.canvas.alpha(
                 close,
@@ -543,14 +528,22 @@ impl Desktop {
         } else {
             1
         };
-        self.canvas
-            .text(r(a.x, a.y, a.w, 25.), "개발 노트  >", 15., t.ink, true);
+        self.canvas.text(
+            r(a.x, a.y, a.w - 55., 25.),
+            "개발 노트  >",
+            15.,
+            t.ink,
+            true,
+        );
+        let saved = r(b.right() - 68., b.y + 4., 61., 35.);
         self.add(
             None,
-            r(b.x, b.y, b.w, 43.),
-            Op::Board(Notes),
+            r(b.x, b.y, b.w - 68., 43.),
+            Op::NoteSaved(false),
             "개발 노트 목록 보기",
         );
+        self.control_face(saved, Op::NoteSaved(true), "책갈피", Tone::Normal, t);
+        self.add(None, saved, Op::NoteSaved(true), "책갈피 열기");
         let last = self.board.last;
         let ids = last
             .into_iter()
@@ -580,13 +573,38 @@ impl Desktop {
             self.canvas
                 .text(r(a.x, row.y, w, h), label, 11., t.accent, true);
             self.canvas.title_line(
-                r(a.x + w, row.y, a.w - w, h),
+                r(a.x + w, row.y, a.w - w - 32., h),
                 &self.posts[i].title,
                 13.,
                 t.ink,
                 false,
             );
-            self.add(None, row, Op::Result(i), "글 열기");
+            let button = r(row.right() - 36., row.y, 36., h);
+            let op = Op::Save(i);
+            let cx = button.x + 18.;
+            let cy = button.y + h / 2.;
+            if self.hot(op) {
+                self.canvas.alpha(button.inset(2.), 9., t.selected, 165);
+            }
+            let pulse = self
+                .motion
+                .bookmark
+                .filter(|(idx, _)| *idx == i)
+                .map_or(0., |(_, p)| (p * std::f32::consts::PI).sin());
+            ui::bookmark(
+                &mut self.canvas,
+                cx,
+                cy - 2. * pulse,
+                if self.marks[i] { t.accent } else { t.muted },
+                self.marks[i],
+            );
+            self.add(
+                None,
+                r(row.x, row.y, row.w - 36., h),
+                Op::Result(i),
+                "글 열기",
+            );
+            self.add(None, button, op, "책갈피 전환");
         }
     }
     pub(super) fn music_tile(&mut self, b: Rect, t: Theme) {
@@ -686,6 +704,38 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dashboard_bookmarks_use_the_reader_and_preserve_layout() {
+        let mut data = vec![];
+        for s in [
+            "posts/a.md",
+            "---\nsection: dev\n---\n# 읽기",
+            "posts/b.md",
+            "---\nsection: dev\n---\n# 다른 글",
+        ] {
+            data.extend((s.len() as u32).to_le_bytes());
+            data.extend(s.as_bytes());
+        }
+        let mut os = Desktop::new("/", &data, true);
+        os.resize(1440., 900., 1.);
+        os.frame(0.);
+        os.frame(20.);
+        let order = os.board.layout.order;
+        let click = |os: &mut Desktop, op| {
+            let h = os.controls.iter().find(|h| h.op == op).copied().unwrap();
+            os.run(h);
+        };
+        click(&mut os, Op::Save(0));
+        assert_eq!(os.menu, 5);
+        assert!(os.marks[0]);
+        click(&mut os, Op::NoteSaved(true));
+        assert!(os.notes.saved && os.notes.index);
+        assert_eq!(os.dev_posts(), [0]);
+        assert_eq!(os.wm.front, READER);
+        assert_eq!(os.board.layout.order, order);
+        assert!(os.kernel.info(FILES).is_none());
+    }
 
     #[test]
     fn reject_duplicate_widgets() {

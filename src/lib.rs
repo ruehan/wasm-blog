@@ -114,7 +114,6 @@ pub struct Desktop {
     timeline: timeline::Timeline,
     diagnostics: diagnostics::Diagnostics,
     monitor: monitor::Monitor,
-    samples: std::collections::VecDeque<(usize, u64)>,
     palette: usize,
     accent: usize,
     shortcuts: bool,
@@ -128,7 +127,6 @@ pub struct Desktop {
     selection: Option<usize>,
     date: String,
     calendar: (i32, u8, u8, usize),
-    preview: usize,
     minutes: u32,
     brightness: u8,
     focus_start: Option<u32>,
@@ -202,15 +200,10 @@ impl Desktop {
             timeline: Default::default(),
             diagnostics: Default::default(),
             monitor: Default::default(),
-            samples: Default::default(),
             palette: 0,
             accent: 3,
             shortcuts: false,
-            motion: motion::Motion {
-                fade: 1.,
-                space: 1.,
-                ..Default::default()
-            },
+            motion: Default::default(),
             lift: [0.; design::DOCK.len()],
             terminal: Default::default(),
             context: (0., 0.),
@@ -220,7 +213,6 @@ impl Desktop {
             selection: None,
             date: String::new(),
             calendar: (2026, 1, 1, 0),
-            preview: selected,
             minutes: 0,
             brightness: 100,
             focus_start: None,
@@ -357,10 +349,10 @@ impl Desktop {
         self.scene.hover_only = false;
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
-        self.tick_shell(dt, rate);
+        self.tick_shell(dt);
         for (i, op) in self.dock_order().iter().enumerate() {
             let target = if self.wm.motion
-                && matches!(self.menu, 0 | 5 | 6)
+                && matches!(self.menu, 0 | 5)
                 && self.hot_at(
                     *op,
                     r(
@@ -385,26 +377,14 @@ impl Desktop {
         }
         self.dirty = false;
         self.tick_viewer(dt);
-        let events = self.kernel.events;
-        let kb = monitor::memory_kib();
-        if self.samples.back() != Some(&(kb, events)) {
-            if self.samples.len() >= 24 {
-                self.samples.pop_front();
-            }
-            self.samples.push_back((kb, events));
-        }
         let stable = !self.gallery.view.full
             && !self.reading.focus
             && !layout
-            && matches!(self.menu, 0 | 5 | 6)
+            && matches!(self.menu, 0 | 5)
             && !self.boot
             && self.reveal.iter().all(|&p| p == 0. || p == 1.)
             && (self.motion.panel == 0. || self.motion.panel == 1.)
-            && self.motion.fade == 1.
-            && self.motion.bookmark.is_none()
-            && self.motion.drag.is_none()
-            && self.motion.offset == 0.
-            && self.motion.space == self.wm.space as f32;
+            && self.motion.bookmark.is_none();
         if self.canvas.gpu.is_some() {
             self.draw();
             if self.boot {
@@ -691,9 +671,6 @@ impl Desktop {
         {
             self.preview_result(i);
         }
-        if phase == 1 && op == Some(Op::Launch(MONITOR)) && matches!(self.menu, 5 | 6) {
-            self.invalidate();
-        }
         match phase {
             0 => {
                 self.icon_drag = None;
@@ -709,7 +686,11 @@ impl Desktop {
                     self.selection = Some(id);
                 }
                 self.motion.drag = hit
-                    .filter(|h| h.op == Op::Resume && h.area.h > 65.)
+                    .filter(|h| {
+                        matches!(h.op, Op::Board(dashboard::Action::Photo(..)))
+                            && h.win.is_none()
+                            && matches!(self.menu, 0 | 5)
+                    })
                     .map(|_| (x, y));
                 self.pressed = op;
                 self.swipe = hit
@@ -733,12 +714,7 @@ impl Desktop {
                 self.invalidate();
             }
             1 => {
-                if let Some((sx, sy)) = self.motion.drag {
-                    if self.wm.motion && (x - sx).abs() > (y - sy).abs() {
-                        self.motion.offset = ((x - sx) * 0.4).clamp(-32., 32.);
-                        self.invalidate();
-                    }
-                } else if let Some((id, dx, dy)) = self.icon_drag {
+                if let Some((id, dx, dy)) = self.icon_drag {
                     let a = self.icon_area(id);
                     if self.moved || (x - dx - a.x).abs() + (y - dy - a.y).abs() > 5. {
                         self.moved = true;
@@ -977,7 +953,7 @@ impl Desktop {
             return true;
         }
         match (key, alt) {
-            ("/", false) if matches!(self.menu, 0 | 5 | 6) => {
+            ("/", false) if matches!(self.menu, 0 | 5) => {
                 self.open_search();
             }
             ("Enter", false) if self.selection.is_some() => self.shortcut(self.selection.unwrap()),
@@ -995,8 +971,8 @@ impl Desktop {
             ("ArrowUp", false) if f == PROJECTS => self.projects_scroll(-48.),
             ("ArrowDown", false) if f == PROFILE => self.profile_scroll(48.),
             ("ArrowUp", false) if f == PROFILE => self.profile_scroll(-48.),
-            ("ArrowRight", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(1),
-            ("ArrowLeft", false) if matches!(self.menu, 5 | 6) => self.dashboard_turn(-1),
+            ("ArrowRight", false) if self.menu == 5 => self.dashboard_turn(1),
+            ("ArrowLeft", false) if self.menu == 5 => self.dashboard_turn(-1),
             ("MoveLeft" | "MoveRight", true) => {
                 let dest = (self.wm.space + if key == "MoveLeft" { 2 } else { 1 }) % 3;
                 if self.wm.open(f) {
@@ -1318,8 +1294,6 @@ impl Desktop {
                         self.board.last = Some(i);
                     }
                     self.selected = i;
-                    self.preview = i;
-                    self.motion.fade = 1.;
                     self.wm.show(READER);
                     self.menu = 0;
                 }
@@ -1509,30 +1483,16 @@ impl Desktop {
                     return;
                 }
             }
-            Op::WallpaperChoice(n) => {
-                self.wallpaper = if !self.explorer.custom_wallpaper() && self.wallpaper == n {
-                    0
-                } else {
-                    n
-                };
-                self.explorer.reset_wallpaper();
-                self.canvas.set_wallpaper(self.wallpaper);
-            }
             Op::Save(i) => {
                 self.marks[i] = !self.marks[i];
                 self.motion.bookmark = Some((i, 0.));
                 return;
             }
-            Op::Saved => {
-                self.launch(FILES);
-                self.dispatch(FILES, abi::LIST, 1);
-            }
-            Op::Preview(d) => self.turn_preview(d),
             Op::Resume => {
                 if self.posts.is_empty() {
                     self.documents()
                 } else {
-                    self.pick(self.preview)
+                    self.pick(self.selected)
                 }
             }
             Op::File(p, action) => {
@@ -1584,17 +1544,8 @@ impl Desktop {
                 }
             }
             Op::Body if b.win.is_none() => return,
-            Op::DashboardTab(i) => {
-                self.menu = i;
-                return;
-            }
-            Op::Menu(5) if self.menu == 6 => {
-                self.menu = 0;
-                return;
-            }
             Op::Menu(i) => {
                 if i == 5 {
-                    self.board.tools = false;
                     self.board.exit_edit();
                 }
                 self.menu = if self.menu == i { 0 } else { i };
@@ -1679,6 +1630,12 @@ impl Desktop {
             }
             Op::NotePage(page) => self.notes.page = page,
             Op::NoteSaved(saved) => {
+                if b.win.is_none() {
+                    self.show_notes();
+                    self.notes.query.clear();
+                    self.notes.topic = None;
+                    self.notes.editing = false;
+                }
                 self.notes.saved = saved;
                 self.notes.choosing = false;
                 self.notes.page = 0;
@@ -1704,7 +1661,7 @@ impl Desktop {
                 } else {
                     self.configure(action)
                 }
-                if matches!(self.menu, 2 | 5 | 6) {
+                if matches!(self.menu, 2 | 5) {
                     return;
                 }
             }
@@ -1723,12 +1680,7 @@ impl Desktop {
                 self.scroll.fill(0.);
             }
         }
-        if matches!(self.menu, 5 | 6)
-            && matches!(
-                b.op,
-                Op::Preview(_) | Op::Focus | Op::Space(_) | Op::WallpaperChoice(_)
-            )
-        {
+        if self.menu == 5 && matches!(b.op, Op::Space(_)) {
             return;
         }
         self.menu = 0;

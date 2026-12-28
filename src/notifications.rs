@@ -273,11 +273,7 @@ impl Desktop {
         if self.menu == MENU {
             self.menu = self.inbox.previous;
         } else {
-            self.inbox.previous = if matches!(self.menu, 5 | 6) {
-                self.menu
-            } else {
-                0
-            };
+            self.inbox.previous = if self.menu == 5 { self.menu } else { 0 };
             self.inbox.selected = 0;
             self.inbox.only_unread = false;
             self.inbox.wheel = 0.;

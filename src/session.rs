@@ -59,8 +59,7 @@ impl Session {
         Self {
             finish: os.personal.finish.clone(),
             wm: os.wm.clone(),
-            dashboard: matches!(os.menu, 5 | 6)
-                || (os.menu == overview::MENU && matches!(os.overview.previous, 5 | 6)),
+            dashboard: os.menu == 5 || (os.menu == overview::MENU && os.overview.previous == 5),
             names: os.overview.names.clone(),
             palette: os.palette,
             accent: os.accent,
@@ -286,7 +285,6 @@ impl Desktop {
         self.personal.finish = s.finish;
         self.apply_finish();
         self.wm = s.wm;
-        self.motion.space = self.wm.space as f32;
         self.menu = if s.dashboard { 5 } else { 0 };
         self.saved_session = raw.to_owned();
         true

@@ -10,7 +10,7 @@ fn stroke(c: &mut Canvas, x: f32, y: f32, points: &[(f32, f32)], col: u32) {
         col,
     )
 }
-fn bookmark(c: &mut Canvas, x: f32, y: f32, m: u32, active: bool) {
+pub(super) fn bookmark(c: &mut Canvas, x: f32, y: f32, m: u32, active: bool) {
     if active {
         c.panel(r(x - 5., y - 7., 10., 11.), 1., m);
     }
@@ -965,7 +965,7 @@ impl Desktop {
         if self.lock.active {
             return format!("잠금 화면 · {} {}", self.date, self.time);
         }
-        if matches!(self.menu, 5 | 6) {
+        if self.menu == 5 {
             return "갈피 OS · 대시보드".into();
         }
         if self.menu == desk::EDIT {

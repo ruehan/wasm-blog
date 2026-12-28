@@ -377,7 +377,7 @@ impl Desktop {
         self.desk.page = self.desk.page.min(pages - 1);
         self.desk.photo = false;
         self.desk.monitor = false;
-        if self.desk.layout.items.is_empty() && !editing {
+        if self.menu == 5 || (self.desk.layout.items.is_empty() && !editing) {
             return;
         }
         self.gpu_layer(N + 2, r(0., 0., w, h));
@@ -484,7 +484,7 @@ impl Desktop {
                 }
                 5 => {
                     self.desk.monitor = true;
-                    let kb = self.samples.back().map_or(0, |s| s.0);
+                    let kb = monitor::memory_kib();
                     self.canvas.text(
                         r(b.x + 16., cy - 60., b.w - 30., 28.),
                         "시스템 모니터",

@@ -63,7 +63,6 @@ pub(super) struct Scene {
     pub panel: Option<Patch>,
     generation: u32,
     pub dock: Option<Patch>,
-    pub apps: Option<Patch>,
     pub damage: Option<IntRect>,
     pub hover_only: bool,
     pub stable: bool,
@@ -81,7 +80,6 @@ impl Desktop {
         }
         scene.generation = scene.generation.wrapping_add(1);
         scene.dock = None;
-        scene.apps = None;
         scene.damage = None;
         scene.stable = false;
         scene.theme = Some(t);
@@ -99,7 +97,7 @@ impl Desktop {
                 widgets::dashboard_bounds(self.wm.w, self.wm.h).inset(-32.),
             );
             let start = self.hits.len();
-            self.dashboard(t);
+            self.widget_dashboard(t);
             let (scale, dx, dy, _) = self.transform_for(N);
             if open {
                 for hit in &mut self.hits[start..] {
@@ -121,7 +119,7 @@ impl Desktop {
         }
         let start = self.hits.len();
         self.canvas.begin_layer();
-        self.dashboard(t);
+        self.widget_dashboard(t);
         let area = widgets::dashboard_bounds(self.wm.w, self.wm.h);
         if self.motion.panel < 1. {
             self.retain_layer(N, area, start);
@@ -170,7 +168,7 @@ impl Desktop {
         )
     }
     pub(super) fn panel_hits(&mut self) {
-        if !matches!(self.menu, 5 | 6) {
+        if self.menu != 5 {
             return;
         }
         let (scale, dx, dy, _) = self.transform_for(N);
@@ -245,7 +243,7 @@ impl Desktop {
                 return false;
             }
         }
-        if matches!(self.menu, 5 | 6) && self.scene.layers.iter().any(|l| l.id == N) {
+        if self.menu == 5 && self.scene.layers.iter().any(|l| l.id == N) {
             self.hits.truncate(self.scene.base_hits);
             self.panel_hits();
             self.refresh_controls();
@@ -263,60 +261,26 @@ impl Desktop {
         {
             return false;
         }
-        let app_hit = |op: Option<Op>| {
-            op.is_some_and(|o| {
-                !matches!(o, Op::DashboardTab(_))
-                    && self.scene.apps.as_ref().is_some_and(|patch| {
-                        self.hits
-                            .iter()
-                            .any(|h| h.op == o && patch.area.has(h.area.x + 1., h.area.y + 1.))
-                    })
-            })
-        };
         let dock_hit = |op: Option<Op>| op.is_some_and(|o| design::DOCK.contains(&o));
         let old = self.scene.previous_hover;
         let new = self.hover;
         if old != new
-            && [old, new].into_iter().any(|op| {
-                op.is_some_and(|o| self.hits.iter().any(|h| h.op == o))
-                    && !dock_hit(op)
-                    && !app_hit(op)
-            })
+            && [old, new]
+                .into_iter()
+                .any(|op| op.is_some_and(|o| self.hits.iter().any(|h| h.op == o)) && !dock_hit(op))
         {
             return false;
         }
-        let apps = app_hit(old) || app_hit(new) || self.motion.apps.iter().any(|&a| a > 0.);
         let dock = dock_hit(old) || dock_hit(new) || old_lift != self.lift;
-        if !apps && !dock {
+        let Some(patch) = self.scene.dock.as_ref().filter(|_| dock) else {
             return false;
-        }
+        };
         let len = self.hits.len();
-        let mut damage = None;
-        if apps && let Some(patch) = &self.scene.apps {
-            let area = patch.area;
-            patch.restore(&mut self.canvas);
-            damage = Some(patch.bounds);
-            self.app_icons(area, t);
-        }
-        if dock && let Some(patch) = &self.scene.dock {
-            patch.restore(&mut self.canvas);
-            let b = patch.bounds;
-            damage = Some(if let Some(a) = damage {
-                IntRect::from_ltrb(
-                    a.left().min(b.left()),
-                    a.top().min(b.top()),
-                    a.right().max(b.right()),
-                    a.bottom().max(b.bottom()),
-                )
-                .unwrap()
-            } else {
-                b
-            });
-            self.dock_icons(t);
-        }
+        patch.restore(&mut self.canvas);
+        self.scene.damage = Some(patch.bounds);
+        self.dock_icons(t);
         self.hits.truncate(len);
-        self.scene.damage = damage;
-        damage.is_some()
+        true
     }
 }
 

@@ -172,11 +172,7 @@ impl Search {
 impl Desktop {
     pub(super) fn open_search(&mut self) {
         let mut s = Search {
-            previous: if matches!(self.menu, 5 | 6) {
-                self.menu
-            } else {
-                0
-            },
+            previous: if self.menu == 5 { self.menu } else { 0 },
             ..Default::default()
         };
         let aliases = [

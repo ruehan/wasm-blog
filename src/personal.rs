@@ -199,19 +199,64 @@ impl Desktop {
         );
         self.add(Some(PREFS), b, op, name);
     }
-    pub(super) fn personal_view(&mut self, a: Rect, t: Theme) -> bool {
-        let dx = (a.w / 4.).min(117.);
-        for (i, label) in ["모양", "배경화면", "유리와 독", "내 테마"]
-            .into_iter()
-            .enumerate()
-        {
-            self.personal_button(
-                r(a.x + i as f32 * dx, a.y, dx - 4., 33.),
-                Tab(i),
-                label,
-                self.personal.tab == i,
-                t,
+    pub(super) fn personal_view(&mut self, a: Rect, side: Option<Rect>, t: Theme) -> bool {
+        let labels = ["모양", "배경화면", "유리와 독", "내 테마"];
+        if let Some(side) = side {
+            self.canvas.text(
+                r(side.x + 12., side.y + 6., side.w - 16., 34.),
+                "개인 설정",
+                16.,
+                t.ink,
+                true,
             );
+            for (i, label) in labels.into_iter().enumerate() {
+                let row = r(side.x, side.y + 53. + i as f32 * 48., side.w, 43.);
+                let op = Op::Personal(Tab(i));
+                let selected = self.personal.tab == i;
+                if selected || self.hot(op) {
+                    self.canvas.alpha(
+                        row,
+                        RADIUS,
+                        if selected { t.bg } else { t.hover },
+                        if selected { 196 } else { 104 },
+                    );
+                }
+                let ink = if selected { t.accent } else { t.ink };
+                let x = row.x + 22.;
+                let y = row.y + 21.;
+                if i == 3 {
+                    icons::ribbon(&mut self.canvas, x, y, 16., ink);
+                } else {
+                    self.canvas
+                        .quick_symbol([Op::Dark, Op::Wallpaper, Op::Tile][i], x, y, ink);
+                }
+                self.canvas.text(
+                    r(row.x + 43., row.y, row.w - 45., row.h),
+                    label,
+                    14.,
+                    ink,
+                    selected,
+                );
+                self.add(Some(PREFS), row, op, label);
+            }
+            self.canvas.text(
+                r(a.x, a.y, a.w, 34.),
+                labels[self.personal.tab],
+                23.,
+                t.ink,
+                true,
+            );
+        } else {
+            let dx = (a.w / 4.).min(117.);
+            for (i, label) in labels.into_iter().enumerate() {
+                self.personal_button(
+                    r(a.x + i as f32 * dx, a.y, dx - 4., 33.),
+                    Tab(i),
+                    label,
+                    self.personal.tab == i,
+                    t,
+                );
+            }
         }
         let b = r(a.x, a.y + 45., a.w, a.h - 45.);
         match self.personal.tab {

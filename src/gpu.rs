@@ -319,13 +319,16 @@ mod tests {
     #[test]
     fn native_display_list_and_device_loss() {
         let mut volume = Vec::new();
-        for s in ["posts/test.md", "# 글"] {
+        for s in [
+            "posts/test.md",
+            "# 글",
+            "gallery/a.txt",
+            "앨범\n설명\n@coast|사진",
+        ] {
             volume.extend((s.len() as u32).to_le_bytes());
             volume.extend(s.as_bytes());
         }
         let mut os = Desktop::new("/", &volume, true);
-        // The tools page includes image assets even with a text-only volume.
-        os.board.tools = true;
         os.gpu_mode(true);
         os.resize(2560., 1440., 2.);
         os.frame(0.);
