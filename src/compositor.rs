@@ -52,6 +52,8 @@ impl Patch {
     }
 }
 
+// CPU surfaces 0..N are windows, N is the dashboard.
+const POPUP: usize = N + 1;
 struct Surface {
     id: usize,
     patch: Patch,
@@ -89,6 +91,36 @@ impl Desktop {
         self.canvas.finish_layer();
         let hits = self.hits.split_off(start);
         self.scene.layers.push(Surface { id, patch, hits });
+    }
+    // Move the complete surface, including glyphs. Only the current menu
+    // receives input, even when the previous one is still fading out.
+    pub(super) fn popup_surface(
+        &mut self,
+        area: Rect,
+        t: design::Theme,
+        paint: fn(&mut Self, Rect, design::Theme),
+    ) {
+        let start = self.hits.len();
+        let transform = self.transform_for(POPUP);
+        if let Some(g) = &mut self.canvas.gpu {
+            g.layer(N * 2 + 7, area.inset(-32.), transform);
+        } else if self.motion.popup_phase < 1. {
+            self.canvas.begin_layer();
+            paint(self, area, t);
+            self.retain_layer(POPUP, area, start);
+            return;
+        }
+        paint(self, area, t);
+        if self.menu != self.motion.popup {
+            self.hits.truncate(start);
+        } else {
+            for hit in &mut self.hits[start..] {
+                hit.area.y += transform.2;
+            }
+        }
+        if self.focus.is_some() {
+            self.gpu_layer(N * 2 + 8, r(0., 0., self.wm.w, self.wm.h));
+        }
     }
     pub(super) fn dashboard_surface(&mut self, t: design::Theme, open: bool) {
         if self.canvas.gpu.is_some() {
@@ -131,12 +163,23 @@ impl Desktop {
         }
     }
     pub(super) fn transform_for(&self, id: usize) -> (f32, f32, f32, f32) {
-        let phase = if id == N {
+        if id == POPUP {
+            let progress = design::ease(self.motion.popup_phase);
+            let travel = match self.motion.popup {
+                1 => -10.,
+                3 if self.context.1 > self.wm.h - 215. => 6.,
+                3 => -6.,
+                4 => 10.,
+                _ => 16.,
+            };
+            let dy = (travel * (1. - progress) * self.canvas.scale).round() / self.canvas.scale;
+            return (1., 0., dy, progress);
+        }
+        let ease = design::ease(if id == N {
             self.motion.panel
         } else {
             self.reveal[id]
-        };
-        let ease = phase * phase * (3. - 2. * phase);
+        });
         let (w, h) = (self.wm.w, self.wm.h);
         if id == N {
             let scale = 0.92 + 0.08 * ease;
@@ -158,7 +201,7 @@ impl Desktop {
         }
         let area = self.wm.windows[id].pos;
         // A closing app fades in place. Minimized windows still return to the dock.
-        if self.wm.windows[id].state == State::Closed {
+        if self.motion.closing[id] {
             let scale = 0.94 + 0.06 * ease;
             return (
                 scale,
@@ -168,22 +211,26 @@ impl Desktop {
             );
         }
 
-        let dx =
-            (1. - ease) * (design::dock_x(w, self.dock_slot(id)) - 0.14 * (area.x + area.w * 0.5));
-        let dy = (1. - ease) * (h - 35. - 0.14 * (area.y + area.h * 0.5));
+        let initial = 0.24;
+        let dx = design::dock_x(w, self.dock_slot(id)) - initial * (area.x + area.w * 0.5);
+        let dy = h - 35. - initial * (area.y + area.h * 0.5);
         (
-            0.14 + 0.86 * ease,
-            dx,
-            dy - 56. * ease * (1. - ease),
-            ease.sqrt(),
+            initial + (1. - initial) * ease,
+            (1. - ease) * dx,
+            (1. - ease) * (dy - 40. * ease),
+            ease,
         )
     }
     pub(super) fn panel_hits(&mut self) {
-        if self.menu != 5 {
+        let id = if self.menu == 5 {
+            N
+        } else if self.menu != 0 && self.menu == self.motion.popup {
+            POPUP
+        } else {
             return;
-        }
-        let (scale, dx, dy, _) = self.transform_for(N);
-        if let Some(layer) = self.scene.layers.iter().find(|l| l.id == N) {
+        };
+        let (scale, dx, dy, _) = self.transform_for(id);
+        if let Some(layer) = self.scene.layers.iter().find(|l| l.id == id) {
             self.hits.extend(layer.hits.iter().copied().map(|mut hit| {
                 let a = hit.area;
                 hit.area = r(dx + a.x * scale, dy + a.y * scale, a.w * scale, a.h * scale);
@@ -197,6 +244,7 @@ impl Desktop {
         if self.scene.layers.is_empty()
             || self.wm.dragging()
             || self.wm.split()
+            || self.scene.layers.iter().any(|l| l.id == POPUP)
             || self.focus.is_some()
             || self.pressed.is_some()
             || self.scene.layers.iter().any(|l| {
@@ -242,6 +290,12 @@ impl Desktop {
         }
         for layer in &self.scene.layers {
             let id = layer.id;
+            if id == POPUP {
+                if self.motion.popup_phase == 0. || self.motion.popup_phase == 1. {
+                    return false;
+                }
+                continue;
+            }
             let phase = if id == N {
                 self.motion.panel
             } else {
@@ -254,7 +308,7 @@ impl Desktop {
                 return false;
             }
         }
-        if self.menu == 5 && self.scene.layers.iter().any(|l| l.id == N) {
+        if self.scene.layers.iter().any(|l| l.id >= N) {
             self.hits.truncate(self.scene.base_hits);
             self.panel_hits();
             self.refresh_controls();
@@ -358,14 +412,49 @@ mod tests {
         os.wm.size(1200., 800.);
         os.launch(TERM);
         os.wm.tick(1.);
-        os.reveal[TERM] = 0.5;
+        os.reveal[TERM] = 1.;
         os.wm.hide(TERM, false);
+        os.tick_windows(100.);
         let minimized = os.transform_for(TERM);
+        os.reveal[TERM] = 1.;
         os.wm.hide(TERM, true);
+        os.tick_windows(100.);
         let closed = os.transform_for(TERM);
         assert!(closed.0 > minimized.0 && closed.2 < minimized.2);
-        os.reveal[TERM] = 1.;
+        os.wm.show(TERM);
+        os.tick_windows(0.);
+        assert_eq!(os.transform_for(TERM), closed);
+        os.tick_windows(100.);
         assert_eq!(os.transform_for(TERM), (1., 0., 0., 1.));
+    }
+    #[test]
+    fn popup_reuses_surface_and_closing_disables_input() {
+        let mut os = Desktop::new("/", &[], false);
+        os.resize(800., 700., 1.);
+        os.menu = 2;
+        os.boot = false;
+        os.frame(0.);
+        let generation = os.surface_generation();
+        let track_y = |os: &Desktop| {
+            os.hits
+                .iter()
+                .find(|h| h.op == Op::Brightness)
+                .map(|h| h.area.y)
+        };
+        let y = track_y(&os).unwrap();
+        os.frame(33.);
+        assert_eq!(os.surface_generation(), generation);
+        assert!(track_y(&os).unwrap() < y);
+        os.menu = 0;
+        os.invalidate();
+        os.frame(49.);
+        assert!(track_y(&os).is_none());
+        assert!(!os.surfaces().is_empty());
+        for i in 4..20 {
+            os.frame(i as f64 * 17.);
+        }
+        assert!(os.surfaces().is_empty());
+        assert!(!os.pending());
     }
     #[test]
     fn closing_reuses_dashboard_until_settled() {

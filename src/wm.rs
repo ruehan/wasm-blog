@@ -492,7 +492,7 @@ impl Manager {
             } else {
                 (prev + f).min(1.)
             };
-            let remaining = |p: f32| (1. - p).powi(2) * (1. + 2. * p);
+            let remaining = |p: f32| crate::design::ease(1. - p);
             let factor = if *phase == 1. {
                 1.
             } else {

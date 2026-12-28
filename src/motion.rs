@@ -12,7 +12,9 @@ pub(super) struct Motion {
     pub preview: Option<preview::Preview>,
     pub pointer: Option<(f32, f32)>,
     pub panel: f32,
-    pub quick: f32,
+    pub popup: u8,
+    pub popup_phase: f32,
+    pub closing: [bool; N],
     pub slide: f32,
     pub drag: Option<(f32, f32)>,
     pub bookmark: Option<(usize, f32)>,
@@ -91,16 +93,43 @@ impl Desktop {
         }
         changed
     }
+    pub(super) fn tick_windows(&mut self, dt: f32) {
+        for i in 0..N {
+            // Preserve the path on reversal until the window reaches an endpoint.
+            if self.reveal[i] == 0. || self.reveal[i] == 1. {
+                self.motion.closing[i] = self.wm.windows[i].state == State::Closed;
+            }
+            self.animating |= design::transition(
+                &mut self.reveal[i],
+                self.wm.visible(i),
+                if self.wm.motion {
+                    dt
+                } else {
+                    design::WINDOW_MS
+                },
+            );
+        }
+    }
     pub(super) fn tick_shell(&mut self, dt: f32) {
         let visible = self.menu == 5;
-        let ms = if self.wm.motion { dt } else { 200. };
+        let ms = if self.wm.motion {
+            dt
+        } else {
+            design::WINDOW_MS
+        };
         let m = &mut self.motion;
         self.animating |= transition(&mut m.panel, visible, ms);
-        if self.menu == 2 {
-            self.animating |= transition(&mut m.quick, true, ms);
-        } else {
-            m.quick = 0.;
+        let popup_open = matches!(self.menu, 1..=4 | notifications::MENU);
+        if popup_open && self.menu != m.popup {
+            m.popup = self.menu;
+            m.popup_phase = 0.;
         }
+        self.animating |=
+            design::timed_transition(&mut m.popup_phase, popup_open, ms, design::POPUP_MS);
+        if m.popup_phase == 0. {
+            m.popup = 0;
+        }
+
         if m.slide != 0.
             && self
                 .reveal
@@ -209,6 +238,25 @@ mod tests {
         os.motion.hover_level = 0.;
         os.wm.motion = false;
         assert_eq!(os.hover_strength(Op::Dark, b), 1.);
+    }
+    #[test]
+    fn popup_reverses_and_respects_reduced_motion() {
+        let mut os = Desktop::new("/", &[], false);
+        os.menu = 2;
+        os.tick_shell(75.);
+        assert_eq!(os.motion.popup_phase, 0.5);
+        os.menu = 0;
+        os.tick_shell(37.5);
+        assert_eq!(os.motion.popup_phase, 0.25);
+        os.menu = 2;
+        os.tick_shell(37.5);
+        assert_eq!(os.motion.popup_phase, 0.5);
+        os.wm.motion = false;
+        os.tick_shell(1.);
+        assert_eq!(os.motion.popup_phase, 1.);
+        os.menu = 0;
+        os.tick_shell(1.);
+        assert_eq!(os.motion.popup, 0);
     }
     #[test]
     fn only_horizontal_swipes_turn_pages() {

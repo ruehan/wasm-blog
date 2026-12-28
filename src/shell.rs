@@ -40,66 +40,67 @@ impl Desktop {
             self.file_info(t);
             return;
         }
-        if self.menu == 0 || open {
-            return;
+        match self.motion.popup {
+            notifications::MENU => self.notification_panel(t),
+            1 => self.launcher(t),
+            2 => self.quick_panel(t),
+            3 => {
+                let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 422.));
+                self.popup_surface(r(x, y, 235., 414.), t, Self::paint_context);
+            }
+            4 => self.popup_surface(
+                r((w - 286.) / 2., (h - 284.) / 2., 286., 284.),
+                t,
+                Self::paint_calendar,
+            ),
+            _ => {}
         }
-        if self.menu == notifications::MENU {
-            self.notification_panel(t);
-            return;
-        }
-        if self.menu == 1 {
-            self.launcher(t);
-            return;
-        }
-        if self.menu == 4 {
-            let a = r((w - 286.) / 2., (h - 284.) / 2., 286., 284.);
-            self.frosted(a, CARD_RADIUS, t);
-            let (year, month, day, weekday) = self.calendar;
+    }
+    fn paint_calendar(&mut self, a: Rect, t: Theme) {
+        self.frosted(a, CARD_RADIUS, t);
+        let (year, month, day, weekday) = self.calendar;
+        self.canvas.center(
+            r(a.x, a.y + 7., a.w, 43.),
+            &format!("{year}년 {month}월"),
+            17.,
+            t.ink,
+            true,
+        );
+        let start = (weekday + 7 - (day as usize - 1) % 7) % 7;
+        for (i, name) in ["일", "월", "화", "수", "목", "금", "토"]
+            .iter()
+            .enumerate()
+        {
             self.canvas.center(
-                r(a.x, a.y + 7., a.w, 43.),
-                &format!("{year}년 {month}월"),
-                17.,
-                t.ink,
+                r(a.x + 17. + 36. * i as f32, a.y + 51., 36., 22.),
+                name,
+                12.,
+                t.muted,
                 true,
             );
-            let start = (weekday + 7 - (day as usize - 1) % 7) % 7;
-            for (i, name) in ["일", "월", "화", "수", "목", "금", "토"]
-                .iter()
-                .enumerate()
-            {
-                self.canvas.center(
-                    r(a.x + 17. + 36. * i as f32, a.y + 51., 36., 22.),
-                    name,
-                    12.,
-                    t.muted,
-                    true,
-                );
-            }
-            for d in 1..=crate::widgets::days(year, month) {
-                let pos = start + d as usize - 1;
-                let b = r(
-                    a.x + 17. + (pos % 7) as f32 * 36.,
-                    a.y + 77. + (pos / 7) as f32 * 32.,
-                    36.,
-                    32.,
-                );
-                if d == day as i32 {
-                    self.canvas.circle(b.x + 18., b.y + 16., 14., 0x7657f2);
-                }
-                self.canvas.center(
-                    b,
-                    &d.to_string(),
-                    13.,
-                    if d == day as i32 { WHITE } else { t.ink },
-                    true,
-                );
-            }
-            return;
         }
-        if self.menu == 2 {
-            self.quick_panel(t);
-            return;
+        for d in 1..=crate::widgets::days(year, month) {
+            let pos = start + d as usize - 1;
+            let b = r(
+                a.x + 17. + (pos % 7) as f32 * 36.,
+                a.y + 77. + (pos / 7) as f32 * 32.,
+                36.,
+                32.,
+            );
+            if d == day as i32 {
+                self.canvas.circle(b.x + 18., b.y + 16., 14., 0x7657f2);
+            }
+            self.canvas.center(
+                b,
+                &d.to_string(),
+                13.,
+                if d == day as i32 { WHITE } else { t.ink },
+                true,
+            );
         }
+    }
+    fn paint_context(&mut self, panel: Rect, t: Theme) {
+        let (x, y) = (panel.x, panel.y);
         let entries = [
             (Op::Widget(desk::Action::Edit), "바탕화면 위젯 편집"),
             (
@@ -115,8 +116,7 @@ impl Desktop {
             (Op::Wallpaper, "배경화면 변경"),
             (Op::Launch(PREFS), "시스템 설정"),
         ];
-        let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 422.));
-        self.frosted(r(x, y, 235., 414.), CARD_RADIUS, t);
+        self.frosted(panel, CARD_RADIUS, t);
         for (idx, (op, title)) in entries.into_iter().enumerate() {
             let a = r(x + 8., y + 7. + idx as f32 * 40., 219., 39.);
             if self.hot(op) {

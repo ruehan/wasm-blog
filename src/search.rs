@@ -364,6 +364,10 @@ impl Desktop {
             w,
             h,
         );
+        self.popup_surface(panel, t, Self::paint_launcher);
+    }
+    fn paint_launcher(&mut self, panel: Rect, t: Theme) {
+        let (w, h) = (panel.w, panel.h);
         self.frosted(panel, WINDOW_RADIUS, t);
         self.canvas.alpha(panel, 24., t.bg, 135);
         self.add(None, panel, Op::Body, "");

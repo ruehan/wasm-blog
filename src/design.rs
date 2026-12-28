@@ -111,10 +111,19 @@ pub fn animate(value: &mut f32, target: f32, step: f32) -> bool {
         true
     }
 }
-/// Advance along a reversible 200 ms timeline independently of frame rate.
+pub const WINDOW_MS: f32 = 200.;
+pub const POPUP_MS: f32 = 150.;
+
+// Keep phase linear for reversals. Apply smoothstep only when sampling a frame.
+pub fn ease(p: f32) -> f32 {
+    p * p * (3. - 2. * p)
+}
 pub fn transition(progress: &mut f32, visible: bool, dt: f32) -> bool {
+    timed_transition(progress, visible, dt, WINDOW_MS)
+}
+pub fn timed_transition(progress: &mut f32, visible: bool, dt: f32, duration: f32) -> bool {
     let direction = if visible { 1. } else { -1. };
-    *progress = (*progress + direction * dt / 200.).clamp(0., 1.);
+    *progress = (*progress + direction * dt / duration).clamp(0., 1.);
     *progress > 0. && *progress < 1.
 }
 

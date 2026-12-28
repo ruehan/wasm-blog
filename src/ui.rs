@@ -125,8 +125,7 @@ impl Desktop {
             if self.wm.windows[i].pos.w <= 0. {
                 continue;
             }
-            let phase = self.reveal[i];
-            let progress = phase * phase * (3. - 2. * phase);
+            let progress = self.reveal[i];
             if self.canvas.gpu.is_some() && progress > 0. {
                 self.gpu_layer(i, self.wm.windows[i].pos.inset(-32.));
                 let start = self.hits.len();

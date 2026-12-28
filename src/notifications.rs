@@ -368,6 +368,10 @@ impl Desktop {
         let height = (h - 100.).min(530.);
         let anchor = w * 0.5;
         let panel = r(anchor - width * 0.5, h - height - 78., width, height);
+        self.popup_surface(panel, t, Self::paint_notification_panel);
+    }
+    fn paint_notification_panel(&mut self, panel: Rect, t: Theme) {
+        let height = panel.h;
         self.frosted(panel, WINDOW_RADIUS, t);
         self.add(None, panel, Op::Body, "");
         let a = panel.inset(14.);

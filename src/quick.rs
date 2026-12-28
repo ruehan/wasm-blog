@@ -75,10 +75,14 @@ impl Desktop {
         let right = w - dock_x(w, 0) + dock_step(w) * 0.68;
         let a = r(
             (right - width).clamp(10., w - width - 10.),
-            h - height - 76. + 14. * (1. - self.motion.quick).powi(2),
+            h - height - 76.,
             width,
             height,
         );
+        self.popup_surface(a, t, Self::paint_quick_panel);
+    }
+    fn paint_quick_panel(&mut self, a: Rect, t: Theme) {
+        let height = a.h;
         self.frosted(a, WINDOW_RADIUS, t);
         self.add(None, a, Op::Body, "");
         let x = a.x + 14.;

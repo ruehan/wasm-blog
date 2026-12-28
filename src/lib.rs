@@ -352,7 +352,7 @@ impl Desktop {
             return true;
         }
         let step = 1. - (-dt / 44.).exp();
-        let layout = self.wm.tick(dt / 220.);
+        let layout = self.wm.tick(dt / design::WINDOW_MS);
         let old_lift = self.lift;
         let reuse = !self.dirty;
         let hover_only = self.scene.hover_only;
@@ -382,16 +382,11 @@ impl Desktop {
             };
             self.animating |= design::animate(&mut self.lift[i], target, rate);
         }
-        for i in 0..N {
-            self.animating |= design::transition(
-                &mut self.reveal[i],
-                self.wm.visible(i),
-                if self.wm.motion { dt } else { 200. },
-            );
-        }
+        self.tick_windows(dt);
         self.dirty = false;
         self.tick_viewer(dt);
         let stable = !feedback
+            && self.motion.popup_phase == 0.
             && !self.preview_visible()
             && !self.gallery.view.full
             && !self.reading.focus

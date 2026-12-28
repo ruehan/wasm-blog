@@ -516,7 +516,7 @@ impl Desktop {
             let mut b = b;
             if !editing {
                 let v = self.desk.conceal;
-                b.x += (w - b.x + 24.) * v * v * (3. - 2. * v);
+                b.x += (w - b.x + 24.) * design::ease(v);
             }
             let k = self.desk.layout.items[i].kind;
             let start = self.hits.len();
