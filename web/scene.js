@@ -72,7 +72,7 @@ fn waves(uv:vec2f,p:vec2f,m:vec4f,e:vec4f)->vec3f {
     }
     case 2u: {
       let q=distanceBox(center-vec2f(0.,4.*e.x),halfSize,m.x);
-      alpha=.22*exp(-max(q,0.)/(9.*e.x))*saturate(d+.5);
+      alpha=.19*exp(-max(q,0.)/(8.*e.x))*saturate(d+.5);
       return vec4f(color*alpha,alpha);
     }
     case 3u: {

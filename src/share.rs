@@ -69,18 +69,45 @@ impl Desktop {
             .find(|(o, _)| *o == op)
             .map(|(_, url)| url.as_str())
     }
+    pub(super) fn copy_section(&mut self, idx: usize) {
+        if let Some(n) = self.notes.headings.iter().position(|(k, _)| *k == idx) {
+            self.share.pending = format!("{}#section-{}", self.posts[self.selected].url, n + 1);
+        }
+    }
     pub(super) fn copy_address(&mut self, id: usize) {
         self.share.pending = self.share_url(id).unwrap_or_default().into();
     }
 }
 #[wasm_bindgen]
 impl Desktop {
+    pub fn visit_section(&mut self, hash: &str) {
+        if self.notes.index || self.wm.front != READER {
+            return;
+        }
+        let Some(n) = hash
+            .strip_prefix("#section-")
+            .and_then(|s| s.parse::<usize>().ok())
+            .and_then(|n| n.checked_sub(1))
+        else {
+            return;
+        };
+        if let Some(post) = self.posts.get(self.selected) {
+            self.notes.highlight = post
+                .blocks
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| matches!(b.style, Style::Heading))
+                .nth(n)
+                .map(|(idx, _)| idx);
+            self.invalidate();
+        }
+    }
     pub fn take_share(&mut self) -> String {
         std::mem::take(&mut self.share.pending)
     }
     pub fn copy_result(&mut self, path: &str, ok: bool) {
         self.share.feedback = (0..N)
-            .find(|&i| self.share_url(i) == Some(path))
+            .find(|&i| self.share_url(i) == Some(path.split('#').next().unwrap_or_default()))
             .map(|i| (i, ok));
         self.invalidate();
     }

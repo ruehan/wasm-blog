@@ -437,36 +437,21 @@ pub(super) fn sleeve(c: &mut Canvas, b: Rect, id: usize) {
 impl Desktop {
     fn mix_button(&mut self, b: Rect, action: Action, label: &'static str, t: Theme) {
         let op = Op::Mix(action);
-        let accent = matches!(action, New | Apply | Save | Add(true));
-        let fill = if self.hot(op) {
-            t.selected
-        } else if accent {
-            t.accent
-        } else {
-            t.head
-        };
-        self.canvas.panel(b, 10., fill);
-        let fg = if self.hot(op) || !accent {
-            t.ink
-        } else if self.dark {
-            t.bg
-        } else {
-            WHITE
-        };
-        self.canvas.center(b, label, 13., fg, true);
+        self.control_face(
+            b,
+            op,
+            label,
+            if matches!(action, New | Apply | Save | Add(true)) {
+                Tone::Primary
+            } else {
+                Tone::Normal
+            },
+            t,
+        );
         self.add(Some(MUSIC), b, op, label);
     }
     pub(super) fn music_window(&mut self, a: Rect, t: Theme) {
-        let pad = if a.w >= 580. { 30. } else { 13. };
-        let top = if a.h < 410. { 54. } else { 72. };
-        let b = r(
-            a.x + pad,
-            a.y + top,
-            a.w - 2. * pad,
-            a.h - top - if a.h < 410. { 8. } else { 20. },
-        );
-        self.canvas
-            .alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 200);
+        let b = app_body(a);
         if self.player.open {
             self.player_window(b, t);
         } else if self.music.form.is_some() {
@@ -717,14 +702,12 @@ impl Desktop {
             self.music.scroll = self.music.limit;
             self.dirty = true;
         }
-        if self.music.limit > 0. {
-            let z = view.h / used;
-            c.panel(
-                r(b.right() - 3., top + self.music.scroll * z, 3., view.h * z),
-                1.5,
-                t.muted,
-            );
-        }
+        c.scroll_rail(
+            r(b.right() - 4., top, 4., view.h),
+            self.music.scroll,
+            self.music.limit,
+            t,
+        );
     }
     fn music_editor(&mut self, b: Rect, t: Theme) {
         let h = if b.h < 300. { 31. } else { 38. };
@@ -861,9 +844,7 @@ impl Desktop {
             if active {
                 shown.insert(f.cursor, '|');
             }
-            self.canvas
-                .panel(area, 11., if active { t.accent } else { t.line });
-            self.canvas.panel(area.inset(1.), 10., t.bg);
+            self.canvas.field_face(area, active, t);
             let body = area.inset(9.);
             let height = if active {
                 self.canvas

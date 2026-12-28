@@ -17,6 +17,29 @@ node server.mjs
 
 [홈](http://127.0.0.1:4173/) 또는 [두 번째 글](http://127.0.0.1:4173/posts/walk/)을 연다. 포트를 바꾸려면 `node server.mjs 8080`처럼 지정한다. 서버 모듈에 브라우저 파일이 포함되므로 코드 변경 후에는 빌드와 서버 시작을 다시 한다.
 
+## 읽기와 공유
+
+목차에서 제목은 해당 절로 이동하고 오른쪽 `#`은 절 주소를 복사한다. 예를 들어 [두 번째 절](/posts/pixels/#section-2)은 본문의 두 번째 소제목을 가리킨다. 소제목 순서를 바꾸면 같은 링크가 다른 내용을 가리킬 수 있다.
+
+읽기 설정에서 일반 읽기 페이지를 열 수 있다. [글 모음](/read/)과 [개별 글](/read/posts/pixels/)은 Wasm 게이트웨이가 요청 시 HTML로 만들어 브라우저에서 스크립트 없이도 읽을 수 있다. 일반 읽기 페이지의 대표 주소는 데스크톱 글 경로다. [사이트맵](/sitemap.xml)과 RSS에는 공개 콘텐츠만 들어간다.
+
+## 갈피 스튜디오
+
+로컬 작성 도구는 기본적으로 꺼져 있다. 아래처럼 실행하고 [스튜디오](http://127.0.0.1:4173/studio/)를 연다. 공개 서버에 이 포트를 프록시하지 않는다. 서버는 루프백 주소로만 열리며 작성자 계정이나 원격 발행 API를 제공하지 않는다.
+
+```sh
+GALPI_STUDIO=1 node server.mjs 4173
+```
+
+- 개발 노트는 Markdown, 앨범은 경로와 제목 및 설명을 담은 텍스트, 음악은 큐레이션 JSON으로 작성한다. 브라우저의 기본 편집기를 사용하고 Rust/Wasm에서 유효성 검사와 미리보기를 처리한다.
+- 개발 노트와 앨범에는 8MB 이하 PNG를 끌어 놓을 수 있다. 첨부 파일과 원문은 브라우저 IndexedDB에 종류별 초안 한 건씩 저장한다. 포트나 브라우저를 바꾸면 별도 저장소로 열린다.
+- 파일 이름에는 확장자를 빼고 영문 소문자, 숫자, 하이픈을 사용한다. **로컬 발행**에서 프로젝트의 `content` 폴더를 선택하면 해당 종류의 하위 폴더와 `images`에 새 파일을 추가한다. 기존 파일은 덮어쓰지 않는다. 사이트를 새로고침하면 반영된다. Git 커밋과 외부 배포는 별도다.
+- 폴더 선택을 지원하지 않는 브라우저에서는 **내보내기**로 원문과 사진을 내려받는다. 첨부 사진이 있으면 여러 파일 다운로드를 허용하고 파일 이름을 유지한다.
+
+## 오프라인 열람
+
+HTTPS 또는 로컬 서버에서 한 번 접속해 서비스 워커가 설치되면 데스크톱과 공개 콘텐츠를 오프라인에서도 열 수 있다. 일반 읽기 페이지와 해당 이미지는 방문해서 받아 둔 항목만 지원한다. 온라인 재접속 시 `/volume-index`를 비교하고 변경된 파일만 받아 전체 묶음이 준비되면 교체한다. 브라우저에서 지원하면 앱으로 설치할 수 있다. 스튜디오와 외부 링크는 캐시에 포함하지 않는다.
+
 ## 커널과 앱 실행
 
 [커널](src/kernel.rs)은 클라이언트 Wasm 안에서 wasmi를 실행한다. [빌드 스크립트](build.rs)가 [파일](apps/files.rs), [개발 노트](apps/reader.rs), [터미널](apps/terminal.rs), [작업 관리자](apps/monitor.rs), [시스템 설정](apps/settings.rs), [갤러리](apps/gallery.rs), [음악 큐레이션](apps/music.rs), [프로필](apps/profile.rs), [포트폴리오](apps/projects.rs), [타임라인](apps/timeline.rs)을 별도 Wasm 파일로 컴파일한 뒤 클라이언트에 포함한다. 네이티브 테스트에도 `wasm32-unknown-unknown` 타깃이 필요하다.
@@ -302,8 +325,8 @@ open ridges.md
 
 ```sh
 cargo fmt --check
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked --all-targets --features gateway
+cargo clippy --all-targets --features gateway --locked -- -D warnings
 ```
 
 글꼴은 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)에서 현대 한글 11,172자와 라틴 문자, 기호를 추려 Galpi Sans로 이름을 바꿨다. [SIL Open Font License](assets/FONT-LICENSE.txt)를 따른다. 해당 범위 밖의 문자는 `assets/subset.py`에 범위를 추가하고 fonttools가 설치된 Python으로 프로젝트 루트에서 `python3 assets/subset.py /path/to/pretendard/dist/web/static/woff` 실행 후 다시 빌드한다.

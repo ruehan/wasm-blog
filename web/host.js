@@ -53,6 +53,7 @@ const os = new Desktop(
   new Uint8Array(volume),
   reduced.matches,
 );
+os.visit_section(location.hash);
 os.webgpu_api(Boolean(navigator.gpu));
 let cpu = canvas.getContext("2d", { alpha: false }),
   gpu = null,
@@ -478,7 +479,8 @@ root.onpointerdown = (e) => {
       }, 550),
     };
   }
-  os.pointer(0, ...p);
+  if (e.pointerType === "touch") os.touch(0, ...p);
+  else os.pointer(0, ...p);
   root.style.cursor = os.cursor(...p);
   wake();
 };
@@ -506,7 +508,10 @@ root.onpointerup = (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   const p = point(e);
   cancelHold();
-  if (!held) os.pointer(2, ...p);
+  if (!held) {
+    if (e.pointerType === "touch") os.touch(2, ...p);
+    else os.pointer(2, ...p);
+  }
   held = false;
   root.style.cursor = os.cursor(...p);
   syncKeyboard();
@@ -552,6 +557,7 @@ window.onkeydown = (e) => {
 };
 window.onpopstate = () => {
   os.navigate(location.pathname);
+  os.visit_section(location.hash);
   last = os.address();
   wake();
 };
@@ -586,3 +592,7 @@ window.addEventListener("pagehide", saveSession);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) saveSession();
 });
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}

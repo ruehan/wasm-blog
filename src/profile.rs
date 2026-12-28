@@ -145,7 +145,7 @@ impl Desktop {
     }
     pub(super) fn profile_window(&mut self, a: Rect, t: Theme) {
         let small = a.h < 420.;
-        let pad = if a.w < 490. || small { 14. } else { 28. };
+        let pad = app_padding(a);
         let w = (a.w - 2. * pad).min(840.);
         let x = a.x + (a.w - w) * 0.5;
         let y = a.y + 46. + pad;
@@ -160,7 +160,6 @@ impl Desktop {
         let p = &self.profile;
         let d = &p.data;
         let c = &mut self.canvas;
-        c.alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 198);
         widgets::cover(c, &self.photos[1], banner, 16.);
         c.alpha(banner, 16., 0x071c39, 112);
         let s = if small {
@@ -327,19 +326,12 @@ impl Desktop {
             self.profile.offset = self.profile.limit;
             self.dirty = true;
         }
-        if self.profile.limit > 0. {
-            let ratio = view.h / used;
-            c.panel(
-                r(
-                    view.right() + 7.,
-                    top + self.profile.offset * ratio,
-                    3.,
-                    view.h * ratio,
-                ),
-                1.5,
-                t.muted,
-            );
-        }
+        c.scroll_rail(
+            r(view.right() + 7., top, 4., view.h),
+            self.profile.offset,
+            self.profile.limit,
+            t,
+        );
     }
 }
 

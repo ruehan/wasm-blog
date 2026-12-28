@@ -310,23 +310,23 @@ impl Desktop {
 
 impl Desktop {
     pub(super) fn gallery_button(&mut self, b: Rect, op: Op, label: &'static str, t: Theme) {
-        let active = self.hot(op) || op == Op::CaptionSave || op == Op::Info && self.gallery.info;
-        self.canvas
-            .panel(b, 11., if active { t.selected } else { t.head });
-        self.canvas
-            .center(b, label, 13., if active { t.accent } else { t.ink }, true);
+        self.control_face(
+            b,
+            op,
+            label,
+            if op == Op::CaptionSave {
+                Tone::Primary
+            } else if op == Op::Info && self.gallery.info {
+                Tone::Selected
+            } else {
+                Tone::Normal
+            },
+            t,
+        );
         self.add(Some(GALLERY), b, op, label);
     }
     pub(super) fn gallery_window(&mut self, a: Rect, t: Theme) {
-        let pad = if a.w < 560. { 14. } else { 30. };
-        let b = r(
-            a.x + pad,
-            a.y + if a.h < 410. { 57. } else { 71. },
-            a.w - pad * 2.,
-            a.h - if a.h < 410. { 68. } else { 93. },
-        );
-        self.canvas
-            .alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 196);
+        let b = app_body(a);
         if self.gallery.draft.is_some() {
             let w = b.w.min(510.);
             let x = b.x + (b.w - w) / 2.;

@@ -119,16 +119,7 @@ fn catalog(data: &[u8]) -> Vec<Page> {
     out.sort_by(|a, b| b.date.cmp(&a.date));
     out
 }
-fn escape(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-        .collect::<String>()
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
-}
+use crate::article::{escape, render};
 fn rss(pages: &[Page], origin: &str) -> String {
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>갈피 OS</title><link>{origin}/timeline/</link><description>갈피의 최신 활동</description><language>ko</language>"#
@@ -155,7 +146,65 @@ fn rss(pages: &[Page], origin: &str) -> String {
     xml
 }
 pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)> {
+    if let Some(key) = path.strip_prefix("/media") {
+        let (_, bytes) =
+            routes::files(data).find(|(p, _)| p.ends_with(".png") && routes::url(p) == key)?;
+        return Some((bytes.to_vec(), 5));
+    }
     let pages = catalog(data);
+    if path == "/sitemap.xml" {
+        let mut xml = String::from(
+            r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
+        );
+        for url in [
+            "/",
+            "/dev/",
+            "/profile/",
+            "/timeline/",
+            "/gallery/",
+            "/music/",
+            "/projects/",
+            "/read/",
+        ]
+        .into_iter()
+        .chain(pages.iter().map(|p| p.url.as_str()))
+        {
+            write!(xml, "<url><loc>{origin}{}</loc></url>", escape(url)).unwrap();
+        }
+        xml.push_str("</urlset>");
+        return Some((xml.into_bytes(), 6));
+    }
+    let reader = |head: &str, body: &str| {
+        (
+            include_str!("../web/read.html")
+                .replace("<!--head-->", head)
+                .replace("<!--body-->", body)
+                .into_bytes(),
+            0,
+        )
+    };
+    if path == "/read/" {
+        let mut list =
+            String::from(r#"<nav>갈피<a href="/">데스크톱 열기</a></nav><main><h1>글 모음</h1>"#);
+        for p in pages.iter().filter(|p| p.kind == "글") {
+            write!(
+                list,
+                r#"<p><small>{}</small><br><a href="/read{}">{}</a></p>"#,
+                p.date,
+                p.url,
+                escape(&p.title)
+            )
+            .unwrap();
+        }
+        list.push_str("</main>");
+        return Some(reader("<title>글 모음 · 갈피</title>", &list));
+    }
+    let plain = path.starts_with("/read/");
+    let path = if plain {
+        path.strip_prefix("/read")?
+    } else {
+        path
+    };
     if path == "/feed.xml" {
         return Some((rss(&pages, origin).into_bytes(), 4));
     }
@@ -179,12 +228,25 @@ pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)>
 <meta property="og:image" content="{origin}/preview{path}card.png">
 <meta name="twitter:card" content="summary_large_image">"#
     );
-    Some((
-        include_str!("../web/index.html")
-            .replace("<title>갈피 OS</title>", &head)
-            .into_bytes(),
-        0,
-    ))
+    let mut shell = include_str!("../web/index.html").replace("<title>갈피 OS</title>", &head);
+    if p.kind == "글" {
+        let (file, raw) =
+            routes::files(data).find(|(f, _)| routes::address(f).as_deref() == Some(path))?;
+        let body = render(file, &String::from_utf8_lossy(raw));
+        if plain {
+            return Some(reader(
+                &head,
+                &format!(
+                    r#"<nav><a href="/read/">갈피 · 글 모음</a><a href="{path}">데스크톱에서 열기 ↗</a></nav><main><small>{}</small><article>{body}</article></main>"#,
+                    p.date
+                ),
+            ));
+        }
+        shell=shell.replace("<!--article-->",&format!(r#"<noscript><style>body{{overflow:auto}}main{{display:none}}article{{max-width:42rem;margin:auto;padding:1rem;line-height:1.8;overflow-wrap:anywhere}}img{{max-width:100%}}pre{{overflow:auto}}</style><article><a href="/read{path}">읽기 전용 페이지</a>{body}</article></noscript>"#));
+    } else if plain {
+        return None;
+    }
+    Some((shell.into_bytes(), 0))
 }
 
 // Build title cards from the bundled typeface. No host fonts or remote assets.
@@ -298,6 +360,11 @@ mod tests {
         let html = String::from_utf8(load("/posts/a/")).unwrap();
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("https://example.org/preview/posts/a/card.png"));
+        let plain = String::from_utf8(load("/read/posts/a/")).unwrap();
+        assert!(plain.contains("<h1>A &amp; B</h1>") && !plain.contains("<script"));
+        let map = String::from_utf8(load("/sitemap.xml")).unwrap();
+        assert!(map.contains("<loc>https://example.org/posts/a/</loc>"));
+        assert!(map.matches("<loc>https://example.org/posts/a/").count() == 1);
         assert!(load("/preview/posts/a/card.png").starts_with(b"\x89PNG"));
         assert!(response(&data, "/posts/missing/", "").is_none());
     }

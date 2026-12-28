@@ -186,19 +186,16 @@ impl Desktop {
         t: Theme,
     ) {
         let op = Op::Personal(a);
-        let hot = selected || self.hot(op);
-        self.canvas.alpha(
+        self.control_face(
             b,
-            10.,
-            if hot { t.selected } else { t.bg },
-            if hot { 220 } else { 153 },
-        );
-        self.canvas.center(
-            b,
+            op,
             name,
-            if b.w < 70. { 11. } else { 13. },
-            if hot { t.accent } else { t.ink },
-            true,
+            if selected {
+                Tone::Selected
+            } else {
+                Tone::Normal
+            },
+            t,
         );
         self.add(Some(PREFS), b, op, name);
     }

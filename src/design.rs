@@ -135,3 +135,97 @@ mod tests {
         assert_eq!(v, 0.);
     }
 }
+
+use crate::{
+    Canvas, Desktop,
+    wm::{Rect, r},
+};
+pub fn app_padding(a: Rect) -> f32 {
+    if a.w < 600. || a.h < 410. { 14. } else { 26. }
+}
+pub fn app_body(a: Rect) -> Rect {
+    let pad = app_padding(a);
+    let top = if a.h < 410. { 56. } else { 46. + pad };
+    r(
+        a.x + pad,
+        a.y + top,
+        a.w - 2. * pad,
+        a.h - top - if a.h < 410. { 10. } else { pad.min(20.) },
+    )
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tone {
+    Normal,
+    Selected,
+    Primary,
+}
+impl Desktop {
+    pub(super) fn control_face(&mut self, b: Rect, op: Op, label: &str, tone: Tone, t: Theme) {
+        let down = self.pressed == Some(op);
+        let hot = self.hot(op);
+        let a = if down { b.inset(1.) } else { b };
+        let rad = RADIUS.min(a.h / 2.);
+        let primary = tone == Tone::Primary;
+        let (bg, fg) = if primary {
+            (t.accent, if self.dark { t.bg } else { WHITE })
+        } else if down || tone == Tone::Selected {
+            (t.selected, t.ink)
+        } else if hot {
+            (t.hover, t.accent)
+        } else {
+            (t.bg, t.ink)
+        };
+        let c = &mut self.canvas;
+        if !down {
+            c.alpha(
+                r(a.x, a.y + 1., a.w, a.h),
+                rad,
+                0x102e45,
+                if self.dark { 70 } else { 28 },
+            );
+        }
+        c.alpha(
+            a,
+            rad,
+            if hot || down { t.accent } else { t.line },
+            if hot || down { 170 } else { 112 },
+        );
+        c.alpha(
+            a.inset(0.85),
+            rad - 0.85,
+            bg,
+            if primary || hot { 255 } else { 221 },
+        );
+        if !down {
+            c.reflection(a, rad, self.dark || primary);
+        }
+        let size = if a.w < 72. && label.chars().count() >= 5 {
+            11.
+        } else if a.w < 52. && label.chars().count() >= 3 {
+            12.
+        } else {
+            SMALL
+        };
+        c.center(a, label, size, fg, true);
+    }
+}
+impl Canvas {
+    pub(super) fn field_face(&mut self, b: Rect, focused: bool, t: Theme) {
+        if focused {
+            self.alpha(b.inset(-2.), RADIUS + 2., t.accent, 38);
+        }
+        self.panel(b, RADIUS, if focused { t.accent } else { t.line });
+        self.panel(b.inset(1.), RADIUS - 1., t.bg);
+    }
+    pub(super) fn scroll_rail(&mut self, track: Rect, offset: f32, limit: f32, t: Theme) {
+        if limit <= 0. || track.h <= 0. {
+            return;
+        }
+        let h = (track.h * track.h / (track.h + limit))
+            .max(28.)
+            .min(track.h);
+        let y = track.y + (track.h - h) * (offset / limit).clamp(0., 1.);
+        self.alpha(track, 2., t.line, 110);
+        self.alpha(r(track.x, y, track.w, h), 2., t.muted, 174);
+    }
+}

@@ -141,9 +141,7 @@ impl Desktop {
         t: Theme,
     ) {
         let op = Op::Player(a);
-        self.canvas
-            .alpha(b, 10., if self.hot(op) { t.selected } else { t.head }, 220);
-        self.canvas.center(b, name, 12., t.ink, true);
+        self.control_face(b, op, name, Tone::Normal, t);
         self.add(id, b, op, name);
     }
     fn transport(&mut self, id: Option<usize>, b: Rect, t: Theme) {

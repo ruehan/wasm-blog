@@ -174,10 +174,7 @@ impl Desktop {
         self.add(Some(READER), topic, Op::Topics, "주제 선택");
         let field = r(topic.right() + 9., a.y, a.w - w - 9., a.h);
         let editing = self.note_input();
-        self.canvas
-            .panel(field, 11., if editing { t.accent } else { t.line });
-        self.canvas
-            .panel(r(field.x + 1., a.y + 1., field.w - 2., a.h - 2.), 10., t.bg);
+        self.canvas.field_face(field, editing, t);
         let x = field.x + 17.;
         self.canvas.circle(x, y - 1., 6., t.muted);
         self.canvas.circle(x, y - 1., 4.5, t.bg);
@@ -307,7 +304,7 @@ impl Desktop {
                 );
             } else {
                 self.canvas.title_line(
-                    r(b.x + 11., b.y, b.w - 20., b.h),
+                    r(b.x + 11., b.y, b.w - 54., b.h),
                     &name,
                     13.,
                     if active { t.accent } else { t.ink },
@@ -316,7 +313,11 @@ impl Desktop {
             }
             self.add(
                 Some(READER),
-                b,
+                if self.notes.index {
+                    b
+                } else {
+                    r(b.x, b.y, b.w - 38., b.h)
+                },
                 op,
                 if self.notes.index {
                     "모든 주제"
@@ -324,6 +325,19 @@ impl Desktop {
                     "처음부터 읽기"
                 },
             );
+            if !self.notes.index {
+                let area = r(b.right() - 38., b.y, 38., b.h);
+                let (action, title, symbol) = if let Op::Jump(Some(i)) = op {
+                    (Op::Section(i), "절 링크 복사", "#")
+                } else {
+                    (Op::PlainArticle, "일반 읽기 페이지", "↗")
+                };
+                if self.hot(action) {
+                    self.canvas.panel(area.inset(2.), 9., t.hover);
+                }
+                self.canvas.center(area, symbol, 15., t.accent, true);
+                self.add(Some(READER), area, action, title);
+            }
         }
         if pages > 1 {
             for (p, x, name) in [
@@ -426,6 +440,11 @@ mod tests {
                 name: "",
             })
         };
+        choose(&mut app, Op::Section(idx));
+        let url = app.take_share();
+        assert_eq!(url, "/a/#section-2");
+        app.visit_section("#section-2");
+        assert_eq!(app.notes.highlight, Some(idx));
         choose(&mut app, Op::Outline);
         choose(&mut app, Op::Jump(Some(idx)));
         assert!(!app.notes.choosing);

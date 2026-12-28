@@ -42,24 +42,22 @@ impl Desktop {
         self.invalidate();
     }
     fn project_button(&mut self, b: Rect, op: Op, label: &'static str, t: Theme) {
-        let active = self.hot(op) || matches!(op, Op::ProjectLaunch(_));
-        self.canvas
-            .panel(b, 11., if active { t.selected } else { t.head });
-        self.canvas
-            .center(b, label, 13., if active { t.accent } else { t.ink }, true);
+        self.control_face(
+            b,
+            op,
+            label,
+            if matches!(op, Op::ProjectLaunch(_)) {
+                Tone::Primary
+            } else {
+                Tone::Normal
+            },
+            t,
+        );
         self.add(Some(PROJECTS), b, op, label);
     }
     pub(super) fn projects_window(&mut self, a: Rect, t: Theme) {
         let small = a.h < 390. || a.w < 600.;
-        let pad = if small { 14. } else { 28. };
-        let b = r(
-            a.x + pad,
-            a.y + 46. + pad,
-            a.w - 2. * pad,
-            a.h - 46. - 2. * pad,
-        );
-        self.canvas
-            .alpha(r(a.x, a.y + 46., a.w, a.h - 46.), WINDOW_RADIUS, t.bg, 210);
+        let b = app_body(a);
         if let Some(i) = self.projects.selected {
             return self.project_detail(b, i, t);
         }
@@ -240,14 +238,12 @@ impl Desktop {
             self.projects.offset = self.projects.limit;
             self.dirty = true;
         }
-        if self.projects.limit > 0. {
-            let z = view.h / used;
-            c.panel(
-                r(b.right() - 2., view.y + offset * z, 3., view.h * z),
-                1.5,
-                t.muted,
-            );
-        }
+        c.scroll_rail(
+            r(b.right() - 4., view.y, 4., view.h),
+            offset,
+            self.projects.limit,
+            t,
+        );
     }
 }
 

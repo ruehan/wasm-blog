@@ -97,16 +97,21 @@ impl Desktop {
         t: Theme,
     ) {
         let op = Op::Reading(a);
-        let active = self.hot(op)
-            || a == Options && self.reading.options
-            || a == Focus && self.reading.focus;
-        self.canvas
-            .panel(b, 10., if active { t.selected } else { t.head });
-        self.canvas.center(b, text, 14., t.ink, true);
+        self.control_face(
+            b,
+            op,
+            text,
+            if a == Options && self.reading.options || a == Focus && self.reading.focus {
+                Tone::Selected
+            } else {
+                Tone::Normal
+            },
+            t,
+        );
         self.add(Some(READER), b, op, label);
     }
     pub(super) fn read_options(&mut self, a: Rect, t: Theme) {
-        let b = r(a.right() - a.w.min(288.), a.y, a.w.min(288.), 112.);
+        let b = r(a.right() - a.w.min(288.), a.y, a.w.min(288.), 158.);
         self.add(Some(READER), a, Op::Reading(Options), "");
         self.canvas.shadow(b, 14.);
         self.canvas.panel(b, 14., t.bg);
@@ -145,6 +150,20 @@ impl Desktop {
             );
             self.read_button(r(b.right() - 52., y, 38., 38.), plus, "+", higher, t);
         }
+        let link = r(b.x + 12., b.bottom() - 48., b.w - 24., 38.);
+        self.control_face(
+            link,
+            Op::PlainArticle,
+            "일반 읽기 페이지 ↗",
+            Tone::Normal,
+            t,
+        );
+        self.add(
+            Some(READER),
+            link,
+            Op::PlainArticle,
+            "일반 읽기 페이지 열기",
+        );
     }
 }
 pub(super) fn related(posts: &[Post], i: usize) -> Vec<usize> {

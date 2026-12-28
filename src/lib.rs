@@ -1,3 +1,4 @@
+mod article;
 mod dashboard;
 mod desk;
 mod diagnostics;
@@ -17,6 +18,7 @@ mod projects;
 mod quick;
 mod share;
 mod storage;
+mod studio;
 #[derive(Default)]
 struct Notes {
     index: bool,
@@ -549,6 +551,7 @@ impl Desktop {
             Op::Album(i) => self.gallery.albums[i].title.clone(),
             Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
+            Op::Section(i) => format!("{} 링크 복사", self.posts[self.selected].blocks[i].text),
             Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
             Op::Monitor(action) => action.label(hit.name),
             Op::Pick(i) => self.vfs.files[i].title.clone(),
@@ -622,6 +625,39 @@ impl Desktop {
         self.context = (x, y);
         self.menu = 3;
         self.invalidate();
+    }
+    // Grow tap targets only into unused space within the same window.
+    pub fn touch(&mut self, phase: u8, x: f32, y: f32) {
+        if matches!(phase, 0 | 2)
+            && !self.lock.active
+            && self.menu == 0
+            && let Some(hit) = self.at(x, y)
+            && hit.op == Op::Body
+            && hit.win.is_some()
+            && let Some(b) = self
+                .hits
+                .iter()
+                .rev()
+                .filter(|b| {
+                    b.win == hit.win
+                        && !b.name.is_empty()
+                        && b.area.h <= 44.
+                        && b.area.w <= 180.
+                        && b.area.inset(-5.).has(x, y)
+                })
+                .min_by(|a, b| {
+                    let d = |h: &Hit| {
+                        (x - x.clamp(h.area.x, h.area.right()))
+                            .hypot(y - y.clamp(h.area.y, h.area.bottom()))
+                    };
+                    d(a).total_cmp(&d(b))
+                })
+        {
+            let a = b.area;
+            self.pointer(phase, a.x + a.w / 2., a.y + a.h / 2.);
+        } else {
+            self.pointer(phase, x, y);
+        }
     }
     pub fn pointer(&mut self, phase: u8, x: f32, y: f32) {
         let hit = self.at(x, y);
@@ -1628,6 +1664,8 @@ impl Desktop {
                 self.notes.choosing = false;
                 self.notes.page = 0;
             }
+            Op::Section(i) => self.copy_section(i),
+            Op::PlainArticle => self.link = format!("/read{}", self.posts[self.selected].url),
             Op::Jump(id) => {
                 self.notes.choosing = false;
                 self.notes.highlight = id;

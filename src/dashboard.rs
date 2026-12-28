@@ -269,9 +269,7 @@ impl Desktop {
     }
     fn widget_button(&mut self, b: Rect, a: Action, name: &'static str, t: Theme) {
         let op = Op::Board(a);
-        self.canvas
-            .alpha(b, 10., if self.hot(op) { t.selected } else { t.bg }, 190);
-        self.canvas.center(b, name, 13., t.ink, true);
+        self.control_face(b, op, name, Tone::Normal, t);
         self.add(None, b, op, name);
     }
     pub(super) fn widget_dashboard(&mut self, t: Theme) {
@@ -347,6 +345,15 @@ impl Desktop {
                 );
             }
         } else {
+            if content.w > 620. && self.saved_session.is_empty() {
+                self.canvas.center(
+                    r(x + 110., y, content.w - 312., 35.),
+                    "아래 독에서 앱을 열거나 Ctrl + K로 검색하세요",
+                    13.,
+                    t.muted,
+                    false,
+                );
+            }
             let b = r(right - 190., y, 35., 35.);
             self.canvas.alpha(
                 b,

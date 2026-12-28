@@ -161,6 +161,8 @@ pub enum Op {
     Topic(Option<usize>),
     Outline,
     Jump(Option<usize>),
+    Section(usize),
+    PlainArticle,
     Choices(usize),
     Launch(usize),
     Tile,

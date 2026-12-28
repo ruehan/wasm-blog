@@ -209,14 +209,14 @@ impl Canvas {
         for k in (1..=10).rev() {
             let d = k as f32 * 2.;
             let mut b = a.inset(-d);
-            b.y += d * 0.45;
+            b.y += d * 0.35;
             // Keep the underlying image intact inside translucent windows.
             let mut ring = PathBuilder::new();
             ring.push_path(&rounded(b, rad + d));
             ring.push_path(&rounded(a, rad));
             self.buf.fill_path(
                 &ring.finish().unwrap(),
-                &paint(0x13264d, if k < 4 { 10 } else { 4 }),
+                &paint(0x13264d, if k < 4 { 9 } else { 3 }),
                 FillRule::EvenOdd,
                 self.transform(),
                 None,

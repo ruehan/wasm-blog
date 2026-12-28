@@ -124,19 +124,12 @@ impl Desktop {
     }
     fn timeline_button(&mut self, b: Rect, a: Action, name: &'static str, on: bool, t: Theme) {
         let op = Op::Timeline(a);
-        let active = on || self.hot(op);
-        self.canvas.alpha(
+        self.control_face(
             b,
-            11.,
-            if active { t.selected } else { t.bg },
-            if active { 228 } else { 147 },
-        );
-        self.canvas.center(
-            b,
+            op,
             name,
-            if b.w < 56. { 11. } else { 13. },
-            if active { t.accent } else { t.ink },
-            true,
+            if on { Tone::Selected } else { Tone::Normal },
+            t,
         );
         self.add(Some(TIMELINE), b, op, name);
     }

@@ -296,13 +296,14 @@ impl Desktop {
             if self.dark { 188 } else { 138 },
         );
 
-        if i == FILES || i == READER {
-            c.alpha(
-                frame,
-                WINDOW_RADIUS,
-                t.bg,
-                if i == READER { 160 } else { 74 },
-            );
+        let tint = match i {
+            FILES => 74,
+            READER => 160,
+            GALLERY | MUSIC | PROJECTS | PROFILE => 182,
+            _ => 0,
+        };
+        if tint > 0 {
+            c.alpha(frame, WINDOW_RADIUS, t.bg, tint);
         }
         c.icon(i, x + 28., y + 26., 22.);
         let title = if i == READER && !self.notes.index {
@@ -813,15 +814,12 @@ impl Desktop {
             self.dirty = true;
         }
         if self.limit > 0. {
-            let handle = available * available / used;
-            let offset = (available - handle) * self.scroll[i] / self.limit;
             let track = if sidebar {
                 x + inner + 12.
             } else {
                 a.right() - 11.
             };
-            c.panel(r(track, top, 4., available), 2., t.line);
-            c.panel(r(track, top + offset, 4., handle), 2., t.muted);
+            c.scroll_rail(r(track, top, 4., available), self.scroll[i], self.limit, t);
         }
         c.panel(r(x, footer, inner, 1.), 0., t.line);
         if self.limit > 0. && self.scroll[i] > 0. {

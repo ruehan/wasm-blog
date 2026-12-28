@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>글쓰기 · 갈피</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 20% 115%,#a3ebef,transparent 68%),linear-gradient(120deg,#296b9a,#62a8de 70%,#637bbb);font:14px system-ui;color:#192e44;padding:5vh 4vw}
+main{max-width:1160px;margin:auto;background:#ecf6fadb;border:1px solid #ffffff91;border-radius:26px;padding:18px;box-shadow:0 18px 54px #15305230}
+header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header strong{font-size:19px;margin-right:auto;padding:0 8px}
+button,select,input,.pick{font:inherit;color:inherit;padding:0 14px;height:39px;border:1px solid #bed1e1;border-radius:11px;background:linear-gradient(#fff,#f4f9fd);cursor:pointer}
+input{width:165px;cursor:text}.pick{line-height:37px}button:hover,.pick:hover{border-color:#4897c9}
+#publish{color:white;background:#086fa3;border-color:#09648e}button:disabled{opacity:.55;cursor:default}
+section{margin:18px 0;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+article,textarea{border-radius:16px;background:#ffffffd9;border:1px solid #c9dce7;height:66dvh;min-width:0;overflow:auto;padding:24px;color:#1a3047}
+article{font:16px/1.8 system-ui;overflow-wrap:anywhere}h1,h2{line-height:1.35}h1{margin-top:0;font-size:28px}h2{font-size:21px;margin-top:1.6em}
+textarea{resize:none;font:15px/1.8 ui-monospace,monospace;outline-color:#0879b2}
+img{max-width:100%;border-radius:10px}pre{overflow:auto;background:#17304b;color:white;padding:12px;border-radius:12px}
+footer{color:#465970;padding:0 5px}a{color:#075a85}footer a{margin-left:auto}#status{margin-right:auto}
+@media(max-width:740px){body{padding:8px}main{padding:12px}section{grid-template-columns:1fr}article,textarea{height:37dvh;padding:15px}header strong{width:100%}}
+</style>
+<main><header><strong>갈피 스튜디오</strong>
+<select id="kind" aria-label="콘텐츠 형식"><option value="posts">개발 노트</option><option value="gallery">사진 앨범</option><option value="music">음악 큐레이션</option></select>
+<input id="slug" aria-label="파일 이름" placeholder="파일 이름" maxlength="72">
+<label class="pick" id="pick">사진 추가<input type="file" hidden multiple accept="image/png"></label>
+<button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button></header>
+<section><textarea id="source" aria-label="원문 편집" spellcheck="false" disabled></textarea><article aria-label="미리보기"></article></section>
+<footer><span role="status" id="status">편집기 준비 중…</span><a href="/">데스크톱으로</a></footer></main>
+<script type="module" src="/studio.js"></script></html>

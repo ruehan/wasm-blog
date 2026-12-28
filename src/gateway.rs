@@ -1,4 +1,5 @@
 //! Standalone Wasm HTTP handler for the loopback development transport.
+mod article;
 mod mix;
 mod publish;
 mod routes;
@@ -16,7 +17,7 @@ pub extern "C" fn mount(size: usize) -> *mut u8 {
 pub extern "C" fn needs_volume(n: usize) -> bool {
     request(n, |method, _, url| {
         matches!(method, "GET" | "HEAD")
-            && (matches!(url, "/volume" | "/feed.xml")
+            && (matches!(url, "/volume" | "/feed.xml" | "/sitemap.xml")
                 || url.starts_with("/preview/")
                 || (url != "/" && url.ends_with('/')))
     })
@@ -47,6 +48,11 @@ pub extern "C" fn handle(n: usize) -> u32 {
         }
         let (file, kind): (&[u8], u32) = match url {
             "/galpi.js" => (include_bytes!("../dist/galpi.js"), 1),
+            "/studio/" => (include_bytes!("../web/studio.html"), 0),
+            "/studio.js" => (include_bytes!("../web/studio.js"), 1),
+            "/manifest.webmanifest" => (include_bytes!("../web/manifest.webmanifest"), 7),
+            "/galpi.svg" => (include_bytes!("../web/galpi.svg"), 8),
+            "/sw.js" => (include_bytes!("../web/sw.js"), 1),
             "/scene.js" => (include_bytes!("../web/scene.js"), 1),
             "/host.js" => (include_bytes!("../web/host.js"), 1),
             "/galpi_bg.wasm" => (include_bytes!("../dist/galpi_bg.wasm"), 2),
@@ -56,7 +62,10 @@ pub extern "C" fn handle(n: usize) -> u32 {
             "/" | "/dev/" | "/gallery/" | "/music/" | "/profile/" | "/projects/" | "/timeline/" => {
                 (include_bytes!("../web/index.html"), 0)
             }
-            p if p.ends_with('/') || p == "/feed.xml" || p.starts_with("/preview/") => {
+            p if p.ends_with('/')
+                || matches!(p, "/feed.xml" | "/sitemap.xml")
+                || p.starts_with("/preview/") =>
+            {
                 let Some((bytes, kind)) = VOLUME.with_borrow(|v| publish::response(v, p, origin))
                 else {
                     return (404, &[][..], 0);
