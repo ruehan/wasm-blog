@@ -83,7 +83,7 @@ impl Desktop {
             let side = if narrow || row < 72. { 48. } else { 68. };
             let c = &mut self.canvas;
             let cover = r(x, mid - side / 2., side, side);
-            c.enamel(cover, 14., light, deep);
+            c.enamel(cover, side * ICON_CURVE, light, deep);
             c.center(cover, symbol, side * 0.31, WHITE, true);
             let left = x + side + if narrow { 13. } else { 21. };
             let w = x + width - left - 22.;
@@ -152,16 +152,11 @@ impl Desktop {
     fn note_tools(&mut self, a: Rect, t: Theme) {
         let w = (a.w * 0.4).min(164.);
         let topic = r(a.x, a.y, w, a.h);
+        self.control_surface(topic, Op::Topics, Tone::toggle(self.notes.choosing), t);
         let name = self
             .notes
             .topic
             .map_or("모든 주제", |i| self.posts[i].tag.as_str());
-        let fill = if self.notes.choosing || self.hot(Op::Topics) {
-            t.selected
-        } else {
-            t.head
-        };
-        self.canvas.panel(topic, 11., fill);
         self.canvas
             .title_line(r(a.x + 11., a.y, w - 34., a.h), name, 13., t.ink, true);
         let x = topic.right() - 16.;
@@ -176,10 +171,7 @@ impl Desktop {
         let editing = self.note_input();
         self.canvas.field_face(field, editing, t);
         let x = field.x + 17.;
-        self.canvas.circle(x, y - 1., 6., t.muted);
-        self.canvas.circle(x, y - 1., 4.5, t.bg);
-        self.canvas
-            .line(&[(x + 4., y + 3.), (x + 8., y + 7.)], 1.6, t.muted);
+        self.magnifier(x, y, t.muted);
         let empty = self.notes.query.is_empty();
         let label = if editing {
             format!("{}▏", self.notes.query)

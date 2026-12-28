@@ -269,7 +269,7 @@ impl Desktop {
             ),
             (Op::Inbox, "알림", "알림 센터"),
         ];
-        self.canvas.alpha(bar, 14., t.bg, 128);
+        self.canvas.alpha(bar, RADIUS, t.bg, 165);
         let width = bar.w / items.len() as f32;
         for (i, (op, label, name)) in items.into_iter().enumerate() {
             let b = r(bar.x + i as f32 * width, bar.y, width, bar.h);
@@ -277,11 +277,26 @@ impl Desktop {
                 self.canvas
                     .alpha(r(b.x, b.y + 11., 1., b.h - 22.), 0., t.ink, 44);
             }
-            if self.hot(op) || self.pressed == Some(op) {
-                self.canvas.alpha(b.inset(2.), 12., t.selected, 210);
+            let hot = self.hot_at(op, b) || self.pressed == Some(op);
+            if hot {
+                self.canvas.alpha(b.inset(2.), RADIUS - 1., t.selected, 240);
             }
-            self.canvas
-                .center(b, label, if width < 74. { 12. } else { 13. }, t.ink, true);
+            let ink = if hot { t.accent } else { t.ink };
+            let mut text = b;
+            if width >= 90. {
+                let x = b.x + width / 2. - if label.chars().count() > 2 { 30. } else { 19. };
+                let y = b.y + b.h / 2.;
+                self.shortcut_symbol(op, x, y, ink);
+                text.x += 21.;
+                text.w -= 21.;
+            }
+            self.canvas.center(
+                text,
+                label,
+                if width < 74. { 12. } else { SMALL },
+                ink,
+                true,
+            );
             if op == Op::Inbox {
                 self.notice_badge(r(b.right() - 42., b.y + 5., 35., 35.));
             }
@@ -290,7 +305,7 @@ impl Desktop {
     }
     pub(super) fn widget_dashboard(&mut self, t: Theme) {
         let a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
-        self.frosted(a, 28.);
+        self.frosted(a, WINDOW_RADIUS, t);
         self.add(None, a, Op::Body, "");
         let pad = if a.w >= 860. { 22. } else { 12. };
         let stacked = a.w - 2. * pad < 560.;
@@ -375,29 +390,11 @@ impl Desktop {
             };
             self.dashboard_shortcuts(bar, t);
             let b = r(right - 133., y, 35., 35.);
-            self.canvas.alpha(
-                b,
-                17.,
-                if self.hot(Op::Lock) { t.selected } else { t.bg },
-                165,
-            );
+            self.control_surface(b, Op::Lock, Tone::Normal, t);
             lock::padlock(&mut self.canvas, b.x + 17.5, y + 17., t.ink);
             self.add(None, b, Op::Lock, "화면 잠금");
             let close = r(right - 35., y, 35., 35.);
-            self.canvas.alpha(
-                close,
-                17.,
-                if self.hot(Op::None) { t.selected } else { t.bg },
-                165,
-            );
-            for dy in [-5., 5.] {
-                self.canvas.line(
-                    &[(right - 22.5, y + 17.5 - dy), (right - 12.5, y + 17.5 + dy)],
-                    1.6,
-                    t.ink,
-                );
-            }
-            self.add(None, close, Op::None, "대시보드 닫기");
+            self.close_button(close, Op::None, "대시보드 닫기", t);
         }
         self.widget_button(
             r(right - if editing { 62. } else { 93. }, y, 51., 35.),
@@ -424,13 +421,19 @@ impl Desktop {
                     b,
                     16.,
                     if chosen { t.accent } else { 0x102038 },
-                    if self.hot(op) { 112 } else { 149 },
+                    if chosen {
+                        220
+                    } else if self.hot(op) {
+                        149
+                    } else {
+                        178
+                    },
                 );
                 self.canvas.center(
                     r(b.x, b.y + b.h / 2. - 31., b.w, 26.),
                     NAMES[id],
                     16.,
-                    WHITE,
+                    if chosen { t.on_accent() } else { WHITE },
                     true,
                 );
                 self.add(None, b, op, "위치 선택");
@@ -715,8 +718,12 @@ impl Desktop {
         {
             let cell = r(a.x + (w + 6.) * i as f32, y + 14., w, 38.);
             let active = self.wm.space == i;
-            self.canvas
-                .alpha(cell, 11., if active { t.accent } else { t.bg }, 210);
+            let ink = self.control_surface(
+                cell,
+                Op::Space(i),
+                if active { Tone::Primary } else { Tone::Normal },
+                t,
+            );
             let custom = &self.overview.names[i];
             let label = if custom.is_empty() {
                 (i + 1).to_string()
@@ -727,7 +734,7 @@ impl Desktop {
                 cell.inset(3.),
                 &label,
                 if custom.is_empty() { 14. } else { 12. },
-                if active { WHITE } else { t.ink },
+                ink,
                 true,
             );
             self.add(None, cell, Op::Space(i), name);

@@ -358,14 +358,7 @@ impl Desktop {
     }
     fn desk_button(&mut self, b: Rect, action: Action, label: &'static str, on: bool, t: Theme) {
         let op = Op::Widget(action);
-        let hot = self.hot(op);
-        self.canvas.alpha(
-            b,
-            14.,
-            if on { t.selected } else { t.bg },
-            if hot || on { 235 } else { 155 },
-        );
-        self.canvas.center(b, label, 14., t.ink, true);
+        self.control_face(b, op, label, Tone::toggle(on), t);
         self.add(None, b, op, label);
     }
 
@@ -401,7 +394,7 @@ impl Desktop {
         if pages > 1 {
             let p = self.desk.page;
             let bar = r(w / 2. - 78., 7., 156., 44.);
-            self.frosted(bar, 18.);
+            self.frosted(bar, CARD_RADIUS, t);
             self.canvas
                 .center(bar, &format!("{} / {pages}", p + 1), 13., t.ink, true);
             self.desk_button(
@@ -430,7 +423,7 @@ impl Desktop {
                 self.canvas.panel(b, 21., t.bg);
             }
             if k != 2 {
-                self.frosted(b, 21.);
+                self.frosted(b, WINDOW_RADIUS, t);
                 self.canvas.alpha(b, 21., t.bg, 85);
             }
             let cx = b.x + b.w / 2.;
@@ -555,13 +548,13 @@ impl Desktop {
             item.x = x;
             item.y = y;
             let target = grid.place(&[item])[0].1;
-            self.canvas.alpha(target, 22., t.accent, 170);
+            self.canvas.alpha(target, WINDOW_RADIUS, t.accent, 226);
             self.canvas
-                .center(target, NAMES[item.kind], 16., WHITE, true);
+                .center(target, NAMES[item.kind], 16., t.on_accent(), true);
         }
         let width = (w - 20.).min(392.);
         let bar = r((w - width) / 2., h - 70., width, 60.);
-        self.frosted(bar, 22.);
+        self.frosted(bar, WINDOW_RADIUS, t);
         let selected = self.desk.selected.is_some();
         let actions = if selected {
             vec![
@@ -593,7 +586,7 @@ impl Desktop {
             self.canvas.alpha(r(0., 0., w, h), 0., 0x081627, 100);
             let width = (w - 22.).min(438.);
             let panel = r((w - width) / 2., (h - 346.) / 2., width, 346.);
-            self.frosted(panel, 24.);
+            self.frosted(panel, WINDOW_RADIUS, t);
             self.canvas.text(
                 r(panel.x + 20., panel.y + 7., width - 80., 51.),
                 "위젯 추가",

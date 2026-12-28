@@ -938,7 +938,7 @@ impl Desktop {
         self.add(None, r(0., 0., w, h), Op::File(0, Close), "");
         self.add(None, a, Op::Body, "");
         self.canvas.alpha(r(0., 0., w, h), 0., 0x061831, 95);
-        self.frosted(a, 24.);
+        self.frosted(a, WINDOW_RADIUS, t);
         self.canvas.alpha(a, 24., t.bg, 155);
         self.canvas.icon(icon, a.x + 40., a.y + 39., 41.);
         self.canvas.title_line(

@@ -20,8 +20,8 @@ pub(super) fn cover(c: &mut Canvas, image: &Pixmap, a: Rect, rad: f32) {
     );
 }
 pub(super) fn card(c: &mut Canvas, a: Rect, t: Theme) {
-    let dark = t.bg < 0x808080;
-    let radius = if a.h < 65. { 10. } else { 16. };
+    let dark = t.dark;
+    let radius = if a.h < 65. { RADIUS } else { CARD_RADIUS };
     c.alpha(a, radius, t.bg, if dark { 150 } else { 132 });
     c.reflection(a, radius, dark);
 }
@@ -64,7 +64,7 @@ impl Desktop {
         let menu = dock_x(w, 0);
         let left = menu - step * 0.68;
         let panel = r(left, y - 31., w - 2. * left, 62.);
-        self.frosted(panel, 24.);
+        self.frosted(panel, WINDOW_RADIUS, t);
         self.quick_button(panel, step, t);
         if w >= 575. {
             let b = r(
@@ -178,7 +178,7 @@ impl Desktop {
             if active || self.hot_at(op, a) {
                 self.canvas.alpha(
                     b,
-                    size * 0.26,
+                    size * ICON_CURVE,
                     if down { t.ink } else { WHITE },
                     if down { 45 } else { 24 },
                 );

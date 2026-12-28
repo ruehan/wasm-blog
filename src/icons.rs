@@ -1,6 +1,6 @@
 //! App artwork uses a 40-unit grid at every display density.
 use super::*;
-use design::WHITE;
+use design::{GLYPH_STROKE, WHITE};
 use std::f32::consts::TAU;
 
 pub(super) fn ribbon(c: &mut Canvas, x: f32, y: f32, size: f32, color: u32) {
@@ -41,7 +41,7 @@ impl Canvas {
             _ => (0xffffff, 0xe4effa),
         };
         let a = rect(-20., -20., 40., 40.);
-        let radius = 10.5 * u;
+        let radius = d * design::ICON_CURVE;
         self.alpha(rect(-20., -18.5, 40., 40.), radius, 0x132347, 45);
         self.enamel(a, radius, top, base);
         match kind {
@@ -55,22 +55,30 @@ impl Canvas {
             1 | 10 => {
                 self.alpha(rect(-9., -10., 21., 23.), 3. * u, 0x173a97, 100);
                 self.enamel(rect(-11., -12., 21., 23.), 3. * u, WHITE, 0xc7e9ff);
-                self.panel(rect(-8., -12., 1.2, 23.), 0., 0x9cc5ef);
+                if d >= 28. {
+                    self.panel(rect(-8., -12., 1.2, 23.), 0., 0x9cc5ef);
+                }
                 for (j, w) in [7., 11., 8.].into_iter().enumerate() {
-                    self.panel(rect(-5., -4. + j as f32 * 4., w, 1.5), 0.75 * u, 0x618dd6);
+                    self.panel(
+                        rect(-5., -4. + j as f32 * 4., w, 1.5_f32.max(1. / u)),
+                        0.75 * u,
+                        0x618dd6,
+                    );
                 }
                 ribbon(self, x + 4. * u, y - 7.5 * u, 9. * u, 0xff735f);
             }
             2 => {
-                self.line(&[pt(-10., -5.), pt(-3., 1.), pt(-10., 7.)], 3.1 * u, WHITE);
-                self.line(&[pt(1., 7.), pt(10., 7.)], 2.8 * u, 0x65efdc);
-                for j in 0..3 {
-                    self.circle(
-                        x + (-11. + j as f32 * 4.) * u,
-                        y - 11. * u,
-                        1.1 * u,
-                        0xa9bacd,
-                    );
+                self.line(&[pt(-11., -5.), pt(-4., 1.), pt(-11., 7.)], 3.1 * u, WHITE);
+                self.line(&[pt(0., 7.), pt(11., 7.)], 2.8 * u, 0x65efdc);
+                if d >= 28. {
+                    for j in 0..3 {
+                        self.circle(
+                            x + (-11. + j as f32 * 4.) * u,
+                            y - 11. * u,
+                            1.1 * u,
+                            0xa9bacd,
+                        );
+                    }
                 }
             }
             3 => {
@@ -290,6 +298,43 @@ impl Canvas {
                     self.circle(x - dy * 0.8, y + dy, 2.6, ink);
                 }
             }
+        }
+    }
+}
+
+impl Desktop {
+    pub(super) fn shortcut_symbol(&mut self, op: Op, x: f32, y: f32, ink: u32) {
+        match op {
+            Op::Search => self.magnifier(x, y, ink),
+            Op::Launch(TIMELINE) => {
+                for dy in [-5., 0., 5.] {
+                    self.canvas.circle(x - 6., y + dy, 1.4, ink);
+                    self.canvas
+                        .line(&[(x - 2., y + dy), (x + 7., y + dy)], GLYPH_STROKE, ink);
+                }
+            }
+            Op::Overview(_) => self.canvas.quick_symbol(Op::Tile, x, y, ink),
+            Op::Inbox => {
+                self.canvas.line(
+                    &[
+                        (x - 7., y + 4.),
+                        (x - 5., y + 1.),
+                        (x - 5., y - 3.),
+                        (x - 3., y - 6.),
+                        (x, y - 7.),
+                        (x + 3., y - 6.),
+                        (x + 5., y - 3.),
+                        (x + 5., y + 1.),
+                        (x + 7., y + 4.),
+                        (x - 7., y + 4.),
+                    ],
+                    GLYPH_STROKE,
+                    ink,
+                );
+                self.canvas
+                    .line(&[(x - 1.5, y + 7.), (x + 1.5, y + 7.)], GLYPH_STROKE, ink);
+            }
+            _ => unreachable!(),
         }
     }
 }

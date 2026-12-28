@@ -367,7 +367,7 @@ impl Desktop {
         let height = (h - 100.).min(530.);
         let anchor = w * 0.5;
         let panel = r(anchor - width * 0.5, h - height - 78., width, height);
-        self.frosted(panel, 25.);
+        self.frosted(panel, WINDOW_RADIUS, t);
         self.add(None, panel, Op::Body, "");
         let a = panel.inset(14.);
         let y = a.y;
@@ -382,18 +382,12 @@ impl Desktop {
         }
         let quiet = r(a.right() - 116., y, 76., 34.);
         let muted = self.inbox.quiet;
-        self.canvas.alpha(
+        self.control_face(
             quiet,
-            15.,
-            if muted { t.accent } else { t.bg },
-            if muted { 240 } else { 165 },
-        );
-        self.canvas.center(
-            quiet,
+            Op::Notice(Quiet),
             "방해 금지",
-            12.,
-            if muted { WHITE } else { t.ink },
-            true,
+            Tone::toggle(muted),
+            t,
         );
         self.add(
             None,
@@ -406,15 +400,7 @@ impl Desktop {
             },
         );
         let close = r(a.right() - 34., y, 34., 34.);
-        self.canvas.alpha(close, 17., t.bg, 177);
-        for d in [-5., 5.] {
-            self.canvas.line(
-                &[(close.x + 12., y + 17. - d), (close.x + 22., y + 17. + d)],
-                1.6,
-                t.ink,
-            );
-        }
-        self.add(None, close, Op::Inbox, "알림 닫기");
+        self.close_button(close, Op::Inbox, "알림 닫기", t);
         let tabs = r(a.x, y + 43., 151., 36.);
         self.canvas.alpha(tabs, 12., t.bg, 150);
         for (unread, label, x, width) in [

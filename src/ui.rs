@@ -6,7 +6,7 @@ fn stroke(c: &mut Canvas, x: f32, y: f32, points: &[(f32, f32)], col: u32) {
             .iter()
             .map(|(a, b)| (x + a, y + b))
             .collect::<Vec<_>>(),
-        1.7,
+        GLYPH_STROKE,
         col,
     )
 }
@@ -70,15 +70,7 @@ impl Desktop {
             );
         }
         self.canvas.day = self.calendar.2;
-        let mut t = Theme::new(self.dark);
-        let accent = ACCENTS[self.accent];
-        t.selected = graphics::mix(t.bg, accent, 0.27);
-        t.accent = graphics::mix(accent, t.ink, 0.34);
-        if self.palette > 0 {
-            let tint = PALETTES[self.palette].2;
-            t.bg = graphics::mix(t.bg, tint, 0.29);
-            t.head = graphics::mix(t.head, tint, 0.42);
-        }
+        let t = Theme::desktop(self.dark, self.palette, self.accent);
         self.reset_scene(t);
         if self.lock.active {
             self.scene.panel = None;
@@ -256,9 +248,7 @@ impl Desktop {
         let header = r(x, y, width, 50.);
         self.add(Some(i), header, Op::Move, "");
         let frame = r(x, y + 46., width, a.h - 46.);
-        if active {
-            self.canvas.shadow(frame, WINDOW_RADIUS);
-        }
+
         let share = self.share_url(i).is_some();
         let solo = self.wm.solo() && !self.wm.mobile && active;
         let mode_width = if solo {
@@ -269,29 +259,7 @@ impl Desktop {
             0.
         };
         let c = &mut self.canvas;
-        // Keep white controls legible even on bright photos and overlapping windows.
-        c.glass(
-            r(x, y + 4., width, 40.),
-            17.,
-            if active { 0x153650 } else { 0x34465b },
-            if active { 184 } else { 160 },
-        );
-        c.glass(
-            frame,
-            WINDOW_RADIUS,
-            t.head,
-            if self.dark { 188 } else { 138 },
-        );
-
-        let tint = match i {
-            FILES => 74,
-            READER => 160,
-            GALLERY | MUSIC | PROJECTS | PROFILE => 182,
-            _ => 0,
-        };
-        if tint > 0 {
-            c.alpha(frame, WINDOW_RADIUS, t.bg, tint);
-        }
+        c.window_glass(frame, active, t);
         c.icon(i, x + 28., y + 26., 22.);
         let title = if i == READER && !self.notes.index {
             self.posts
@@ -438,46 +406,46 @@ impl Desktop {
                     index as f32 * 42.
                 };
             let cy = y + 25.;
-            self.add(Some(i), r(cx - 20., cy - 20., 40., 40.), *op, name[i]);
-            let hot = self.hot(*op) && active;
-            let fg = if hot && *op != Op::Close {
-                t.ink
-            } else {
-                WHITE
-            };
+            let hit = r(cx - 20., cy - 20., 40., 40.);
+            self.add(Some(i), hit, *op, name[i]);
+            let hot = self.hot_at(*op, hit) && (self.focus != Some(*op) || active);
+            let down = self.pressed == Some(*op) && active;
+            let restore = self.wm.windows[i].max;
             let c = &mut self.canvas;
-            if hot {
-                c.circle(
-                    cx,
-                    cy,
-                    12.,
-                    if hot && *op == Op::Close {
-                        0xda4857
+            if hot || down {
+                let bg = if *op == Op::Close { 0xc42e49 } else { WHITE };
+                c.alpha(
+                    hit.inset(if down { 6. } else { 4. }),
+                    RADIUS,
+                    bg,
+                    if *op == Op::Close {
+                        240
+                    } else if down {
+                        78
                     } else {
-                        t.hover
+                        46
                     },
                 );
             }
             match op {
-                Op::Min => stroke(c, cx, cy, &[(-4., 3.), (4., 3.)], fg),
+                Op::Min => stroke(c, cx, cy, &[(-6., 3.), (6., 3.)], WHITE),
                 Op::Max => {
-                    for dx in [-1., 1.] {
-                        for dy in [-1., 1.] {
-                            stroke(
-                                c,
-                                cx,
-                                cy,
-                                &[(dx * 2., dy * 6.), (dx * 6., dy * 6.), (dx * 6., dy * 2.)],
-                                fg,
-                            );
-                            stroke(c, cx, cy, &[(dx * 2., dy * 2.), (dx * 6., dy * 6.)], fg);
-                        }
+                    for sign in [-1., 1.] {
+                        let (outer, inner) = if restore { (2., 7.) } else { (6., 1.) };
+                        stroke(
+                            c,
+                            cx,
+                            cy,
+                            &[
+                                (sign * inner, -sign * outer),
+                                (sign * outer, -sign * outer),
+                                (sign * outer, -sign * inner),
+                            ],
+                            WHITE,
+                        );
                     }
                 }
-                _ => {
-                    stroke(c, cx, cy, &[(-3.5, -3.5), (3.5, 3.5)], fg);
-                    stroke(c, cx, cy, &[(-3.5, 3.5), (3.5, -3.5)], fg);
-                }
+                _ => c.close_mark(cx, cy, WHITE),
             }
         }
         if self.kernel.failed[i] {
@@ -567,12 +535,7 @@ impl Desktop {
         }
         if toc && !sidebar {
             let button = r(b.x - 77., b.y, 74., b.h);
-            let fill = if self.hot(Op::Outline) || self.notes.choosing {
-                t.selected
-            } else {
-                t.head
-            };
-            self.canvas.panel(button, 11., fill);
+            self.control_surface(button, Op::Outline, Tone::toggle(self.notes.choosing), t);
             for d in [-5., 0., 5.] {
                 let y = button.y + b.h / 2. + d;
                 self.canvas
@@ -851,13 +814,7 @@ impl Desktop {
         }
         let back = r(x + inner * 0.5 - 40., footer + 5., 80., 42.);
         self.add(Some(READER), back, Op::Notes, "개발 글 목록");
-        let fill = if self.hot(Op::Notes) {
-            t.selected
-        } else {
-            t.head
-        };
-        self.canvas.panel(back, 12., fill);
-        self.canvas.center(back, "글 목록", SMALL, t.ink, true);
+        self.control_face(back, Op::Notes, "글 목록", Tone::Normal, t);
         for n in [-1, 1] {
             let prev = n < 0;
             let label = if prev { "이전 글" } else { "다음 글" };
@@ -920,17 +877,6 @@ impl Desktop {
                 t,
             );
         }
-    }
-
-    pub(super) fn frosted(&mut self, area: Rect, radius: f32) {
-        let c = &mut self.canvas;
-        c.shadow(area, radius);
-        c.glass(
-            area,
-            radius,
-            if self.dark { 0x102135 } else { 0xe8f5ff },
-            if self.dark { 172 } else { 108 },
-        );
     }
 }
 impl Desktop {

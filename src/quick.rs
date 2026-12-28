@@ -79,7 +79,7 @@ impl Desktop {
             width,
             height,
         );
-        self.frosted(a, 26.);
+        self.frosted(a, WINDOW_RADIUS, t);
         self.add(None, a, Op::Body, "");
         let x = a.x + 14.;
         let width = a.w - 28.;
@@ -114,19 +114,12 @@ impl Desktop {
                 col - 8.,
                 row - 8.,
             );
-            let hot = self.hot(op);
+            self.control_surface(b, op, Tone::toggle(on), t);
             let c = &mut self.canvas;
-            c.alpha(
-                b,
-                17.,
-                if on { t.selected } else { t.bg },
-                if hot { 255 } else { 190 },
-            );
-            c.reflection(b, 17., self.dark);
             let cy = b.y + b.h / 2.;
             let cx = b.x + 24.;
             c.circle(cx, cy, 16., if on { t.accent } else { t.line });
-            let ink = if on { WHITE } else { t.ink };
+            let ink = if on { t.on_accent() } else { t.ink };
             if op == Op::Focus {
                 c.circle(cx, cy, 8., ink);
                 c.circle(cx, cy, 6., if on { t.accent } else { t.line });
@@ -179,7 +172,7 @@ impl Desktop {
             c.panel(r(start, cy - 4., fill, 8.), 4., t.accent);
         }
         c.circle(start + fill, cy, 11., t.accent);
-        c.circle(start + fill, cy, 8., WHITE);
+        c.circle(start + fill, cy, 8., t.on_accent());
         c.center(
             r(bar.right() - 55., bar.y, 51., bar.h),
             &format!("{}%", self.brightness),
@@ -200,14 +193,9 @@ impl Desktop {
             let b = r(x + width * i as f32 / 4., a.bottom() - 81., width / 4., 72.);
             let cx = b.x + b.w / 2.;
             let cy = b.y + 23.;
-            let hot = self.hot(op);
+            let icon = r(cx - 20., cy - 20., 40., 40.);
+            self.control_surface(icon, op, Tone::toggle(self.hot_at(op, b)), t);
             let c = &mut self.canvas;
-            c.alpha(
-                r(cx - 20., cy - 20., 40., 40.),
-                15.,
-                if hot { t.selected } else { t.bg },
-                190,
-            );
             match op {
                 Op::Calendar => c.icon(12, cx, cy, 23.),
                 Op::Launch(id) => c.icon(id, cx, cy, 23.),

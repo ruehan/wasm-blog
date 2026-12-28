@@ -188,22 +188,12 @@ impl Desktop {
         active: bool,
         t: Theme,
     ) {
-        let hot = self.hot(op);
-        let danger = matches!(op, Op::Monitor(Ask(_, false) | Confirm));
-        let color = if danger {
-            if self.dark { 0xff9c9f } else { 0xb43848 }
-        } else if active || hot {
-            t.accent
+        let tone = if matches!(op, Op::Monitor(Ask(_, false) | Confirm)) {
+            Tone::Danger
         } else {
-            t.ink
+            Tone::toggle(active)
         };
-        self.canvas.alpha(
-            b,
-            10.,
-            if active || hot { t.selected } else { t.bg },
-            if active || hot { 220 } else { 156 },
-        );
-        self.canvas.center(b, name, 12., color, true);
+        self.control_face(b, op, name, tone, t);
         self.add(Some(MONITOR), b, op, name);
     }
 

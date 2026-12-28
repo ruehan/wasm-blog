@@ -16,8 +16,8 @@ impl Desktop {
             0.
         };
         let surface = r(a.x + side, a.y, a.w - side, a.h);
-        self.canvas.alpha(surface, 16., t.bg, 92);
-        self.canvas.reflection(surface, 16., self.dark);
+        self.canvas.alpha(surface, CARD_RADIUS, t.bg, 92);
+        self.canvas.reflection(surface, CARD_RADIUS, t.dark);
         let inset = if wide {
             (surface.w * 0.069).min(86.)
         } else {
@@ -167,11 +167,10 @@ impl Desktop {
         .enumerate()
         {
             let b = r(a.x + width * i as f32, sy + 50., width - 6., 42.);
-            self.canvas
-                .alpha(b, RADIUS, if self.hot(op) { t.hover } else { t.bg }, 190);
+            self.control_surface(b, op, Tone::Normal, t);
             self.canvas
                 .text(r(b.x + 10., b.y, b.w - 54., b.h), name, 13., t.ink, false);
-            self.canvas.toggle(b.right() - 26., b.y + 21., on);
+            self.canvas.toggle(b.right() - 26., b.y + 21., on, t);
             self.add(Some(PREFS), b, op, name);
         }
     }

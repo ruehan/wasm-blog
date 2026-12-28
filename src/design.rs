@@ -1,11 +1,15 @@
 pub const RADIUS: f32 = 11.;
-pub const WINDOW_RADIUS: f32 = 25.;
-pub const DOCK_RADIUS: f32 = 15.;
+pub const WINDOW_RADIUS: f32 = 24.;
+pub const CARD_RADIUS: f32 = 16.;
+pub const ICON_CURVE: f32 = 0.26;
+pub const GLYPH_STROKE: f32 = 1.7;
+
 pub const BLOCK_GAP: f32 = 12.;
 pub const SMALL: f32 = 13.;
 pub const WHITE: u32 = 0xffffff;
 #[derive(Clone, Copy)]
 pub struct Theme {
+    pub dark: bool,
     pub bg: u32,
     pub head: u32,
     pub ink: u32,
@@ -16,9 +20,34 @@ pub struct Theme {
     pub accent: u32,
 }
 impl Theme {
+    pub fn desktop(dark: bool, palette: usize, accent: usize) -> Self {
+        let mut t = Self::new(dark);
+        if palette > 0 {
+            let tint = PALETTES[palette].2;
+            let tint = crate::graphics::mix(tint, t.bg, 0.65);
+            t.bg = crate::graphics::mix(t.bg, tint, 0.29);
+            t.head = crate::graphics::mix(t.head, tint, 0.42);
+        }
+        // Keep the vivid swatch for selection fills and use a legible shade for type.
+        t.accent = if dark {
+            [0xff9aaa, 0xffda73, 0x75ebac, 0x7edcff, 0xdab5ff]
+        } else {
+            [0xa81c3c, 0x785200, 0x00653a, 0x005e89, 0x6827ae]
+        }[accent];
+        t.selected = crate::graphics::mix(t.bg, ACCENTS[accent], if dark { 0.23 } else { 0.17 });
+        t.hover = crate::graphics::mix(t.bg, ACCENTS[accent], 0.09);
+        t
+    }
+    pub fn on_accent(self) -> u32 {
+        if self.dark { 0x102135 } else { WHITE }
+    }
+    pub fn danger(self) -> u32 {
+        if self.dark { 0xffa9ad } else { 0xad233a }
+    }
     pub fn new(dark: bool) -> Self {
         if dark {
             Self {
+                dark,
                 bg: 0x1c2731,
                 head: 0x2b3846,
                 ink: 0xecf5fa,
@@ -30,6 +59,7 @@ impl Theme {
             }
         } else {
             Self {
+                dark,
                 bg: 0xf5fafd,
                 head: 0xeaf2f7,
                 ink: 0x18232a,
@@ -108,6 +138,42 @@ pub const PALETTES: [(&str, u32, u32, usize); 12] = [
 mod tests {
     use super::*;
     #[test]
+    fn theme_text_contrast() {
+        fn light(rgb: u32) -> f32 {
+            let channel = |shift: u32| {
+                let c = ((rgb >> shift) & 255) as f32 / 255.;
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
+        }
+        for dark in [false, true] {
+            for palette in 0..PALETTES.len() {
+                for accent in 0..ACCENTS.len() {
+                    let t = Theme::desktop(dark, palette, accent);
+                    for (fg, bg) in [
+                        (t.ink, t.selected),
+                        (t.muted, t.bg),
+                        (t.accent, t.bg),
+                        (t.accent, t.hover),
+                        (t.on_accent(), t.accent),
+                        (t.danger(), t.bg),
+                    ] {
+                        let (f, b) = (light(fg), light(bg));
+                        let ratio = (f.max(b) + 0.05) / (f.min(b) + 0.05);
+                        assert!(
+                            ratio >= 4.5,
+                            "{fg:x} on {bg:x} = {ratio}, palette {palette}, dark {dark}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    #[test]
     fn transition_reverses_without_a_jump() {
         let mut p = 1.;
         assert!(transition(&mut p, false, 100.));
@@ -154,22 +220,57 @@ pub enum Tone {
     Normal,
     Selected,
     Primary,
+    Danger,
+}
+impl Tone {
+    pub fn toggle(selected: bool) -> Self {
+        if selected {
+            Self::Selected
+        } else {
+            Self::Normal
+        }
+    }
 }
 impl Desktop {
     pub(super) fn control_face(&mut self, b: Rect, op: Op, label: &str, tone: Tone, t: Theme) {
-        let down = self.pressed == Some(op);
-        let hot = self.hot(op);
-        let a = if down { b.inset(1.) } else { b };
-        let rad = RADIUS.min(a.h / 2.);
-        let primary = tone == Tone::Primary;
-        let (bg, fg) = if primary {
-            (t.accent, if self.dark { t.bg } else { WHITE })
-        } else if down || tone == Tone::Selected {
-            (t.selected, t.ink)
-        } else if hot {
-            (t.hover, t.accent)
+        let fg = self.control_surface(b, op, tone, t);
+        let size = if b.w < 72. && label.chars().count() >= 5 {
+            11.
+        } else if b.h < 34. || (b.w < 52. && label.chars().count() >= 3) {
+            12.
         } else {
-            (t.bg, t.ink)
+            SMALL
+        };
+        self.canvas.center(b, label, size, fg, true);
+    }
+    pub(super) fn control_surface(&mut self, b: Rect, op: Op, tone: Tone, t: Theme) -> u32 {
+        let down = self.pressed == Some(op);
+        let hot = self.hot_at(op, b);
+        let a = if down { b.inset(1.) } else { b };
+        let rad = (a.h * 0.29).clamp(8., CARD_RADIUS).min(a.h / 2.);
+        let primary = tone == Tone::Primary;
+        let (bg, fg) = match tone {
+            Tone::Primary => (
+                if hot || down {
+                    crate::graphics::mix(t.accent, t.ink, 0.16)
+                } else {
+                    t.accent
+                },
+                t.on_accent(),
+            ),
+            Tone::Danger => (
+                crate::graphics::mix(t.bg, t.danger(), if hot || down { 0.15 } else { 0.05 }),
+                t.danger(),
+            ),
+            Tone::Selected => (t.selected, t.ink),
+            Tone::Normal if down => (t.selected, t.ink),
+            Tone::Normal if hot => (t.hover, t.accent),
+            Tone::Normal => (t.bg, t.ink),
+        };
+        let edge = if tone == Tone::Danger {
+            t.danger()
+        } else {
+            t.accent
         };
         let c = &mut self.canvas;
         if !down {
@@ -177,14 +278,18 @@ impl Desktop {
                 r(a.x, a.y + 1., a.w, a.h),
                 rad,
                 0x102e45,
-                if self.dark { 70 } else { 28 },
+                if t.dark { 70 } else { 28 },
             );
         }
         c.alpha(
             a,
             rad,
-            if hot || down { t.accent } else { t.line },
-            if hot || down { 170 } else { 112 },
+            if hot || down || tone == Tone::Selected {
+                edge
+            } else {
+                t.line
+            },
+            if hot || down { 190 } else { 108 },
         );
         c.alpha(
             a.inset(0.85),
@@ -193,19 +298,41 @@ impl Desktop {
             if primary || hot { 255 } else { 221 },
         );
         if !down {
-            c.reflection(a, rad, self.dark || primary);
+            c.reflection(a, rad, t.dark || primary);
         }
-        let size = if a.w < 72. && label.chars().count() >= 5 {
-            11.
-        } else if a.w < 52. && label.chars().count() >= 3 {
-            12.
-        } else {
-            SMALL
-        };
-        c.center(a, label, size, fg, true);
+        fg
+    }
+    pub(super) fn close_button(&mut self, b: Rect, op: Op, name: &'static str, t: Theme) {
+        let ink = self.control_surface(b, op, Tone::Normal, t);
+        self.canvas.close_mark(b.x + b.w / 2., b.y + b.h / 2., ink);
+        self.add(None, b, op, name);
+    }
+    pub(super) fn frosted(&mut self, area: Rect, radius: f32, t: Theme) {
+        self.canvas.shadow(area, radius);
+        self.canvas
+            .glass(area, radius, t.head, if t.dark { 196 } else { 146 });
     }
 }
 impl Canvas {
+    pub(super) fn close_mark(&mut self, x: f32, y: f32, ink: u32) {
+        for d in [-5., 5.] {
+            self.line(&[(x - 5., y - d), (x + 5., y + d)], GLYPH_STROKE, ink);
+        }
+    }
+    pub(super) fn window_glass(&mut self, frame: Rect, active: bool, t: Theme) {
+        let title = r(frame.x, frame.y - 42., frame.w, 40.);
+        if active {
+            self.shadow(frame, WINDOW_RADIUS);
+        }
+        let color = if active {
+            crate::graphics::mix(0x142e46, t.accent, 0.15)
+        } else {
+            0x34465b
+        };
+        self.glass(title, CARD_RADIUS, color, if active { 196 } else { 164 });
+        self.glass(frame, WINDOW_RADIUS, t.head, if t.dark { 188 } else { 138 });
+        self.alpha(frame, WINDOW_RADIUS, t.bg, if active { 152 } else { 123 });
+    }
     pub(super) fn field_face(&mut self, b: Rect, focused: bool, t: Theme) {
         if focused {
             self.alpha(b.inset(-2.), RADIUS + 2., t.accent, 38);

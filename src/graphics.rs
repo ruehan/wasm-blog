@@ -453,13 +453,13 @@ impl Canvas {
             None,
         );
     }
-    pub fn toggle(&mut self, x: f32, y: f32, on: bool) {
+    pub fn toggle(&mut self, x: f32, y: f32, on: bool, t: crate::design::Theme) {
         self.panel(
             r(x - 17., y - 10., 34., 20.),
             10.,
-            if on { 0x248aff } else { 0x778296 },
+            if on { t.accent } else { t.muted },
         );
-        self.circle(x + if on { 7. } else { -7. }, y, 7., 0xffffff);
+        self.circle(x + if on { 7. } else { -7. }, y, 7., t.on_accent());
     }
     pub fn picture(&mut self, source: &Pixmap, area: Rect, clip: Rect, radius: f32) {
         self.blend_picture(source, area, clip, radius, 1.);

@@ -364,12 +364,12 @@ impl Desktop {
             w,
             h,
         );
-        self.frosted(panel, 24.);
+        self.frosted(panel, WINDOW_RADIUS, t);
         self.canvas.alpha(panel, 24., t.bg, 135);
         self.add(None, panel, Op::Body, "");
         let a = panel.inset(13.);
         let bar = r(a.x, a.y, a.w, 50.);
-        self.canvas.alpha(bar, DOCK_RADIUS, t.bg, 198);
+        self.canvas.alpha(bar, CARD_RADIUS, t.bg, 198);
         self.magnifier(bar.x + 24., bar.y + 25., t.accent);
         let empty = self.search.query.is_empty();
         let input = r(bar.x + 44., bar.y, bar.w - 98., 50.);

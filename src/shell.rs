@@ -9,9 +9,9 @@ impl Desktop {
                 (x - 1.5 + 6. * angle.cos(), y - 1.5 + 6. * angle.sin())
             })
             .collect();
-        self.canvas.line(&path, 1.65, ink);
+        self.canvas.line(&path, GLYPH_STROKE, ink);
         self.canvas
-            .line(&[(x + 3., y + 3.), (x + 7., y + 7.)], 1.8, ink);
+            .line(&[(x + 3., y + 3.), (x + 7., y + 7.)], GLYPH_STROKE, ink);
     }
     pub(super) fn shell(&mut self, t: Theme) {
         let (w, h) = (self.wm.w, self.wm.h);
@@ -52,7 +52,7 @@ impl Desktop {
         }
         if self.menu == 4 {
             let a = r((w - 286.) / 2., (h - 284.) / 2., 286., 284.);
-            self.frosted(a, 18.);
+            self.frosted(a, CARD_RADIUS, t);
             let (year, month, day, weekday) = self.calendar;
             self.canvas.center(
                 r(a.x, a.y + 7., a.w, 43.),
@@ -111,7 +111,7 @@ impl Desktop {
             (Op::Launch(PREFS), "시스템 설정"),
         ];
         let (x, y) = (self.context.0.min(w - 245.), self.context.1.min(h - 382.));
-        self.frosted(r(x, y, 235., 374.), 17.);
+        self.frosted(r(x, y, 235., 374.), CARD_RADIUS, t);
         for (idx, (op, title)) in entries.into_iter().enumerate() {
             let a = r(x + 8., y + 7. + idx as f32 * 40., 219., 39.);
             if self.hot(op) {

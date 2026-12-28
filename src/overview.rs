@@ -308,7 +308,7 @@ impl Desktop {
                     if dropping { 185 } else { 98 },
                 );
             }
-            self.frosted(b, 22.);
+            self.frosted(b, WINDOW_RADIUS, t);
             let small = b.h < 135.;
             let top = if small { 36. } else { 52. };
             let header = r(b.x + 9., b.y, b.w - 60., top);
@@ -321,7 +321,7 @@ impl Desktop {
                 r(cx - 13., cy - 13., 26., 26.),
                 &(space + 1).to_string(),
                 13.,
-                if selected { t.bg } else { t.ink },
+                if selected { t.on_accent() } else { t.ink },
                 true,
             );
             let editing = self.overview.editing == Some(space);
