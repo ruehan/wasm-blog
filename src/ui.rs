@@ -504,10 +504,12 @@ impl Desktop {
                 .center(a, "아직 글이 없습니다", 16., t.muted, false);
             return;
         }
-        let toc = self.posts[i]
-            .blocks
-            .iter()
-            .any(|b| matches!(b.style, Style::Heading));
+        let book = self.series.find(i);
+        let toc = book.is_some()
+            || self.posts[i]
+                .blocks
+                .iter()
+                .any(|b| matches!(b.style, Style::Heading));
         let rail_width = (a.w * 0.26).clamp(204., 264.);
         let sidebar =
             toc && !self.reading.focus && a.w - 56. - rail_width - 32. >= 520. && a.h >= 500.;
@@ -789,6 +791,7 @@ impl Desktop {
             self.scroll[i] = target;
             self.dirty = true;
         }
+        self.series.track(&self.posts[i], target, self.limit);
         if self.limit > 0. {
             let track = if sidebar {
                 x + inner + 12.
@@ -845,7 +848,10 @@ impl Desktop {
             self.canvas.center(a, label, SMALL, t.ink, true);
         }
         if sidebar || self.notes.choosing {
-            let rows = (self.notes.headings.len() + 1) as f32;
+            let rows = (self.notes.headings.len()
+                + 1
+                + book.map_or(0, |k| self.series.books[k].ids.len() + 1))
+                as f32;
             let w = if sidebar { rail } else { inner.min(284.) };
             let left = if sidebar {
                 x + inner + gap
@@ -952,6 +958,9 @@ impl Desktop {
             return format!("갈피 OS · {}", self.overview.name(self.wm.space));
         }
         match self.wm.front {
+            READER if self.notes.index && self.notes.series != series::View::Off => {
+                self.series.description(self.notes.series, &self.posts)
+            }
             READER if self.notes.index => self
                 .dev_posts()
                 .iter()

@@ -1,4 +1,6 @@
 ---
+series: 갈피 OS 제작기
+part: 4
 date: 2026-12-24
 section: dev
 tag: Rust

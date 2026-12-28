@@ -17,6 +17,7 @@ mod player;
 mod profile;
 mod projects;
 mod quick;
+mod series;
 mod share;
 mod storage;
 mod studio;
@@ -24,6 +25,7 @@ mod toast;
 mod welcome;
 #[derive(Default)]
 struct Notes {
+    series: series::View,
     index: bool,
     saved: bool,
     topic: Option<usize>,
@@ -87,6 +89,7 @@ pub struct Desktop {
     hover: Option<Op>,
     focus: Option<Op>,
     posts: Vec<Post>,
+    series: series::Library,
     vfs: vfs::Volume,
     explorer: explorer::Explorer,
     folder: Option<usize>,
@@ -164,7 +167,8 @@ impl Desktop {
         let selected = posts.iter().position(|p| p.url == path).unwrap_or_default();
         let mut wm = Manager::new();
         wm.motion = !reduced;
-        let (board, scroll) = dashboard::Board::load(&posts);
+        let (board, mut scroll) = dashboard::Board::load(&posts);
+        let series = series::Library::load(&posts, &mut scroll);
         let mut desktop = Self {
             desk: desk::Desk::load(),
             board,
@@ -188,6 +192,7 @@ impl Desktop {
             music,
             selected,
             posts,
+            series,
             explorer: explorer::Explorer::load(&vfs),
             vfs,
             folder: None,
@@ -569,6 +574,10 @@ impl Desktop {
             Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
             Op::Monitor(action) => action.label(hit.name),
             Op::Pick(i) => self.vfs.files[i].title.clone(),
+            Op::Series(Some(k)) => format!("{} 시리즈", self.series.books[k].name),
+            Op::Chapter(i) | Op::ResumeSeries(i) => {
+                format!("{} · {}", hit.name, self.posts[i].title)
+            }
             Op::Note(i) | Op::Result(i) => self.posts[i].title.clone(),
             Op::Link(i) => self.posts[self.selected]
                 .blocks
@@ -1425,6 +1434,11 @@ impl Desktop {
                     self.reading.options = false;
                     self.reading.copied = None;
                     self.explorer.opened(&self.vfs.files[i].path);
+                    if !matches!(self.notes.series,series::View::Detail(k) if self.series.books[k].ids.contains(&i))
+                    {
+                        self.notes.series = series::View::Off;
+                    }
+                    self.series.visit(i, &self.posts);
                     self.notes.index = false;
                     self.notes.choosing = false;
                     self.notes.editing = false;
@@ -1522,6 +1536,13 @@ impl Desktop {
             return;
         }
         if self.posts.get(self.selected).is_some_and(|p| p.dev) {
+            if let series::View::Detail(k) = self.notes.series {
+                let ids = &self.series.books[k].ids;
+                if let Some(pos) = ids.iter().position(|&i| i == self.selected) {
+                    self.pick(ids[(pos as i32 + d).rem_euclid(ids.len() as i32) as usize]);
+                    return;
+                }
+            }
             // The saved tab filters the index only. Unpinning the current
             // article must not break previous/next navigation.
             let n = self.posts.len() as i32;
@@ -1756,6 +1777,21 @@ impl Desktop {
             }
             Op::CaptionCancel => self.gallery.draft = None,
             Op::CaptionSave => self.gallery.save(),
+            Op::SeriesBack => {
+                self.notes.series = series::View::List;
+                self.notes.page = 0;
+            }
+            Op::Series(book) => {
+                self.show_notes();
+                self.notes.series = book.map_or(series::View::List, series::View::Detail);
+                self.notes.page = 0;
+            }
+            Op::Chapter(i) | Op::ResumeSeries(i) => {
+                if let Some(k) = self.series.find(i) {
+                    self.notes.series = series::View::Detail(k);
+                    self.pick(i);
+                }
+            }
             Op::Note(i) => self.pick(i),
             Op::NoteSearch => {
                 self.notes.editing = true;
@@ -1797,6 +1833,7 @@ impl Desktop {
                     self.notes.topic = None;
                     self.notes.editing = false;
                 }
+                self.notes.series = series::View::Off;
                 self.notes.saved = saved;
                 self.notes.choosing = false;
                 self.notes.page = 0;

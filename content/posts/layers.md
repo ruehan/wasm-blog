@@ -1,4 +1,6 @@
 ---
+series: 갈피 OS 제작기
+part: 3
 date: 2026-12-23
 section: dev
 tag: GPU

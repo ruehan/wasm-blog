@@ -175,6 +175,7 @@ impl Desktop {
         }
     }
     pub(super) fn remember_reading(&mut self) {
+        self.series.persist();
         if let Some(i) = self.board.last {
             let y = self.scroll[i];
             if self.board.saved != Some((i, y))
@@ -642,9 +643,20 @@ impl Desktop {
         let h = (a.h - 29.) / n as f32;
         for (k, i) in ids.into_iter().enumerate() {
             let row = r(a.x - 5., a.y + 29. + k as f32 * h, a.w + 10., h);
-            if self.hot(Op::Result(i)) {
+            let resume = last == Some(i) && !self.posts[i].series.is_empty();
+            let open = if resume {
+                Op::ResumeSeries(i)
+            } else {
+                Op::Result(i)
+            };
+            if self.hot(open) {
                 self.canvas.alpha(row, 9., t.selected, 165);
             }
+            let chapter = self.series.find(i).filter(|_| last == Some(i)).map(|k| {
+                let b = &self.series.books[k];
+                let pos = b.ids.iter().position(|&id| id == i).unwrap() + 1;
+                format!("{} · {pos}/{}편", b.name, b.ids.len())
+            });
             let label = if last == Some(i) {
                 "이어 읽기"
             } else if Some(i) == self.posts.iter().position(|p| p.dev) {
@@ -657,7 +669,7 @@ impl Desktop {
                 .text(r(a.x, row.y, w, h), label, 11., t.accent, true);
             self.canvas.title_line(
                 r(a.x + w, row.y, a.w - w - 32., h),
-                &self.posts[i].title,
+                chapter.as_deref().unwrap_or(&self.posts[i].title),
                 13.,
                 t.ink,
                 false,
@@ -684,8 +696,12 @@ impl Desktop {
             self.add(
                 None,
                 r(row.x, row.y, row.w - 36., h),
-                Op::Result(i),
-                "글 열기",
+                open,
+                if resume {
+                    "시리즈 이어 읽기"
+                } else {
+                    "글 열기"
+                },
             );
             self.add(None, button, op, "책갈피 전환");
         }

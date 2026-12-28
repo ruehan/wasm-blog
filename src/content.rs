@@ -12,6 +12,10 @@ pub struct Post {
     pub date: String,
     pub dev: bool,
     pub tag: String,
+    pub series: String,
+    pub part: u32,
+    pub series_intro: String,
+    pub series_complete: bool,
     pub blocks: Vec<Block>,
 }
 #[derive(Default)]
@@ -138,6 +142,10 @@ pub fn mount(data: &[u8]) -> Vec<Post> {
                 date: date.to_owned(),
                 source: raw.clone(),
                 dev: field("section:") == "dev",
+                series: field("series:").into(),
+                part: field("part:").parse().unwrap_or(u32::MAX),
+                series_intro: field("series_intro:").into(),
+                series_complete: field("series_complete:") == "true",
                 tag: field("tag:").to_owned(),
                 path: path.into(),
                 url,

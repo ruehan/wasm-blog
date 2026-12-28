@@ -3,24 +3,37 @@ use design::*;
 
 impl Desktop {
     pub(super) fn note_index(&mut self, a: Rect, t: Theme) {
-        let ids = self.dev_posts();
+        let series = self.notes.series != series::View::Off;
         let width = (a.w - (a.w * 0.1).clamp(30., 84.)).min(740.);
         let x = a.x + (a.w - width) * 0.5;
         let y = a.y + if a.h < 400. { 58. } else { 76. };
         let narrow = width < 440.;
-        self.canvas.text(
-            r(x, y, width - 136., 40.),
-            "개발 노트",
-            if narrow { 21. } else { 27. },
-            t.ink,
-            true,
-        );
-        let tabs = r(x + width - 132., y, 132., 40.);
+        let stack = width < 301.;
+        if !stack {
+            self.canvas.text(
+                r(x, y, width - 195., 40.),
+                "개발 노트",
+                if narrow { 21. } else { 27. },
+                t.ink,
+                true,
+            );
+        }
+        let tw = if stack { width } else { 192. };
+        let tabs = r(x + width - tw, y, tw, 40.);
         self.canvas.alpha(tabs, 14., t.line, 112);
-        for (k, label) in ["전체", "책갈피"].into_iter().enumerate() {
-            let op = Op::NoteSaved(k == 1);
-            let tab = r(tabs.x + 3. + k as f32 * 63., y + 3., 63., 34.);
-            let active = self.notes.saved == (k == 1);
+        for (k, label) in ["전체", "시리즈", "책갈피"].into_iter().enumerate() {
+            let op = if k == 1 {
+                Op::Series(None)
+            } else {
+                Op::NoteSaved(k == 2)
+            };
+            let step = (tw - 6.) / 3.;
+            let tab = r(tabs.x + 3. + k as f32 * step, y + 3., step, 34.);
+            let active = if series {
+                k == 1
+            } else {
+                k != 1 && self.notes.saved == (k == 2)
+            };
             if active || self.hot(op) {
                 self.canvas
                     .panel(tab, 11., if active { t.bg } else { t.hover });
@@ -35,6 +48,10 @@ impl Desktop {
             self.add(Some(READER), tab, op, label);
         }
         let tools = y + if a.h < 400. { 44. } else { 54. };
+        if series {
+            return self.series_page(r(x, tools, width, a.bottom() - tools - 12.), t);
+        }
+        let ids = self.dev_posts();
         self.note_tools(r(x, tools, width, 38.), t);
         let top = tools + 46.;
         if self.notes.choosing {
@@ -120,8 +137,11 @@ impl Desktop {
             }
             self.add(Some(READER), area, op, "개발 글");
         }
+        self.note_pager(r(x, a.bottom() - 53., width, 40.), page, pages, t);
+    }
+    pub(super) fn note_pager(&mut self, a: Rect, page: usize, pages: usize, t: Theme) {
         if pages > 1 {
-            let y = a.bottom() - 53.;
+            let (x, y, width) = (a.x, a.y, a.w);
             self.canvas.center(
                 r(x, y, width, 40.),
                 &format!("{}  /  {pages}", page + 1),
@@ -255,6 +275,25 @@ impl Desktop {
                 ));
             }
         }
+        if !self.notes.index
+            && let Some(k) = self.series.find(self.selected)
+        {
+            let book = &self.series.books[k];
+            items.push((
+                Op::Series(Some(k)),
+                format!("{}  ›", book.name),
+                String::new(),
+                false,
+            ));
+            for (n, &i) in book.ids.iter().enumerate() {
+                items.push((
+                    Op::Chapter(i),
+                    format!("{:02}   {}", n + 1, self.posts[i].title),
+                    String::new(),
+                    i == self.selected,
+                ));
+            }
+        }
         let per = if items.len() as f32 * 42. <= a.h {
             items.len()
         } else {
@@ -278,6 +317,18 @@ impl Desktop {
             if active || self.hot(op) {
                 self.canvas
                     .panel(b, 10., if active { t.selected } else { t.hover });
+            }
+            if matches!(op, Op::Series(_) | Op::Chapter(_)) {
+                let heading = matches!(op, Op::Series(_));
+                self.canvas.title_line(
+                    b.inset(10.),
+                    &name,
+                    13.,
+                    if heading || active { t.accent } else { t.ink },
+                    heading || active,
+                );
+                self.add(Some(READER), b, op, "시리즈");
+                continue;
             }
             if self.notes.index {
                 self.canvas.title_line(

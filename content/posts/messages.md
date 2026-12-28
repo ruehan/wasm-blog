@@ -1,4 +1,6 @@
 ---
+series: 갈피 OS 제작기
+part: 2
 date: 2026-12-22
 section: dev
 tag: Wasm

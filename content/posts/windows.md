@@ -1,4 +1,8 @@
 ---
+series: 갈피 OS 제작기
+part: 1
+series_intro: 창을 나누고 글을 열어 화면에 그리기까지, 갈피의 안쪽을 살펴봅니다.
+series_complete: false
 section: dev
 date: 2026-11-24
 tag: 제작기
