@@ -375,7 +375,26 @@ iframe {
 .shelf section > :not(#cars, output) {
   display: none;
 }
+article:not(.shelf) #vehicle {
+  display: none;
+}
+#vehicle {
+  color: white;
+  color-scheme: dark;
+  font: 550 13px system-ui;
+  height: 40px;
+  max-width: min(60cqw, 230px);
+  border-radius: 22px;
+  padding: 0 14px;
+  background: #11172099;
+  border: 1px solid #ffffff36;
+  backdrop-filter: blur(15px);
+  cursor: pointer;
+  pointer-events: auto;
+}
 .shelf header {
+  pointer-events: none;
+  left: 16px;
   position: absolute;
   top: 16px;
   right: 16px;
@@ -392,7 +411,7 @@ iframe {
   inset: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-snap-type: y proximity;
+  scroll-snap-type: y mandatory;
 }
 .exhibit {
   position: relative;
@@ -466,6 +485,8 @@ iframe {
   border-radius: 24px;
 }
 .shelf #files {
+  pointer-events: auto;
+  margin-left: auto;
   width: 42px;
   height: 42px;
 }

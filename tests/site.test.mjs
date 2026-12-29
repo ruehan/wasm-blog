@@ -54,16 +54,43 @@ test("static site preserves public URLs and offline files without exposing Studi
     assert.ok(existsSync(join(dir, "garage/index.html")));
     assert.ok(existsSync(join(dir, "motors/viewer.js")));
     const models = JSON.parse(readFileSync(join(dir, "motors/catalog.json")));
-    assert.ok(models.length);
+    assert.ok(
+      models.some((car) => car.viewer === "/motors/gmr-001/viewer.html"),
+    );
+    assert.ok(
+      models.some((car) => car.viewer === "/motors/rally-japan/viewer.html"),
+    );
     for (const car of models) {
       assert.ok(car.photos.length);
       assert.ok(existsSync(join(dir, car.cover)));
       if (car.viewer) {
         const viewer = readFileSync(join(dir, car.viewer), "utf8");
         assert.doesNotMatch(viewer, /\.blend["']|offline\.html/i);
-        assert.equal(car.photos.length, 4);
+        const gmr = car.viewer === "/motors/gmr-001/viewer.html";
+        assert.equal(car.photos.length, gmr ? 8 : 4);
+        if (gmr) {
+          for (const prefix of ["LM", "S"]) {
+            for (const angle of ["Front", "Side", "Rear", "High"]) {
+              const key = prefix + "-" + angle;
+              assert.ok(
+                car.photos.some((photo) =>
+                  photo.src.endsWith("/" + key + ".png"),
+                ),
+              );
+              assert.ok(
+                car.files.includes("/motors/gmr-001/web/" + key + ".jpg"),
+              );
+            }
+          }
+          assert.match(viewer, /id="season"/);
+          assert.match(viewer, /id="lemans"/);
+        }
         assert.equal(car.views.length, car.photos.length);
-        assert.ok(existsSync(join(dir, "motors/rally-japan/web/Park.bin")));
+        assert.ok(
+          existsSync(
+            join(dir, car.viewer.replace("viewer.html", "web/Park.bin")),
+          ),
+        );
         for (const path of car.files) assert.ok(existsSync(join(dir, path)));
       }
       assert.ok(existsSync(join(dir, car.model)));

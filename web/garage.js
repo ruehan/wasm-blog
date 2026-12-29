@@ -1,5 +1,5 @@
 import css from "./garage.css";
-import { collection, rallyViewer } from "./collection.js";
+import { collection, sceneViewer } from "./collection.js";
 
 const paths = {
   cube: "M3 7 12 2 21 7 12 12Z M3 7V17L12 22 21 17V7 M12 12V22",
@@ -49,7 +49,7 @@ export function mount(host, send) {
     icon("left") +
     "<strong>개러지</strong>" +
     "</button><em hidden></em></div><small></small></div>" +
-    "<nav>" +
+    '<select id="vehicle" aria-label="차량 선택" hidden></select><nav>' +
     btn("orbit", "3D 보기", "cube", "3D 보기") +
     btn("photos", "렌더 사진", "photo", "렌더 사진") +
     "</nav>" +
@@ -114,7 +114,19 @@ export function mount(host, send) {
       icon(v ? "pause" : "play") + (v ? "회전 정지" : "자동 회전");
   }
   const article = $("article");
+  const vehicle = $("#vehicle");
+  vehicle.onchange = () => {
+    listPanel.scrollTop = vehicle.selectedIndex * listPanel.clientHeight;
+  };
+  listPanel.onscroll = () => {
+    if (listPanel.clientHeight)
+      vehicle.selectedIndex = Math.round(
+        listPanel.scrollTop / listPanel.clientHeight,
+      );
+  };
   function setOptions() {
+    vehicle.replaceChildren(...cars.map((car) => new Option(car.name)));
+    vehicle.hidden = cars.length < 2;
     collection(listPanel, cars, (id, n) => {
       send(true, id);
       if (n >= 0) chooseFrame(n);
@@ -230,7 +242,7 @@ export function mount(host, send) {
       article.classList.toggle("shelf", !car);
       listPanel.hidden = !!car;
       note("");
-      if (car?.viewer) exhibit = rallyViewer(root, n, send);
+      if (car?.viewer) exhibit = sceneViewer(root, car, n, send);
       else if (car) header(car);
     }
     if (!car || exhibit) return;

@@ -1,0 +1,10 @@
+{
+  "name": "Genesis GMR-001",
+  "description": "2026 르망 24시에 첫 출전한 제네시스 마그마 레이싱의 17번 하이퍼카입니다.",
+  "make": "Genesis",
+  "number": "17",
+  "crew": "드라이버 P. Derani · M. Jaubert · A. Lotterer",
+  "location": "Circuit de la Sarthe · Pit Lane",
+  "photos": ["LM-Front.png", "LM-Side.png", "LM-Rear.png", "LM-High.png", "S-Front.png", "S-Side.png", "S-Rear.png", "S-High.png"],
+  "views": ["르망 정면 사선", "르망 측면", "르망 후면 사선", "르망 높은 사선", "시즌 정면 사선", "시즌 측면", "시즌 후면 사선", "시즌 높은 사선"]
+}

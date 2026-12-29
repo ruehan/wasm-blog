@@ -111,3 +111,37 @@ nav button[aria-pressed="true"] {
     transition: none;
   }
 }
+#screen .caption {
+  display: none;
+}
+.hud .livery {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 54px;
+  padding: 4px;
+  gap: 2px;
+}
+.hud .livery button {
+  border-radius: 18px;
+  color: white;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+.hud .livery button[aria-pressed="true"] {
+  background: #f4f7fa;
+  color: #17212a;
+}
+.hud .livery i {
+  width: 15px;
+  height: 10px;
+}
+@media (min-width: 540px) {
+  .hud:has(.livery) nav {
+    transform: translateX(calc(-100% - 4px));
+  }
+  .hud .livery {
+    top: 0;
+    transform: translateX(4px);
+    height: 44px;
+  }
+}

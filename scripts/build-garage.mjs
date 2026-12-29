@@ -49,13 +49,18 @@ const ids = (await readdir("garage", { withFileTypes: true }))
   .filter((d) => d.isDirectory() && !d.name.startsWith("."))
   .map((d) => d.name)
   .sort();
+// Only these reviewed viewers may run inside the same-origin desktop.
+const viewers = new Map([
+  ["rally-japan", "web/Rally.bin"],
+  ["gmr-001", "web/GMR-001.bin"],
+]);
 const cars = [];
 for (const id of ids) {
   if (id === "demo" && ids.length > 1) continue;
   if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid garage directory " + id);
   const dir = "garage/" + id + "/",
     target = out + "/" + id + "/";
-  const rally = id === "rally-japan";
+  const scene = viewers.get(id);
   const {
     name,
     make,
@@ -71,7 +76,7 @@ for (const id of ids) {
     !name ||
     !Array.isArray(photos) ||
     !photos.length ||
-    (!rally && !/[.](glb|gltf)$/i.test(model))
+    (!scene && !/[.](glb|gltf)$/i.test(model))
   )
     throw Error("Expected a model and renders in " + dir);
   await mkdir(target);
@@ -100,13 +105,13 @@ for (const id of ids) {
     await copyFile(dir + file, target + file);
     files.add(file);
   }
-  if (rally) {
-    // Only this reviewed viewer may run scripts inside the desktop.
+  if (scene) {
     await copyFile(dir + "viewer.html", target + "viewer.html");
     await copyFile("web/rally.css", target + "rally.css");
     for (const entry of await readdir(dir + "web")) await asset("web/" + entry);
+    if (!files.has(scene)) throw Error("Missing viewer model " + scene);
   } else await asset(model);
-  if (!rally && extname(model).toLowerCase() === ".gltf") {
+  if (!scene && extname(model).toLowerCase() === ".gltf") {
     const { buffers = [], images = [] } = JSON.parse(
       await readFile(dir + model, "utf8"),
     );
@@ -142,9 +147,9 @@ for (const id of ids) {
     location,
     views,
     cover: "/motors/" + id + "/_cover.webp",
-    viewer: rally ? "/motors/" + id + "/viewer.html" : undefined,
+    viewer: scene ? "/motors/" + id + "/viewer.html" : undefined,
     description,
-    model: "/motors/" + id + "/" + (rally ? "web/Rally.bin" : model),
+    model: "/motors/" + id + "/" + (scene ?? model),
     photos: renders,
     demo: id === "demo",
     files: [...files].map((file) => "/motors/" + id + "/" + file),

@@ -62,6 +62,8 @@ function immersiveControls(doc) {
   get("live").setAttribute("aria-label", "360도 회전 보기");
   get("spin").setAttribute("aria-label", "자동 회전");
   hud.append(get("collection"), nav, get("big"));
+  const livery = doc.querySelector(".livery");
+  if (livery) hud.append(livery);
   element(hud, "div", "rail").append(get("shots"), get("spin"));
 
   const win = doc.defaultView;
@@ -92,11 +94,18 @@ function immersiveControls(doc) {
 
 // Keep the original renderer, material decoding and camera interpolation in
 // their own document. Only expose the reviewed local viewer, never user HTML.
-export function rallyViewer(root, frame, send) {
+export function sceneViewer(root, car, frame, send) {
   const iframe = document.createElement("iframe");
-  iframe.title = "Rally Japan · 4K 사진과 실시간 360°";
+  iframe.title = car.name + " · 4K 사진과 실시간 360°";
   iframe.allowFullscreen = true;
-  iframe.src = "/motors/rally-japan/viewer.html";
+  if (
+    ![
+      "/motors/rally-japan/viewer.html",
+      "/motors/gmr-001/viewer.html",
+    ].includes(car.viewer)
+  )
+    throw Error("Unknown garage viewer");
+  iframe.src = car.viewer;
   let observer, doc;
   iframe.onload = () => {
     doc = iframe.contentDocument;
