@@ -5,24 +5,6 @@
   "outputDirectory": "dist/site",
   "headers": [
     {
-      "source": "/volume-index",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/json"
-        }
-      ]
-    },
-    {
-      "source": "/record/:hash",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
       "source": "/sw.js",
       "headers": [
         {
@@ -34,7 +16,10 @@
   ],
   "functions": {
     "api/studio.mjs": {
-      "includeFiles": "web/{login.html,index.html,studio.html,studio.js}"
+      "includeFiles": "{web/login.html,web/index.html,web/studio.html,web/studio.js,dist/gateway.wasm,content/**}"
+    },
+    "api/public.mjs": {
+      "includeFiles": "{dist/gateway.wasm,content/**}"
     }
   },
   "rewrites": [
@@ -45,6 +30,14 @@
     {
       "source": "/studio/:route+",
       "destination": "/api/studio?route=:route"
+    },
+    {
+      "source": "/:route+/",
+      "destination": "/api/public?route=:route"
+    },
+    {
+      "source": "/:route+",
+      "destination": "/api/public?route=:route"
     }
   ]
 }

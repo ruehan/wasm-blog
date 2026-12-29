@@ -9,7 +9,7 @@ export function neonStore(url) {
   );
 }
 
-const latest = `SELECT DISTINCT ON (e.id) e.kind, e.slug, r.revision,
+const latest = `SELECT DISTINCT ON (e.id) e.kind, e.slug, r.revision, e.published_revision AS published,
     floor(extract(epoch FROM r.saved_at)*1000)::float8 AS updated`;
 const from = `FROM galpi.entries e JOIN galpi.revisions r ON r.entry_id=e.id`;
 const order = "ORDER BY e.id, r.revision DESC";
@@ -41,6 +41,51 @@ export function postgresStore(query) {
         VALUES ($1,$2,$3,$4) ON CONFLICT(original_key) DO NOTHING`,
         ["studio/" + name, label, size, mime],
       );
+    },
+    async release({ kind, slug, revision, published }, files) {
+      // The revision and previously observed publication must both match.
+      // A failed insert rolls back the pointer change too.
+      const result = await query(
+        `WITH changed AS (
+        UPDATE galpi.entries e SET published_revision=CASE WHEN $5 THEN $3::int END,
+          published_at=CASE WHEN $5 THEN now() END
+        WHERE kind=$1 AND slug=$2 AND published_revision IS NOT DISTINCT FROM $4::int
+          AND $3::int=(SELECT max(revision) FROM galpi.revisions WHERE entry_id=e.id)
+        RETURNING id,published_revision
+      ), stored AS (
+        INSERT INTO galpi.release_files(entry_id,revision,path,digest,bytes,blob_key,inline_image)
+        SELECT c.id,c.published_revision,f.path,f.digest,f.bytes,f.blob_key,f.inline_image
+        FROM changed c CROSS JOIN jsonb_to_recordset($6::jsonb)
+          AS f(path text,digest text,bytes int,blob_key text,inline_image text)
+        ON CONFLICT DO NOTHING
+      ) SELECT published_revision AS published FROM changed`,
+        [
+          kind,
+          slug,
+          revision,
+          published,
+          files !== null,
+          JSON.stringify(files ?? []),
+        ],
+      );
+      return result.rows[0];
+    },
+    async manifest(withText = false) {
+      return (
+        await query(
+          `SELECT DISTINCT ON (path) path,digest,bytes ${withText ? ", source" : ""}
+        FROM galpi.visible_files ORDER BY path,digest`,
+          [],
+        )
+      ).rows;
+    },
+    async visible(digest) {
+      return (
+        await query(
+          "SELECT * FROM galpi.visible_files WHERE digest=$1 LIMIT 1",
+          [digest],
+        )
+      ).rows[0];
     },
     async list() {
       return (

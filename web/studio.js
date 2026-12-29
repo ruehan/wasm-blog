@@ -17,6 +17,13 @@ export async function mount(host, select, signOut) {
   const status = $("#status"),
     publish = $("#publish"),
     download = $("#download");
+  const online = storage === "Neon";
+  const manage = $("#manage"),
+    release = $("#release"),
+    makePublic = $("#makePublic"),
+    makePrivate = $("#makePrivate");
+  publish.hidden = online;
+  manage.hidden = !online;
   const today = new Date().toLocaleDateString("sv-SE");
   const templates = {
     posts:
@@ -43,6 +50,7 @@ export async function mount(host, select, signOut) {
   function controls() {
     openDraft.disabled = busy || !library.value;
     library.disabled = busy;
+    manage.disabled = busy;
     $("#browse").disabled = busy;
   }
   library.onchange = controls;
@@ -106,7 +114,7 @@ export async function mount(host, select, signOut) {
           filename() +
           " · " +
           (db ? "자동 저장" : "이 탭에서만 유지");
-      if (!window.showDirectoryPicker)
+      if (!online && !window.showDirectoryPicker)
         status.textContent += " · 이 브라우저에서는 내보내기를 사용하세요.";
     } catch (error) {
       publish.disabled = true;
@@ -126,10 +134,11 @@ export async function mount(host, select, signOut) {
     $("#pick").hidden = blobs || kind === "music";
     $("#browse").hidden = !blobs || kind === "music";
     $("#media").close();
+    release.close();
     update(false);
     notice.textContent =
       draft.savedSlug === slug.value && draft.revision
-        ? "비공개 초안 · 버전 " + draft.revision
+        ? (online ? "저장본 · 버전 " : "비공개 초안 · 버전 ") + draft.revision
         : "비공개 초안";
   }
   source.disabled = false;
@@ -407,10 +416,16 @@ export async function mount(host, select, signOut) {
       signOut();
       throw Error("다시 로그인하세요.");
     }
+    if (response.status === 409 && resource === "publication")
+      throw Error(
+        "서버 버전 또는 공개 상태가 바뀌었거나 같은 주소의 파일이 있습니다. 최신 저장본을 확인하세요.",
+      );
     if (response.status === 409)
       throw Error(
         "다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.",
       );
+    if (response.status === 422)
+      throw Error("발행할 수 없습니다. 제목과 형식, 첨부 사진을 확인하세요.");
     if (response.status === 413)
       throw Error("원문 또는 첨부 용량이 너무 큽니다.");
     if (response.status === 503)
@@ -428,18 +443,107 @@ export async function mount(host, select, signOut) {
         "",
       ),
     );
-    for (const { kind: key, slug: name, revision } of entries) {
+    for (const { kind: key, slug: name, revision, published } of entries) {
       const label = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" }[
         key
       ];
       library.add(
-        new Option(label + " · " + name + " · v" + revision, key + "/" + name),
+        new Option(
+          label +
+            " · " +
+            name +
+            " · v" +
+            revision +
+            (online ? (published ? " · 공개 v" + published : " · 비공개") : ""),
+          key + "/" + name,
+        ),
       );
     }
     library.value = selected;
     controls();
   }
 
+  $("#done").onclick = () => release.close();
+  manage.onclick = () =>
+    task(async () => {
+      const name = slug.value,
+        key = kind;
+      const local = drafts.get(key);
+      if (!name || local.savedSlug !== name || !local.revision)
+        throw Error("먼저 저장하거나 서버 초안을 불러오세요.");
+      const path = key + "/" + name;
+      const draft = await api("/" + path);
+      if (!host.isConnected || kind !== key || name !== slug.value) return;
+      const { revision, published } = draft;
+      const current =
+        revision === local.revision && draft.text === source.value;
+      const address = $("#address");
+      address.textContent = "/" + path + "/";
+      if (published) address.href = address.textContent;
+      else address.removeAttribute("href");
+      $("#visibility").textContent = published
+        ? "공개 중 · v" + published
+        : "비공개";
+      $("#explain").textContent = !current
+        ? "편집본과 서버 버전이 다릅니다. 발행하려면 먼저 저장하거나 다시 불러오세요."
+        : published === revision
+          ? "최신 저장본이 공개 중입니다. 비공개로 바꿔도 저장본은 남습니다."
+          : "저장한 v" +
+            revision +
+            "의 원문과 첨부 사진이 방문자에게 공개됩니다. 공개한 내용을 다른 사람이 저장할 수 있습니다.";
+      makePrivate.hidden = !published;
+      makePublic.hidden = !current || published === revision;
+      makePublic.textContent = "v" + revision + " 발행";
+      function change(visible) {
+        return task(async () => {
+          makePublic.disabled =
+            makePrivate.disabled =
+            $("#done").disabled =
+              true;
+          $("#explain").textContent = visible
+            ? "공개본을 만드는 중…"
+            : "비공개로 전환 중…";
+          try {
+            const result = await api(
+              "",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  kind: key,
+                  slug: name,
+                  revision,
+                  published,
+                  visible,
+                }),
+              },
+              "publication",
+            );
+            release.close();
+            const message = result.published
+              ? "발행 완료 · v" + result.published
+              : "비공개 전환 완료";
+            notice.textContent = message;
+            try {
+              await refresh(path);
+            } catch {
+              notice.textContent = message + " · 목록 새로고침 필요";
+            }
+          } catch (error) {
+            $("#explain").textContent = error.message;
+            notice.textContent = error.message;
+          } finally {
+            makePublic.disabled =
+              makePrivate.disabled =
+              $("#done").disabled =
+                false;
+          }
+        });
+      }
+      makePublic.onclick = () => change(true);
+      makePrivate.onclick = () => change(false);
+      release.showModal();
+    });
   function encode(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

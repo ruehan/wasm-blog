@@ -84,3 +84,14 @@ export function render(method, origin, url, volume = snapshot) {
       : bytes;
   return { status, kind: vm.mime(), body };
 }
+
+export function previewDraft({ kind, slug, text }) {
+  const bytes = Buffer.from(JSON.stringify([kind, slug, text]));
+  const start = vm.mount(bytes.length);
+  Buffer.from(vm.memory.buffer).set(bytes, start);
+  const status = vm.preview_draft();
+  return {
+    status,
+    html: Buffer.from(vm.memory.buffer, vm.response(), vm.len()).toString(),
+  };
+}

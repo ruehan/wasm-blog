@@ -19,7 +19,7 @@ export function siteOrigin(env) {
 }
 
 // Use one immutable snapshot for the desktop, offline cache, reader and metadata.
-export function exportSite(output, origin, content) {
+export function exportSite(output, origin, content, live = false) {
   const records = new Map();
   const volume = snapshot(records, content);
   function save(url, data) {
@@ -55,9 +55,22 @@ export function exportSite(output, origin, content) {
     "/galpi.svg",
     "/sw.js",
     "/manifest.webmanifest",
-    "/feed.xml",
   ])
     page(path);
+  if (live) {
+    for (const path of [
+      "/",
+      "/dev/",
+      "/profile/",
+      "/timeline/",
+      "/gallery/",
+      "/music/",
+      "/projects/",
+    ])
+      page(path);
+    return;
+  }
+  page("/feed.xml");
   save("/volume", volume);
   save(
     "/volume-index",
@@ -83,5 +96,10 @@ export function exportSite(output, origin, content) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const output = fileURLToPath(new URL("../dist/site", import.meta.url));
   rmSync(output, { recursive: true, force: true });
-  exportSite(output, siteOrigin(process.env));
+  exportSite(
+    output,
+    siteOrigin(process.env),
+    undefined,
+    Boolean(process.env.DATABASE_URL),
+  );
 }

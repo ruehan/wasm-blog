@@ -47,6 +47,24 @@ test("static site preserves public URLs and offline files without exposing Studi
   );
   writeFileSync(join(content, "a.png"), "image");
   exportSite(output, "https://example.org", pathToFileURL(content + "/"));
+  const live = join(root, "live");
+  exportSite(live, "https://example.org", pathToFileURL(content + "/"), true);
+  assert.ok(existsSync(join(live, "index.html")));
+  for (const path of [
+    "volume",
+    "volume-index",
+    "read",
+    "feed.xml",
+    "sitemap.xml",
+    "posts",
+    "record",
+    "preview",
+    "media",
+  ])
+    assert.ok(
+      !existsSync(join(live, path)),
+      path + " must reach the live handler",
+    );
   assert.match(
     read("posts/first/index.html").toString(),
     /https:\/\/example.org\/preview\/posts\/first\/card.png/,

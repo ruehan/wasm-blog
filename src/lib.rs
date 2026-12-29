@@ -2,6 +2,7 @@ mod article;
 mod dashboard;
 mod desk;
 mod diagnostics;
+mod draft;
 mod explorer;
 mod gallery;
 mod hints;

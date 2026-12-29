@@ -36,7 +36,22 @@ dialog button{flex:none}
 #insert{background:#0573ac;color:white}
 #detail{flex:1;font-size:12px;color:var(--muted)}
 @media(max-width:520px){dialog{padding:12px}#photos{grid-template-columns:1fr}#collection{height:22dvh}#display{height:29dvh;grid-row:1}}
+#release{width:min(430px,94vw);padding:20px}
+#release p{line-height:1.6;color:var(--muted);font-size:13px}
+#release a{display:block;overflow-wrap:anywhere;padding:13px 0}
+#release footer{display:flex;justify-content:flex-end;gap:8px}
+#makePublic{background:#0573ac;color:white}
+#makePrivate{color:#bb374a}
+:host([dark]) #makePrivate{color:#ffaab1}
+#release [hidden]{display:none}
 </style>
+<dialog id="release" aria-labelledby="releaseTitle">
+<nav><strong id="releaseTitle">발행 관리</strong><button id="done">닫기</button></nav>
+<a id="address" target="_blank" rel="noopener"></a>
+<b id="visibility"></b>
+<p id="explain" role="status"></p>
+<footer><button id="makePrivate">비공개 전환</button><button id="makePublic">발행</button></footer>
+</dialog>
 <dialog id="media" aria-label="사진 보관함">
 <nav><strong>사진 보관함</strong><button id="local">기기에서 추가</button><button id="dismiss" aria-label="닫기">닫기</button></nav>
 <div id="photos"><div id="collection"></div><div id="display" role="status"></div></div>
@@ -48,7 +63,7 @@ dialog button{flex:none}
 <input id="slug" aria-label="파일 이름" placeholder="파일 이름" maxlength="72">
 <label class="pick" id="pick">사진 추가<input type="file" hidden multiple accept="image/png"></label>
 <button id="browse" hidden>사진 보관함</button>
-<button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button>
+<button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button><button id="manage" hidden>발행 관리</button>
 </div>
 <div class="draft">
 <select id="drafts" aria-label="서버 초안"><option value="">저장된 초안</option></select>

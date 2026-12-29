@@ -4,6 +4,7 @@ import {
   head,
   issueSignedToken,
   presignUrl,
+  put,
 } from "@vercel/blob";
 
 export const mediaName = /^[a-f0-9-]{36}\.(png|jpg)$/;
@@ -47,6 +48,16 @@ export function privateBlobs(token) {
         if (error instanceof BlobNotFoundError) return null;
         throw error;
       }
+    },
+    async derivative(pathname, data, contentType) {
+      // Only identical content-addressed derivatives may share a key.
+      await put(pathname, data, {
+        token,
+        access: "private",
+        contentType,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+      });
     },
     async read(pathname) {
       return (await get(pathname, { token, access: "private" }))?.stream;

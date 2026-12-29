@@ -168,10 +168,12 @@ export function studioHandler(origin, key, store, postgres, blobs) {
           return redirect("/studio/");
         }
         if (!id) reject(401);
+        const publishing = postgres && path === "/studio/publication";
         const mediaRequest =
           blobs &&
           ["/studio/media/prepare", "/studio/media/finish"].includes(path);
-        if (!mediaRequest && path !== "/studio/drafts") reject(404);
+        if (!publishing && !mediaRequest && path !== "/studio/drafts")
+          reject(404);
         if (req.headers.get("content-type") !== "application/json") reject(415);
         const raw = await body(
           req,
@@ -189,6 +191,10 @@ export function studioHandler(origin, key, store, postgres, blobs) {
             200,
             await upload(store, blobs, d, path.endsWith("/finish")),
           );
+        if (publishing) {
+          const { changePublication } = await import("./publication.mjs");
+          return send(200, await changePublication(store, blobs, d, reject));
+        }
         validate(d, blobs);
         const saved = await store.save(d);
         if (!saved) reject(409);

@@ -1,5 +1,6 @@
 //! Standalone Wasm HTTP handler for the loopback development transport.
 mod article;
+mod draft;
 mod mix;
 mod publish;
 mod routes;
@@ -107,4 +108,22 @@ pub extern "C" fn len() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn mime() -> u32 {
     RESPONSE.get().1 % 10
+}
+
+// The Studio server supplies a JSON tuple through the existing volume buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_draft() -> u32 {
+    VOLUME.with_borrow(|v| {
+        let Ok((kind, slug, text)) = serde_json::from_slice::<(String, String, String)>(v) else {
+            return 400;
+        };
+        let result = draft::draft_preview(&kind, &slug, &text);
+        let (status, body) = match result {
+            Ok(html) => (200, html),
+            Err(error) => (422, error),
+        };
+        DYNAMIC.set(body.into_bytes());
+        RESPONSE.set((&[], 10));
+        status
+    })
 }

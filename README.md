@@ -400,7 +400,7 @@ npm test
 ```
 
 - RSS, 사이트맵과 공유 카드의 기준 주소는 운영에서 `VERCEL_PROJECT_PRODUCTION_URL`, 미리보기에서 `VERCEL_URL`을 사용한다. 사용자 도메인을 고정하려면 Production에만 `GALPI_ORIGIN=https://blog.example.org` 형태로 지정한다.
-- 공개 콘텐츠는 빌드 시점의 `content/`에서 가져온다. 변경 사항을 공개하려면 다시 배포한다. `dist/site`에는 공개 데스크톱, 읽기 페이지, 공유 카드와 오프라인 파일을 넣는다. 상위 `dist` 폴더 전체를 배포하지 않는다.
+- `DATABASE_URL`이 없는 빌드는 `content/`에서 정적 사이트를 만든다. 이 폴더의 변경 사항은 재배포하면 반영된다. `dist/site`에는 공개 데스크톱, 읽기 페이지, 공유 카드와 오프라인 파일을 넣는다. 상위 `dist` 폴더 전체를 배포하지 않는다.
 - SQLite는 로컬 전용이다. Vercel의 `/studio/`는 아래 환경을 설정할 때만 열린다. 관리자 키와 비공개 초안을 `content/`에 넣지 않는다.
 
 ## Neon 스튜디오
@@ -410,9 +410,11 @@ npm test
 ```sh
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/001_studio.sql
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/002_draft_files.sql
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/003_media.sql
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/004_publication.sql
 ```
 
-001을 이미 적용했다면 [002](db/migrations/002_draft_files.sql)만 실행한다. Neon SQL Editor에서도 같은 순서로 적용할 수 있다. 운영 DB와 개발·미리보기 DB는 분리한다.
+이미 적용한 파일은 건너뛴다. 003까지 적용한 환경에는 [004_publication.sql](db/migrations/004_publication.sql)만 추가한다. Neon SQL Editor에서도 같은 순서로 적용할 수 있다. 운영 DB와 개발·미리보기 DB는 분리한다.
 
 Vercel에서 스튜디오를 사용할 배포 환경의 서버 환경 변수를 설정하고 다시 배포한다.
 
@@ -433,17 +435,13 @@ Vercel에서 스튜디오를 사용할 배포 환경의 서버 환경 변수를 
 
 - `entries`는 종류와 슬러그로 구분한다. 저장 시 원문과 분류를 `revisions`에 추가하고 첨부 목록을 같은 트랜잭션에서 기록한다. 기존 버전에 1을 더한 번호가 충돌하면 다시 불러온다. 미완성 원문도 저장할 수 있으므로 발행 전에 형식과 첨부 파일을 검증한다.
 - 발행할 때 `published_revision`과 `published_at`을 함께 지정한다. 발행 취소 시 둘 다 NULL로 돌린다. 수정 중에는 이전 발행본이 유지된다.
-- 방문자 API는 `published_entries`와 `published_media` 뷰만 조회하도록 설계했다. 실제 연결 시 읽기 전용 역할에 스키마 USAGE와 두 뷰의 SELECT만 부여한다. 원본 키와 EXIF는 비공개로 두고 공개용 파일을 별도로 만든다. 발행 취소 시 이미 공개된 Blob의 회수는 별도로 처리해야 한다.
+- 방문자 API는 `visible_files` 뷰를 통해 현재 공개된 버전의 파일만 조회한다. 사진 원본은 스튜디오에서만 열 수 있다.
 - `admin_sessions`는 토큰 해시와 만료 시각을 저장한다. 기존 SQLite 데이터 자동 이전은 아직 지원하지 않는다. `npm test`는 메모리에서 실행하는 PGlite로 스키마를 검증한다.
 
 
 ### 비공개 사진 보관함
 
-Neon 스튜디오에 연결할 Vercel Blob 저장소는 **Private**으로 만든다. 환경별로 다른 저장소를 사용한다. [003_media.sql](db/migrations/003_media.sql)을 001, 002 다음에 한 번 적용한다.
-
-```sh
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/003_media.sql
-```
+Neon 스튜디오에 연결할 Vercel Blob 저장소는 **Private**으로 만든다. 환경별로 다른 저장소를 사용한다.
 
 저장소를 프로젝트에 연결하고 서버 환경 변수 `BLOB_READ_WRITE_TOKEN`을 설정한 뒤 재배포한다. 로컬 Neon 모드에서도 같은 이름의 개발용 변수를 사용한다. SQLite 모드는 기존 방식으로 PNG를 저장한다.
 
@@ -451,3 +449,16 @@ psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/003_media.sql
 - **저장**할 때 파일별로 10분간 유효한 업로드 URL을 발급한다. 브라우저가 직접 업로드하면 서버가 경로, 형식, 크기를 확인하고 보관함에 등록한다. 초안 수정본에는 파일 참조를 기록한다. 기존 PNG 초안은 열어서 다시 저장하면 새 버전부터 Blob을 사용한다. 과거 버전은 바뀌지 않는다.
 - 보관함에서 이름, 용량, 해상도와 사진을 확인하고 다른 글에 넣을 수 있다. 원문에서 삭제해도 보관함과 이전 버전에는 남는다. 업로드 후 초안 저장이 실패하면 다시 저장해 같은 파일을 사용한다.
 - 원본에는 GPS 등 EXIF 정보가 남을 수 있다. 로컬 발행과 내보내기는 원본을 그대로 복사하므로 공개 전 확인한다. Blob에 저장한 초안은 자동 공개되지 않는다.
+
+
+### 발행과 비공개 전환
+
+Vercel 빌드와 실행 환경에 같은 Neon 연결 설정을 제공한다. 최초 설정 후 한 번 배포한다. 로컬에서는 `GALPI_STORAGE=neon`으로 같은 기능을 사용한다. SQLite 모드는 로컬 파일 발행을 유지한다.
+
+1. 스튜디오에서 글, 앨범, 음악을 작성하고 **저장**을 누른다.
+2. **발행 관리**에서 공개 주소와 버전을 확인한 뒤 **v1 발행**을 누른다. 제목이나 곡 정보가 잘못됐거나 첨부 사진을 찾을 수 없으면 발행되지 않는다.
+3. 수정 중에는 마지막으로 발행한 버전이 유지된다. 새 저장본을 확인하고 발행하면 교체된다. **비공개 전환**을 누르면 공개 주소와 공개 목록에서 빠지고 서버의 버전 이력은 유지된다.
+
+방문자가 새로 열거나 새로고침하면 데스크톱, 읽기 페이지, RSS, 사이트맵, 공유 카드에 변경 사항이 반영된다. 이미 열린 화면이나 오프라인 사본, 외부 서비스가 보관한 자료까지 회수할 수는 없다. 기존 `content/` 파일은 계속 공개되므로 동일한 경로에는 발행할 수 없다.
+
+발행 API는 저장본을 Wasm으로 다시 검증하고, 참조한 사진만 방향을 보정해 긴 변 최대 1920px로 변환한다. 공개용 사본은 EXIF를 포함하지 않는다. Blob 연결 시 사본도 비공개 저장소에 두고 현재 공개된 파일만 방문자에게 제공한다. 연결하지 않은 기존 PNG 초안은 공개용 사본을 DB에 저장한다. 이전 버전의 사본은 자동 삭제하지 않는다.
