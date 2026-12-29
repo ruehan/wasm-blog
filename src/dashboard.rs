@@ -45,22 +45,26 @@ impl Layout {
         ids.sort_unstable();
         (ids == [0, 1, 2, 3, 4, 5]).then_some(layout)
     }
-    fn cells(&self, b: Rect, page: usize) -> (usize, Vec<(usize, Rect)>) {
-        let cols = if b.w >= 830. {
+    fn columns(w: f32) -> usize {
+        if w >= 830. {
             3
-        } else if b.w >= 510. {
+        } else if w >= 510. {
             2
         } else {
             1
-        };
+        }
+    }
+    fn cells(&self, b: Rect, page: usize, visible: [bool; 6]) -> (usize, Vec<(usize, Rect)>) {
+        let cols = Self::columns(b.w);
         let gap = if cols == 1 { 9. } else { 13. };
-        let total_rows = 6 / cols;
+        let ids: Vec<_> = self.order.iter().copied().filter(|&i| visible[i]).collect();
+        let total_rows = ids.len().div_ceil(cols).max(1);
         let per = ((b.h + gap) / (132. + gap)) as usize;
         let rows = per.clamp(1, total_rows);
         let pages = total_rows.div_ceil(rows);
         let start = page.min(pages - 1) * rows * cols;
-        let len = (rows * cols).min(6 - start);
-        let ids = &self.order[start..start + len];
+        let len = (rows * cols).min(ids.len() - start);
+        let ids = &ids[start..start + len];
         let free = b.h - gap * (rows - 1) as f32;
         let mut cells = Vec::new();
         let mut y = b.y;
@@ -73,6 +77,7 @@ impl Layout {
         let height = (free - large * extra) / rows as f32;
         for line in ids.chunks(cols) {
             let mut x = b.x;
+            let cols = line.len();
             let space = b.w - gap * (cols - 1) as f32;
             let count = line.iter().filter(|&&id| self.large[id]).count() as f32;
             let grow = (space / cols as f32 - 182.).clamp(0., 108.);
@@ -311,6 +316,39 @@ impl Desktop {
             self.add(None, b, op, name);
         }
     }
+    pub(super) fn dashboard_area(&self) -> Rect {
+        let mut a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
+        let count = self.dashboard_widgets().iter().filter(|&&v| v).count();
+        let width = a.w.min(match count {
+            1 => 410.,
+            2 => 748.,
+            _ => 1300.,
+        });
+        let pad = if width >= 860. { 22. } else { 12. };
+        let inner = width - 2. * pad;
+        let cols = Layout::columns(inner);
+        let top = if inner < 560. { 104. } else { 57. };
+        let height =
+            a.h.min(top + pad + count.div_ceil(cols) as f32 * 211. - 13.);
+        a = r((self.wm.w - width) / 2., a.bottom() - height, width, height);
+        // Reserve only the height of the compact banner on short screens.
+        if self.welcome && a.y < 84. {
+            a.h = a.bottom() - 84.;
+            a.y = 84.;
+        }
+        a
+    }
+
+    pub(super) fn dashboard_widgets(&self) -> [bool; 6] {
+        [
+            self.gallery.albums.iter().any(|a| !a.photos.is_empty()),
+            self.profile.populated,
+            self.posts.iter().any(|p| p.dev),
+            self.music.titles().next().is_some(),
+            !self.profile.projects().is_empty(),
+            true,
+        ]
+    }
     pub(super) fn widget_dashboard(&mut self, t: Theme) {
         let a = self.dashboard_area();
         self.frosted(a, WINDOW_RADIUS, t);
@@ -323,7 +361,9 @@ impl Desktop {
             57.
         };
         let content = r(a.x + pad, a.y + top, a.w - 2. * pad, a.h - top - pad);
-        let (pages, cells) = self.board.layout.cells(content, self.board.page);
+        let visible = self.dashboard_widgets();
+        let editable = visible[..5].iter().any(|&v| v);
+        let (pages, cells) = self.board.layout.cells(content, self.board.page, visible);
         self.board.page = self.board.page.min(pages - 1);
         let x = content.x;
         let y = a.y + 11.;
@@ -397,19 +437,21 @@ impl Desktop {
                 r(x + (content.w - width) * 0.5 - 15., y - 2., width, 39.)
             };
             self.dashboard_shortcuts(bar, t);
-            let b = r(right - 133., y, 35., 35.);
+            let b = r(right - if editable { 133. } else { 76. }, y, 35., 35.);
             self.control_surface(b, Op::Lock, Tone::Normal, t);
             lock::padlock(&mut self.canvas, b.x + 17.5, y + 17., t.ink);
             self.add(None, b, Op::Lock, "화면 잠금");
             let close = r(right - 35., y, 35., 35.);
             self.close_button(close, Op::None, "대시보드 닫기", t);
         }
-        self.widget_button(
-            r(right - if editing { 62. } else { 93. }, y, 51., 35.),
-            Edit,
-            if editing { "완료" } else { "편집" },
-            t,
-        );
+        if editable || editing {
+            self.widget_button(
+                r(right - if editing { 62. } else { 93. }, y, 51., 35.),
+                Edit,
+                if editing { "완료" } else { "편집" },
+                t,
+            );
+        }
         for (id, b) in cells {
             let first = self.hits.len();
             widgets::card(&mut self.canvas, b, t);
@@ -841,6 +883,45 @@ mod tests {
     }
 
     #[test]
+    fn blank_dashboard_keeps_only_the_system_and_no_virtual_profile() {
+        let os = Desktop::new("/", &[], true);
+        assert_eq!(
+            os.dashboard_widgets(),
+            [false, false, false, false, false, true]
+        );
+        assert!(os.vfs.find("profile.json").is_none());
+        assert!(os.timeline.items.is_empty());
+        assert!(os.posts.is_empty());
+        assert_eq!(os.inbox.unread(), 0);
+    }
+
+    #[test]
+    fn hidden_widgets_leave_no_gaps_or_empty_pages() {
+        let layout = Layout::default();
+        for width in [300., 600., 940.] {
+            let b = r(0., 0., width, 375.);
+            for bits in 0..32 {
+                let visible = std::array::from_fn(|i| i == 5 || bits & (1 << i) != 0);
+                let mut ids = vec![];
+                for p in 0..layout.cells(b, 0, visible).0 {
+                    let (_, cells) = layout.cells(b, p, visible);
+                    assert!(!cells.is_empty());
+                    assert!((cells.last().unwrap().1.right() - width).abs() < 0.01);
+                    ids.extend(cells.into_iter().map(|(id, _)| id));
+                }
+                assert_eq!(
+                    ids,
+                    layout
+                        .order
+                        .into_iter()
+                        .filter(|&i| visible[i])
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn reject_duplicate_widgets() {
         let mut layout = Layout::default();
         layout.order[0] = 1;
@@ -864,8 +945,8 @@ mod tests {
                     ..Layout::default()
                 };
                 let mut ids = Vec::new();
-                for page in 0..layout.cells(b, 0).0 {
-                    let (_, cells) = layout.cells(b, page);
+                for page in 0..layout.cells(b, 0, [true; 6]).0 {
+                    let (_, cells) = layout.cells(b, page, [true; 6]);
                     for (j, &(id, a)) in cells.iter().enumerate() {
                         assert!(a.w >= 182. && a.h >= 115.);
                         assert!(a.right() <= b.right() + 0.01 && a.bottom() <= b.bottom() + 0.01);

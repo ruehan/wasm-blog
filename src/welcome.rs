@@ -27,16 +27,6 @@ impl Desktop {
         }
     }
 
-    pub(super) fn dashboard_area(&self) -> Rect {
-        let mut a = widgets::dashboard_bounds(self.wm.w, self.wm.h);
-        // Reserve only the height of the compact banner on short screens.
-        if self.welcome && a.y < 84. {
-            a.h = a.bottom() - 84.;
-            a.y = 84.;
-        }
-        a
-    }
-
     pub(super) fn draw_welcome(&mut self, t: Theme) {
         let compact = self.dashboard_area().y < 152.;
         let margin = if compact { 10. } else { 18. };

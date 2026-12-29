@@ -18,6 +18,9 @@ impl Portfolio {
 impl Desktop {
     pub(super) fn projects_description(&self) -> String {
         let items = self.profile.projects();
+        if items.is_empty() {
+            return "아직 프로젝트가 없습니다".into();
+        }
         if let Some(i) = self.projects.selected {
             let p = &items[i];
             return format!(
@@ -77,8 +80,13 @@ impl Desktop {
             true,
         );
         if n == 0 {
-            self.canvas
-                .center(b, "등록된 프로젝트가 없습니다", 15., t.muted, false);
+            self.empty_view(
+                r(b.x, b.y + 44., b.w, b.h - 44.),
+                PROJECTS,
+                "아직 프로젝트가 없습니다",
+                "공개한 프로젝트를 여기에 모아 보여줍니다",
+                t,
+            );
             return;
         }
         let gap = if small { 10. } else { 20. };

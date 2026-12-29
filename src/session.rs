@@ -352,8 +352,8 @@ mod tests {
             "# A",
             "gallery/a.txt",
             "여행\n설명\n@coast|해안|저녁\n@alpine|산|아침",
-            "music/night.json",
-            include_str!("../content/music/night.json"),
+            "music/test.json",
+            crate::music::TEST_MIX,
         ];
         let mut os = desktop(&data);
         os.launch(FILES);

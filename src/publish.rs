@@ -186,6 +186,9 @@ pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)>
     if path == "/read/" {
         let mut list =
             String::from(r#"<nav>갈피<a href="/">데스크톱 열기</a></nav><main><h1>글 모음</h1>"#);
+        if !pages.iter().any(|p| p.kind == "글") {
+            list.push_str("<p>아직 공개된 글이 없습니다.</p>");
+        }
         for p in pages.iter().filter(|p| p.kind == "글") {
             write!(
                 list,

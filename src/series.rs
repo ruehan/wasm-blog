@@ -84,6 +84,9 @@ impl Library {
         }
     }
     pub fn description(&self, view: View, posts: &[Post]) -> String {
+        if self.books.is_empty() {
+            return "아직 시리즈가 없습니다".into();
+        }
         match view {
             View::Detail(k) => self.books[k]
                 .ids
@@ -109,8 +112,13 @@ impl Desktop {
         };
         let total = detail.map_or(self.series.books.len(), |k| self.series.books[k].ids.len());
         if total == 0 {
-            self.canvas
-                .center(a, "아직 등록된 시리즈가 없습니다", 14., t.muted, false);
+            self.empty_view(
+                a,
+                READER,
+                "아직 시리즈가 없습니다",
+                "연재 글을 순서대로 읽을 수 있는 곳입니다",
+                t,
+            );
             return;
         }
         let small = a.w < 440.;

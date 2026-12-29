@@ -424,17 +424,18 @@ impl Desktop {
         let y = b.y + if root { 54. } else { 74. };
         let height = b.bottom() - y;
         if n == 0 {
-            self.canvas.center(
-                r(b.x, y, b.w, height),
-                if root {
-                    "아직 앨범이 없습니다"
-                } else {
-                    "아직 사진이 없습니다"
-                },
-                15.,
-                t.muted,
-                false,
-            );
+            let (title, hint) = if root {
+                (
+                    "아직 앨범이 없습니다",
+                    "사진이 올라오면 앨범별로 볼 수 있어요",
+                )
+            } else {
+                (
+                    "아직 사진이 없습니다",
+                    "이 앨범에 사진을 추가하면 표시됩니다",
+                )
+            };
+            self.empty_view(r(b.x, y, b.w, height), GALLERY, title, hint, t);
             return;
         }
         let cols = if root {

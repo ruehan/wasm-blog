@@ -259,9 +259,12 @@ impl Desktop {
 }
 impl Desktop {
     fn grid(&self) -> (Grid, Vec<(usize, Rect)>) {
+        self.grid_for(&self.desk.layout.items)
+    }
+    fn grid_for(&self, items: &[Item]) -> (Grid, Vec<(usize, Rect)>) {
         for paged in [false, true] {
             let grid = Grid::new(self.wm.w, self.wm.h, self.shortcuts, paged);
-            let cells = grid.place(&self.desk.layout.items);
+            let cells = grid.place(items);
             if paged || cells.iter().all(|(p, _)| *p == 0) {
                 return (grid, cells);
             }
@@ -435,7 +438,25 @@ impl Desktop {
     pub(super) fn desk_widgets(&mut self, t: Theme) {
         let editing = self.menu == EDIT;
         let (w, h) = (self.wm.w, self.wm.h);
-        let (grid, cells) = self.grid();
+        let visible = self.dashboard_widgets();
+        let items: Vec<_> = self
+            .desk
+            .layout
+            .items
+            .iter()
+            .copied()
+            .filter(|item| {
+                editing
+                    || match item.kind {
+                        2 => visible[0],
+                        3 => visible[2],
+                        4 => visible[3] || !self.player.names.is_empty(),
+                        7 => !self.timeline.items.is_empty(),
+                        _ => true,
+                    }
+            })
+            .collect();
+        let (grid, cells) = self.grid_for(&items);
         let pages = 1 + cells.iter().map(|c| c.0).max().unwrap_or(0);
         self.desk.page = self.desk.page.min(pages - 1);
         self.desk.photo = false;
@@ -521,7 +542,7 @@ impl Desktop {
                 let v = self.desk.conceal;
                 b.x += (w - b.x + 24.) * design::ease(v);
             }
-            let k = self.desk.layout.items[i].kind;
+            let k = items[i].kind;
             let start = self.hits.len();
             if editing && self.desk.selected == Some(k) {
                 self.canvas.panel(b.inset(-4.), 24., t.accent);

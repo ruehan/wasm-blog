@@ -114,12 +114,14 @@ impl Volume {
                 Op::Board(Project(i)),
             );
         }
-        v.push(
-            "profile.json".into(),
-            profile.summary().0,
-            PROFILE,
-            Op::Board(Bio),
-        );
+        if profile.populated {
+            v.push(
+                "profile.json".into(),
+                profile.summary().0,
+                PROFILE,
+                Op::Board(Bio),
+            );
+        }
         for (id, name) in [
             (PREFS, "Settings"),
             (MONITOR, "Monitor"),

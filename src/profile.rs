@@ -33,6 +33,7 @@ struct Data {
 #[derive(Default)]
 pub(super) struct Profile {
     data: Data,
+    pub populated: bool,
     avatar: Option<Pixmap>,
     pub(super) tab: usize,
     pub(super) offset: f32,
@@ -67,7 +68,8 @@ impl Profile {
             .find(|(name, _)| *name == "profile.json")
             .and_then(|(_, s)| serde_json::from_slice(s).ok())
             .unwrap_or_default();
-        if data.name.is_empty() {
+        let named = !data.name.trim().is_empty();
+        if !named {
             data.name = "갈피".into();
         }
         data.links
@@ -86,6 +88,14 @@ impl Profile {
             .find(|(name, _)| *name == data.avatar && name.ends_with(".png"))
             .and_then(|(_, s)| Pixmap::decode_png(s).ok());
         Self {
+            populated: named
+                || avatar.is_some()
+                || !data.bio.trim().is_empty()
+                || !data.tagline.trim().is_empty()
+                || !data.links.is_empty()
+                || !data.stack.is_empty()
+                || !data.timeline.is_empty()
+                || !data.projects.is_empty(),
             data,
             avatar,
             ..Self::default()
@@ -118,6 +128,9 @@ impl Profile {
     }
     pub fn description(&self) -> String {
         let d = &self.data;
+        if !self.populated {
+            return "아직 소개가 없습니다".into();
+        }
         let mut text = format!("{}\n{}", d.name, d.tagline);
         if self.tab == 0 {
             text.push_str(&format!("\n{}\n{}", d.bio, d.stack.join(", ")))
@@ -149,6 +162,16 @@ impl Desktop {
         let w = (a.w - 2. * pad).min(840.);
         let x = a.x + (a.w - w) * 0.5;
         let y = a.y + 46. + pad;
+        if !self.profile.populated {
+            self.empty_view(
+                r(x, y, w, a.bottom() - y - pad),
+                PROFILE,
+                "아직 소개가 없습니다",
+                "소개와 연락처가 이곳에 표시됩니다",
+                t,
+            );
+            return;
+        }
         let h = if small {
             54.
         } else if w < 420. {

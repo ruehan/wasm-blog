@@ -54,6 +54,9 @@ impl Timeline {
             .map(|(i, _)| i)
     }
     pub fn summary(&self) -> String {
+        if self.items.is_empty() {
+            return "아직 활동이 없습니다".into();
+        }
         self.visible()
             .map(|i| {
                 let e = &self.items[i];
@@ -135,6 +138,15 @@ impl Desktop {
     }
     pub(super) fn timeline_window(&mut self, frame: Rect, t: Theme) {
         let a = frame.inset(if frame.w > 575. { 20. } else { 10. });
+        if self.timeline.items.is_empty() {
+            return self.empty_view(
+                a,
+                TIMELINE,
+                "아직 활동이 없습니다",
+                "새 글과 사진, 음악을 시간순으로 보여줍니다",
+                t,
+            );
+        }
         let stacked = a.w < 620. && a.h >= 230.;
         let w = if stacked { a.w } else { (a.w - 176.).min(430.) };
         let compact = !stacked && a.w < 550.;

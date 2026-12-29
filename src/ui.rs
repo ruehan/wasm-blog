@@ -33,6 +33,33 @@ fn chevron(c: &mut Canvas, x: f32, y: f32, n: f32, col: u32) {
     stroke(c, x, y, &[(-2. * n, -5.), (3. * n, 0.), (-2. * n, 5.)], col);
 }
 impl Desktop {
+    pub(super) fn empty_view(&mut self, b: Rect, app: usize, title: &str, hint: &str, t: Theme) {
+        let cx = b.x + b.w / 2.;
+        let cy = b.y + b.h / 2.;
+        let size = if b.h >= 170. {
+            64.
+        } else if b.h >= 115. {
+            40.
+        } else {
+            0.
+        };
+        let y = cy - (size + if size > 0. { 74. } else { 54. }) / 2.;
+        if size > 0. {
+            self.canvas.icon(app, cx, y + size / 2., size);
+        }
+        let top = y + size + if size > 0. { 14. } else { 0. };
+        self.canvas.centered_title(
+            r(b.x, top, b.w, 30.),
+            title,
+            if b.w < 300. { 15. } else { 17. },
+            t.ink,
+            true,
+        );
+        if b.h >= 58. {
+            self.canvas
+                .centered_title(r(b.x, top + 32., b.w, 22.), hint, 13., t.muted, false);
+        }
+    }
     pub(super) fn add(&mut self, win: Option<usize>, a: Rect, op: Op, name: &'static str) {
         self.hits.push(Hit {
             area: a,
@@ -961,12 +988,31 @@ impl Desktop {
             READER if self.notes.index && self.notes.series != series::View::Off => {
                 self.series.description(self.notes.series, &self.posts)
             }
-            READER if self.notes.index => self
-                .dev_posts()
-                .iter()
-                .map(|&i| self.posts[i].title.as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
+            READER if self.notes.index => {
+                let ids = self.dev_posts();
+                if ids.is_empty() {
+                    return if self.notes.topic.is_some() || !self.notes.query.is_empty() {
+                        "조건에 맞는 글이 없습니다"
+                    } else if self.notes.saved {
+                        "아직 책갈피가 없습니다"
+                    } else {
+                        "아직 개발 글이 없습니다"
+                    }
+                    .into();
+                }
+                ids.iter()
+                    .map(|&i| self.posts[i].title.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            GALLERY if self.gallery.albums.is_empty() => "아직 앨범이 없습니다".into(),
+            GALLERY
+                if self.gallery.album.is_some()
+                    && self.gallery.album().photos.is_empty()
+                    && self.gallery.draft.is_none() =>
+            {
+                "아직 사진이 없습니다".into()
+            }
             READER => self
                 .posts
                 .get(self.selected)

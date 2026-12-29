@@ -51,6 +51,26 @@ impl Desktop {
         if series {
             return self.series_page(r(x, tools, width, a.bottom() - tools - 12.), t);
         }
+        if !self.posts.iter().any(|post| post.dev) {
+            let (title, hint) = if self.notes.saved {
+                (
+                    "아직 책갈피가 없습니다",
+                    "글에서 책갈피를 누르면 여기에 모입니다",
+                )
+            } else {
+                (
+                    "아직 개발 글이 없습니다",
+                    "새 글이 올라오면 여기에 표시됩니다",
+                )
+            };
+            return self.empty_view(
+                r(x, tools, width, a.bottom() - tools - 12.),
+                READER,
+                title,
+                hint,
+                t,
+            );
+        }
         let ids = self.dev_posts();
         self.note_tools(r(x, tools, width, 38.), t);
         let top = tools + 46.;

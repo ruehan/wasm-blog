@@ -163,6 +163,9 @@ impl Music {
                 .collect::<Vec<_>>()
                 .join("\n");
         }
+        if self.mixes.is_empty() {
+            return "아직 큐레이션이 없습니다".into();
+        }
         self.mixes
             .iter()
             .map(|m| m.title.as_str())
@@ -504,6 +507,15 @@ impl Desktop {
         );
         self.mix_button(r(b.right() - 98., b.y, 98., 38.), New, "+ 새로 쓰기", t);
         let n = self.music.mixes.len();
+        if n == 0 {
+            return self.empty_view(
+                r(b.x, b.y + 44., b.w, b.h - 44.),
+                MUSIC,
+                "아직 큐레이션이 없습니다",
+                "새로 쓰기로 음악과 이야기를 담아 보세요",
+                t,
+            );
+        }
         let compact = b.h < 340. || b.w < 490.;
         let cols = if compact { 1 } else { (b.w / 250.) as usize }
             .clamp(1, 3)
@@ -876,6 +888,12 @@ impl Desktop {
 }
 
 #[cfg(test)]
+pub(crate) const TEST_MIX: &str = r#"{"title":"Test","blocks":[
+{"text":"A"},{"text":"B","youtube":"https://youtu.be/abcdefghijk"},
+{"text":"C"},{"text":"D","youtube":"https://youtu.be/12345678901"},{"text":"E"}
+]}"#;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -902,10 +920,7 @@ mod tests {
     #[test]
     fn local_copy_round_trip() {
         let mut data = vec![];
-        for s in [
-            "music/night.json",
-            include_str!("../content/music/night.json"),
-        ] {
+        for s in ["music/test.json", crate::music::TEST_MIX] {
             data.extend((s.len() as u32).to_le_bytes());
             data.extend(s.as_bytes());
         }
