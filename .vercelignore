@@ -1,0 +1,7 @@
+.galpi/
+.env*
+target/
+dist/
+node_modules/
+concept/
+.DS_Store

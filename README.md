@@ -388,3 +388,30 @@ cargo clippy --all-targets --features gateway --locked -- -D warnings
 ```
 
 글꼴은 [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/releases/tag/v1.3.9)에서 현대 한글 11,172자와 라틴 문자, 기호를 추려 Galpi Sans로 이름을 바꿨다. [SIL Open Font License](assets/FONT-LICENSE.txt)를 따른다. 해당 범위 밖의 문자는 `assets/subset.py`에 범위를 추가하고 fonttools가 설치된 Python으로 프로젝트 루트에서 `python3 assets/subset.py /path/to/pretendard/dist/web/static/woff` 실행 후 다시 빌드한다.
+
+## Vercel 공개 사이트
+
+Vercel 프로젝트에서 저장소 루트를 선택하고 Framework Preset을 Other로 둔다. [vercel.json](vercel.json)이 `npm run build`와 출력 폴더 `dist/site`를 지정한다. Linux x86_64 빌드에서는 Rust의 Wasm 타깃과 체크섬을 검증한 wasm-bindgen CLI를 준비한다. 로컬 검증은 위의 Rust 도구를 설치한 뒤 Node.js 24 이상에서 실행한다.
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+- RSS, 사이트맵과 공유 카드의 기준 주소는 운영에서 `VERCEL_PROJECT_PRODUCTION_URL`, 미리보기에서 `VERCEL_URL`을 사용한다. 사용자 도메인을 고정하려면 Production에만 `GALPI_ORIGIN=https://blog.example.org` 형태로 지정한다.
+- 공개 콘텐츠는 빌드 시점의 `content/`에서 가져온다. 변경 사항을 공개하려면 다시 배포한다. `dist/site`에는 공개 데스크톱, 읽기 페이지, 공유 카드와 오프라인 파일을 넣는다. 상위 `dist` 폴더 전체를 배포하지 않는다.
+- 스튜디오와 SQLite는 로컬 전용이다. Vercel에서는 `/studio/`가 제공되지 않는다. 관리자 키와 비공개 초안을 `content/`에 넣지 않는다.
+
+## PostgreSQL 설계
+
+[001_studio.sql](db/migrations/001_studio.sql)은 새 Neon 데이터베이스를 위한 초기 스키마다. 빌드는 DB에 접속하지 않는다. 적용할 때는 별도 개발 브랜치에서 먼저 검증하고 환경마다 한 번만 실행한다. 다음 명령의 연결 문자열은 셸 환경에만 설정한다.
+
+```sh
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/001_studio.sql
+```
+
+- `entries`는 종류와 슬러그로 구분한다. 저장 시 원문과 분류를 `revisions`에 추가하고 첨부 목록을 같은 트랜잭션에서 기록한다. 기존 버전에 1을 더한 번호가 충돌하면 다시 불러온다. 미완성 원문도 저장할 수 있으므로 발행 전에 형식과 첨부 파일을 검증한다.
+- 발행할 때 `published_revision`과 `published_at`을 함께 지정한다. 발행 취소 시 둘 다 NULL로 돌린다. 수정 중에는 이전 발행본이 유지된다.
+- 방문자 API는 `published_entries`와 `published_media` 뷰만 조회하도록 설계했다. 실제 연결 시 읽기 전용 역할에 스키마 USAGE와 두 뷰의 SELECT만 부여한다. 원본 키와 EXIF는 비공개로 두고 공개용 파일을 별도로 만든다. 발행 취소 시 이미 공개된 Blob의 회수는 별도로 처리해야 한다.
+- `admin_sessions`는 토큰 해시와 만료 시각을 저장한다. 기존 SQLite 데이터 이전, 서버 인증 및 Blob 업로드 연결은 아직 적용하지 않았다. `npm test`는 메모리에서 실행하는 PGlite로 스키마를 검증한다.

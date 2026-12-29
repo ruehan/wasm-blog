@@ -1,0 +1,65 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { exportSite, siteOrigin } from "../scripts/export-site.mjs";
+
+test("use the deployment origin for previews and the production domain for releases", () => {
+  const env = {
+    VERCEL: "1",
+    VERCEL_URL: "branch.example.org",
+    VERCEL_PROJECT_PRODUCTION_URL: "blog.example.org",
+  };
+  assert.equal(siteOrigin(env), "https://branch.example.org");
+  assert.equal(
+    siteOrigin({ ...env, VERCEL_ENV: "production" }),
+    "https://blog.example.org",
+  );
+  assert.equal(
+    siteOrigin({ ...env, GALPI_ORIGIN: "https://example.org/" }),
+    "https://example.org",
+  );
+  assert.throws(() => siteOrigin({ VERCEL: "1" }));
+});
+
+test("static site preserves public URLs and offline files without exposing Studio", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "galpi-site-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const content = join(root, "content");
+  const output = join(root, "site");
+  const read = (path) => readFileSync(join(output, path));
+  mkdirSync(join(content, "posts"), { recursive: true });
+  writeFileSync(join(content, ".secret.md"), "private");
+  writeFileSync(
+    join(content, "posts/first.md"),
+    "# Hello\n\n본문\n\n![test](../a.png)",
+  );
+  writeFileSync(join(content, "a.png"), "image");
+  exportSite(output, "https://example.org", pathToFileURL(content + "/"));
+  assert.match(
+    read("posts/first/index.html").toString(),
+    /https:\/\/example.org\/preview\/posts\/first\/card.png/,
+  );
+  assert.match(read("read/posts/first/index.html").toString(), /<h1>Hello/);
+  assert.ok(read("read/posts/first/index.html").includes('src="/media/a.png"'));
+  assert.equal(read("preview/posts/first/card.png")[0], 137);
+  assert.equal(read("media/a.png").toString(), "image");
+  assert.match(read("feed.xml").toString(), /Hello/);
+  assert.doesNotMatch(read("sw.js").toString(), /__BUILD__/);
+  const records = JSON.parse(read("volume-index")).map(([id]) =>
+    read("record/" + id),
+  );
+  assert.deepEqual(Buffer.concat(records), read("volume"));
+  assert.ok(!read("volume").includes("private"));
+  for (const path of ["studio", ".galpi", "gateway.wasm", "server.mjs"])
+    assert.ok(!existsSync(join(output, path)));
+});

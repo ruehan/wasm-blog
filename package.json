@@ -1,0 +1,11 @@
+{
+  "name": "galpi-os",
+  "private": true,
+  "scripts": {
+    "build": "sh scripts/build-site.sh",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.14"
+  }
+}
