@@ -11,8 +11,11 @@ export function collection(container, cars, open) {
   container.replaceChildren();
   for (const [index, car] of cars.entries()) {
     const entry = element(container, "div", "exhibit");
+    entry.setAttribute("role", "group");
+    entry.setAttribute("aria-label", car.name);
+    const prints = element(entry, "div", "prints");
 
-    const background = element(entry, "button", "art");
+    const background = element(prints, "button", "art");
     background.setAttribute("aria-label", car.name + " 열기");
     background.onclick = () => open(index, car.viewer ? 0 : -1);
     const image = element(background, "img", "");
@@ -21,18 +24,28 @@ export function collection(container, cars, open) {
     else image.hidden = true;
     image.alt = car.name;
     image.loading = index ? "lazy" : "eager";
-    if (cover) {
-      const backdrop = image.cloneNode();
-      backdrop.className = "backdrop";
-      backdrop.alt = "";
-      background.prepend(backdrop);
+    if (!cover) element(background, "span", "", "3D");
+    if (car.photos.length >= 4) {
+      const angles = element(prints, "div", "angles");
+      for (const i of [1, 2, 3]) {
+        const shot = element(angles, "button", "");
+        shot.setAttribute(
+          "aria-label",
+          car.name + " · " + (car.views?.[i] || "사진 " + (i + 1)),
+        );
+        const img = element(shot, "img", "");
+        img.loading = "lazy";
+        img.src = car.photos[i].thumb;
+        img.alt = "";
+        shot.onclick = () => open(index, i);
+      }
     }
     const caption = element(entry, "div", "caption");
     element(caption, "h2", "", car.name);
     if (car.description && !car.local)
       element(caption, "p", "", car.description);
     if (car.crew) element(caption, "p", "crew", car.crew);
-    const controls = element(entry, "div", "actions");
+    const controls = element(caption, "div", "actions");
     if (car.photos.length) {
       const still = element(
         controls,

@@ -1,6 +1,6 @@
 :host {
   display: block;
-  container-type: size;
+  container: garage / size;
   color: #f4f7fa;
   font:
     14px -apple-system,
@@ -365,9 +365,10 @@ iframe {
   background: #11171e;
 }
 .shelf {
-  position: relative;
-  --edge: clamp(16px, 3cqw, 42px);
+  --edge: clamp(14px, 2.8cqw, 36px);
+  background: linear-gradient(145deg, #1b222b, #101419 75%);
 }
+article:not(.shelf) h1,
 .shelf .identity,
 .shelf nav,
 .shelf footer,
@@ -375,162 +376,129 @@ iframe {
 .shelf section > :not(#cars, output) {
   display: none;
 }
-article:not(.shelf) #vehicle {
-  display: none;
-}
-#vehicle {
-  color: white;
-  color-scheme: dark;
-  font: 550 13px system-ui;
-  height: 40px;
-  max-width: min(60cqw, 230px);
-  border-radius: 22px;
-  padding: 0 14px;
-  background: #11172099;
-  border: 1px solid #ffffff36;
-  backdrop-filter: blur(15px);
-  cursor: pointer;
-  pointer-events: auto;
-}
 .shelf header {
-  pointer-events: none;
-  left: 16px;
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 1;
-  padding: 0;
   min-height: 0;
+  padding: clamp(8px, 2cqh, 18px) var(--edge);
   background: none;
 }
+.shelf h1 {
+  margin: 0;
+  font-size: clamp(17px, 2cqw, 23px);
+  letter-spacing: -0.045em;
+}
+.shelf #files {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
 .shelf section {
-  background: #0c1014;
+  background: none;
 }
 #cars {
   position: absolute;
   inset: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-content: start;
+  gap: var(--edge);
+  padding: 2px var(--edge) var(--edge);
   overflow: auto;
   overscroll-behavior: contain;
-  scroll-snap-type: y mandatory;
 }
 .exhibit {
-  position: relative;
-  height: 100%;
-  scroll-snap-align: start;
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 14px;
-  padding: var(--edge);
-  padding-bottom: min(var(--edge), 4cqh);
+  min-width: 0;
+  container-type: inline-size;
 }
-.art {
-  position: absolute;
-  inset: 0;
-  padding: 0;
+.prints {
+  border-radius: clamp(12px, 3cqw, 18px);
+  overflow: hidden;
+  background: #202a33;
+}
+.prints button {
   width: 100%;
-  height: 100%;
+  padding: 0;
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 0;
+  background: #101419;
 }
-.art .backdrop {
-  display: none;
-  position: absolute;
-  inset: 0;
-  filter: blur(38px) brightness(0.46);
-}
-.art img {
-  position: relative;
+.prints img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.art::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 56%, #05090e99 83%, #05090ef2);
+.prints button:focus-visible {
+  outline-offset: -4px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .prints img {
+    transition: transform 0.28s ease;
+  }
+  .prints button:hover img {
+    transform: scale(1.035);
+  }
+}
+.angles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 3px;
 }
 .caption {
-  position: relative;
-  pointer-events: none;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-shadow: 0 1px 5px #0009;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 8px;
+  padding: clamp(8px, 3cqw, 18px) 2px 0;
 }
 .caption h2 {
   margin: 0;
-  font-size: clamp(19px, 2.3cqw, 32px);
+  overflow-wrap: anywhere;
+  font-size: clamp(16px, 4.7cqw, 25px);
   letter-spacing: -0.035em;
   font-weight: 600;
-  line-height: 1.25;
 }
 .caption p {
-  margin: 6px 0 0;
-  font-size: clamp(12px, 1.3cqw, 15px);
-  line-height: 1.4;
+  margin: 0;
+  grid-column: 1/-1;
+  font-size: clamp(12px, 2.8cqw, 15px);
+  line-height: 1.5;
+  color: #d6dfe8;
   word-break: keep-all;
 }
 .caption .crew {
-  margin-top: 3px;
-  color: #cbd3db;
-  font-size: clamp(11px, 1.15cqw, 13px);
+  color: #a9b8c8;
+  font-size: clamp(11px, 2.55cqw, 13px);
 }
-.actions,
-.shelf #files {
-  position: relative;
+.actions {
+  grid-area: 1 / 2;
   display: flex;
-  padding: 4px;
-  background: #11172080;
-  backdrop-filter: blur(15px);
-  border: 1px solid #ffffff36;
-  border-radius: 24px;
-}
-.shelf #files {
-  pointer-events: auto;
-  margin-left: auto;
-  width: 42px;
-  height: 42px;
+  gap: 4px;
 }
 .actions button {
-  border-radius: 20px;
-  padding-inline: 18px;
+  padding: 0 clamp(8px, 2.5cqw, 14px);
+  font-size: 13px;
   font-weight: 600;
+  border-radius: 22px;
+  border: 1px solid #ffffff29;
+  background: #ffffff0b;
 }
-.actions button:hover,
-.shelf #files:hover {
-  background: #ffffff40;
+.actions button:hover {
+  background: #ffffff24;
 }
-@container (max-aspect-ratio: 8/5) or (min-aspect-ratio: 23/10) {
-  .art .backdrop {
-    display: block;
-  }
-  .art img:last-child {
-    object-fit: contain;
-  }
-}
-@container (max-width: 490px) {
-  .exhibit {
-    flex-direction: column;
-    align-items: center;
-    justify-content: end;
-    gap: 14px;
-  }
-  .caption {
-    text-align: center;
+@container (max-width: 1240px) {
+  #cars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container (max-height: 420px) {
-  .exhibit {
-    padding: 12px;
-    gap: 6px;
+@container (max-width: 610px) {
+  #cars {
+    grid-template-columns: 1fr;
   }
-  .caption h2 {
-    font-size: 17px;
-  }
-  .caption p {
-    margin-top: 2px;
-  }
-  .art::after {
-    background: linear-gradient(transparent 50%, #05090ef5);
+}
+@container garage (max-height: 530px) or (max-width: 610px) {
+  .angles {
+    display: none;
   }
 }
 .failure {

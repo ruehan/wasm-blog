@@ -49,7 +49,7 @@ export function mount(host, send) {
     icon("left") +
     "<strong>개러지</strong>" +
     "</button><em hidden></em></div><small></small></div>" +
-    '<select id="vehicle" aria-label="차량 선택" hidden></select><nav>' +
+    '<h1>차량 앨범</h1><nav>' +
     btn("orbit", "3D 보기", "cube", "3D 보기") +
     btn("photos", "렌더 사진", "photo", "렌더 사진") +
     "</nav>" +
@@ -114,19 +114,7 @@ export function mount(host, send) {
       icon(v ? "pause" : "play") + (v ? "회전 정지" : "자동 회전");
   }
   const article = $("article");
-  const vehicle = $("#vehicle");
-  vehicle.onchange = () => {
-    listPanel.scrollTop = vehicle.selectedIndex * listPanel.clientHeight;
-  };
-  listPanel.onscroll = () => {
-    if (listPanel.clientHeight)
-      vehicle.selectedIndex = Math.round(
-        listPanel.scrollTop / listPanel.clientHeight,
-      );
-  };
   function setOptions() {
-    vehicle.replaceChildren(...cars.map((car) => new Option(car.name)));
-    vehicle.hidden = cars.length < 2;
     collection(listPanel, cars, (id, n) => {
       send(true, id);
       if (n >= 0) chooseFrame(n);
