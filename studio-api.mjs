@@ -321,7 +321,14 @@ export function studioHandler(origin, key, store, postgres, blobs) {
         if (!draft) reject(404);
         return send(200, draft);
       }
-      if (!["/studio/", "/studio/editor.js", "/studio/surface"].includes(path))
+      if (
+        ![
+          "/studio/",
+          "/studio/editor.js",
+          "/studio/compose.js",
+          "/studio/surface",
+        ].includes(path)
+      )
         reject(404);
       if (blobs) headers.set("X-Galpi-Media", "blob");
       headers.set("X-Galpi-Storage", postgres ? "Neon" : "SQLite");

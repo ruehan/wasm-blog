@@ -585,7 +585,7 @@ place: {"file":"@coast","mode":"city","label":"Busan","lat":35.18,"lng":129.07,"
         }
         let mut os = Desktop::new("/gallery/", &data, true);
         os.resize(1024., 768., 2.);
-        os.gallery.map = true;
+        assert!(os.gallery.map);
         let json: serde_json::Value = serde_json::from_str(&os.map_data()).unwrap();
         assert_eq!(json["photos"].as_array().unwrap().len(), 1);
         assert_eq!(json["photos"][0]["place"]["label"], "Busan");
@@ -598,6 +598,27 @@ place: {"file":"@coast","mode":"city","label":"Busan","lat":35.18,"lng":129.07,"
         assert!(os.map_surface().is_empty());
     }
 
+    #[test]
+    fn gallery_opens_to_map_without_overriding_album_links() {
+        let mut data = vec![];
+        for field in ["gallery/day.txt", "여행\n설명\n@alpine | 산 | 눈"] {
+            data.extend((field.len() as u32).to_le_bytes());
+            data.extend(field.as_bytes());
+        }
+        let mut os = Desktop::new("/", &data, true);
+        os.menu = 0;
+        os.launch(GALLERY);
+        os.resize(1024., 768., 1.);
+        assert!(os.gallery.map);
+        os.map_action(-1, -1);
+        assert!(!os.gallery.map);
+        os.navigate("/gallery/day/");
+        assert_eq!(os.gallery.album, Some(0));
+        assert!(!os.gallery.map);
+        os.navigate("/gallery/");
+        assert!(os.gallery.map);
+        assert_eq!(os.gallery.album, None);
+    }
     #[test]
     fn jpeg_orientation_and_camera() {
         let mut jpeg = vec![];

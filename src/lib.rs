@@ -1533,6 +1533,10 @@ impl Desktop {
         if self.kernel.info(id).is_none() {
             self.kernel.stop(id);
             match id {
+                GALLERY => {
+                    self.dispatch(GALLERY, 0, 0);
+                    self.gallery.map = true;
+                }
                 FILES => self.dispatch(FILES, abi::FOLDER, self.vfs.home() as i32),
                 READER => {
                     self.notes = Notes {

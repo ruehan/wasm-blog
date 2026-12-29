@@ -79,7 +79,12 @@ test("cloud Studio sessions, atomic saves and published revisions across instanc
     (await (await request("/api/studio?route=session")).json()).active,
     true,
   );
-  for (const path of ["/studio/", "/studio/editor.js", "/studio/surface"]) {
+  for (const path of [
+    "/studio/",
+    "/studio/editor.js",
+    "/studio/compose.js",
+    "/studio/surface",
+  ]) {
     const res = await request(path);
     assert.equal(res.status, 200);
     assert.match(res.headers.get("cache-control"), /no-store/);

@@ -36,7 +36,39 @@ function timestamp(d) {
     .toISOString()
     .slice(0, 16);
 }
-export function edit(container, source, files, update) {
+function metadata(data) {
+  return exifr
+    .parse(data, {
+      pick: [
+        "GPSLatitude",
+        "GPSLongitude",
+        "GPSLatitudeRef",
+        "GPSLongitudeRef",
+        "DateTimeOriginal",
+      ],
+    })
+    .catch(() => null);
+}
+
+// Called only by the explicit batch action. Never include original coordinates
+// or capture times, and leave previously chosen locations unchanged.
+export async function citySuggestions(files) {
+  const results = [];
+  for (const [file, data] of files) {
+    const tags = await metadata(data);
+    if (!Number.isFinite(tags?.latitude) || !Number.isFinite(tags?.longitude))
+      continue;
+    const [lng, lat, label, country] = nearest(
+      await cities(),
+      tags.longitude,
+      tags.latitude,
+    );
+    results.push({ file, mode: "city", lng, lat, label, country, taken: "" });
+  }
+  return results;
+}
+
+export function edit(container, source, files, update, selected) {
   const rows = source.value.split("\n");
   const photos = new Map();
   const saved = new Map();
@@ -59,6 +91,7 @@ export function edit(container, source, files, update) {
   const picker = el(header, "select", "");
   picker.setAttribute("aria-label", "사진 선택");
   for (const [file, name] of photos) picker.add(new Option(name, file));
+  if (selected && photos.has(selected)) picker.value = selected;
   button(header, "닫기", () => modal.close());
   const layout = el(modal, "div", "layout");
   const preview = el(layout, "div", "preview");
@@ -188,17 +221,7 @@ export function edit(container, source, files, update) {
     lat.value = stored?.lat ?? "";
     if (!stored || force) {
       const v = ++version;
-      const tags = await exifr
-        .parse(data, {
-          pick: [
-            "GPSLatitude",
-            "GPSLongitude",
-            "GPSLatitudeRef",
-            "GPSLongitudeRef",
-            "DateTimeOriginal",
-          ],
-        })
-        .catch(() => null);
+      const tags = await metadata(data);
       if (v !== version) return;
       if (Number.isFinite(tags?.latitude) && Number.isFinite(tags?.longitude)) {
         lng.value = tags.longitude;

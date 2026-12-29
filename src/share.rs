@@ -45,6 +45,7 @@ impl Desktop {
                 self.dispatch(GALLERY, abi::BACK, 0);
             }
             self.dispatch(GALLERY, abi::BACK, 0);
+            self.gallery.map = true;
         }
     }
     pub(super) fn share_url(&self, id: usize) -> Option<&str> {

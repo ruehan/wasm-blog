@@ -9,7 +9,7 @@ export function mount(host, data, image, act) {
   const mapBox = el(frame, "div", "basemap");
   const pins = el(frame, "div", "pins");
   const top = el(frame, "div", "top");
-  button(top, album === null ? "‹ 앨범" : "‹ 사진 목록", () => act(-1));
+  button(top, album === null ? "앨범 보기" : "‹ 사진 목록", () => act(-1));
   const info = el(top, "div", "info");
   const years = el(top, "select", "glass");
   years.setAttribute("aria-label", "촬영 연도");

@@ -1,3 +1,4 @@
+import { compose, serializeDraft } from "./compose.js";
 import * as wasm from "/galpi.js";
 const { draft_preview } = wasm;
 // The desktop owns the guest and its layout. Only native text, file and
@@ -29,20 +30,9 @@ export async function mount(host, select, signOut) {
   $(".draft").hidden = online;
   const today = new Date().toLocaleDateString("sv-SE");
   const templates = {
-    posts:
-      "---\ndate: " +
-      today +
-      "\nsection: dev\ntag: Wasm\n---\n# 새 글\n\n## 첫 번째 절\n\n여기에서 글을 시작하세요.",
-    gallery: "새 앨범\n앨범을 소개해 주세요.\ndate: " + today + "\n",
-    music: JSON.stringify(
-      {
-        title: "새 큐레이션",
-        date: today,
-        blocks: [{ text: "선곡 이야기" }, { text: "곡 이름", youtube: "" }],
-      },
-      null,
-      2,
-    ),
+    posts: "---\ndate: " + today + "\nsection: dev\n---\n# \n\n",
+    gallery: "\n\ndate: " + today + "\n",
+    music: JSON.stringify({ title: "", date: today, blocks: [] }, null, 2),
   };
   const extensions = { posts: ".md", gallery: ".txt", music: ".json" };
   // Keep the local working copy separate from explicit server saves.
@@ -57,6 +47,7 @@ export async function mount(host, select, signOut) {
     $("#libraryButton").disabled = busy;
     $("#browse").disabled = busy;
     $("#places").disabled = busy;
+    $("#fresh").disabled = busy;
   }
   library.onchange = controls;
   const drafts = new Map(),
@@ -92,12 +83,32 @@ export async function mount(host, select, signOut) {
   function update(save = true) {
     const key = kind,
       draft = drafts.get(key);
+    if (
+      save &&
+      !slug.value &&
+      !draft.savedSlug &&
+      source.value !== templates[key] &&
+      surface.activeElement !== slug
+    ) {
+      generateSlug();
+    }
     draft.text = source.value;
     draft.slug = slug.value;
-    for (const file of Object.keys(draft.files)) {
-      if (!draft.text.includes("images/" + file)) delete draft.files[file];
+    for (const [id, file] of Object.entries(draft.files)) {
+      if (!draft.text.includes("images/" + id)) {
+        if (urls.has(id)) URL.revokeObjectURL(urls.get(id));
+        urls.delete(id);
+        delete draft.files[id];
+      } else if (!urls.has(id)) urls.set(id, URL.createObjectURL(file));
     }
     if (save) persist(key, draft);
+    if (online)
+      manage.textContent =
+        draft.revision &&
+        draft.savedSlug === draft.slug &&
+        draft.savedText === draft.text
+          ? "발행 관리"
+          : "저장 후 발행 관리";
     try {
       const html = draft_preview(key, draft.slug || "draft", draft.text);
       const fragment = document.createElement("template");
@@ -105,15 +116,13 @@ export async function mount(host, select, signOut) {
       for (const img of fragment.content.querySelectorAll("img")) {
         const file = img.getAttribute("src").split("/").at(-2);
         if (draft.files[file]) {
-          if (!urls.has(file))
-            urls.set(file, URL.createObjectURL(draft.files[file]));
           img.src = urls.get(file);
         }
       }
       preview.replaceChildren(fragment.content);
       publish.disabled = !draft.slug || !window.showDirectoryPicker;
       status.textContent = !draft.slug
-        ? "영문 파일 이름을 입력하세요."
+        ? "입력하면 주소를 자동으로 만듭니다."
         : key +
           "/" +
           filename() +
@@ -123,37 +132,171 @@ export async function mount(host, select, signOut) {
         status.textContent += " · 이 브라우저에서는 내보내기를 사용하세요.";
     } catch (error) {
       publish.disabled = true;
-      preview.textContent = String(error);
+      preview.textContent =
+        source.hidden &&
+        (key === "music" ||
+          !draft.text.trim() ||
+          !panel.querySelector(".headline")?.value ||
+          (key === "gallery" && !draft.text.includes("images/")))
+          ? {
+              posts: "글 제목을 입력하면 여기에 미리보기가 표시됩니다.",
+              gallery:
+                "앨범 제목과 사진을 추가하면 여기에 미리보기가 표시됩니다.",
+              music:
+                "제목과 곡 이름, YouTube 링크를 입력하면 여기에 미리보기가 표시됩니다.",
+            }[key]
+          : String(error);
       status.textContent = db
-        ? "초안 자동 저장 · 원문을 확인하세요."
+        ? source.hidden
+          ? "브라우저 초안 자동 저장"
+          : "초안 자동 저장 · 원문을 확인하세요."
         : "자동 저장 불가";
     }
     download.disabled = !draft.text;
     if (save && !busy) notice.textContent = "브라우저에서 편집 중";
     controls();
   }
+  const panel = $("#compose"),
+    format = $("#format");
+  function generateSlug() {
+    const prefix = { posts: "post", gallery: "album", music: "mix" }[kind];
+    slug.value =
+      prefix +
+      "-" +
+      today.replaceAll("-", "") +
+      "-" +
+      crypto.randomUUID().slice(0, 8);
+  }
+  function renderFields(raw = false) {
+    if (!raw) {
+      try {
+        compose(panel, kind, source, {
+          change: () => update(),
+          photo: (path) => urls.get(path.slice(7)),
+          locate: openPlaces,
+          batch: applyCities,
+          pick: () => $("#pick input").click(),
+        });
+      } catch {
+        raw = true;
+        status.textContent = "원문 형식을 확인한 뒤 입력 양식으로 전환하세요.";
+      }
+    }
+    panel.hidden = raw;
+    source.hidden = !raw;
+    format.textContent = raw ? "입력 양식" : "원문";
+    $("#places").hidden = kind !== "gallery" || !raw;
+    $("#pick").hidden = kind === "music" || (kind === "gallery" && !raw);
+  }
+  format.onclick = () => renderFields(source.hidden);
+  $("#fresh").onclick = () => {
+    const draft = drafts.get(kind);
+    if (
+      draft.text !== templates[kind] &&
+      (draft.savedText !== draft.text || draft.savedSlug !== draft.slug) &&
+      !confirm(
+        "저장하지 않은 브라우저 편집본을 지우고 새로 작성할까요? 서버에 저장한 내용은 유지됩니다.",
+      )
+    )
+      return;
+    const fresh = { text: templates[kind], slug: "", files: {} };
+    drafts.set(kind, fresh);
+    persist(kind, fresh);
+    load();
+    panel.querySelector("input")?.focus();
+  };
+  async function applyCities(album) {
+    const draft = drafts.get("gallery");
+    const original = source.value;
+    const files = new Map();
+    for (const { file } of album.photos) {
+      const data = draft.files[file.slice(7)];
+      if (data && !album.places.has(file)) files.set(file, data);
+    }
+    if (!files.size) {
+      notice.textContent = "위치를 새로 지정할 사진이 없습니다.";
+      return;
+    }
+    return task(async () => {
+      notice.textContent = "이 기기에서 GPS를 확인하고 있어요…";
+      const { citySuggestions } = await import("/atlas/places.js");
+      const places = await citySuggestions(files);
+      if (
+        !host.isConnected ||
+        kind !== "gallery" ||
+        drafts.get(kind) !== draft ||
+        source.value !== original ||
+        !source.hidden
+      ) {
+        notice.textContent = "편집 내용이 바뀌었어요. 다시 시도하세요.";
+        return;
+      }
+      if (!places.length) {
+        notice.textContent =
+          "GPS가 있는 사진이 없습니다. 개별 위치 설정을 이용하세요.";
+        return;
+      }
+      const names = [
+        ...new Set(places.map((p) => p.label + " (" + p.country + ")")),
+      ];
+      if (
+        !confirm(
+          places.length +
+            "장의 공개 위치를 가까운 도시 중심으로 설정할까요?\n" +
+            names.join(", ") +
+            "\n촬영 시각과 원래 좌표는 추가하지 않습니다. 발행 전 사진별로 바꿀 수 있어요.",
+        )
+      ) {
+        notice.textContent = "일괄 설정을 취소했습니다.";
+        return;
+      }
+      for (const place of places) album.places.set(place.file, place);
+      const scroll = panel.scrollTop;
+      source.value = serializeDraft(kind, album);
+      update();
+      renderFields();
+      panel.scrollTop = scroll;
+      notice.textContent =
+        places.length + "장에 지역을 적용했어요. 저장 후 발행해 주세요.";
+    });
+  }
   let closePlaces;
-  $("#places").onclick = async () => {
+  $("#places").onclick = () => openPlaces();
+  async function openPlaces(selected) {
     try {
       const { edit } = await import("/atlas/places.js");
       if (kind !== "gallery" || !host.isConnected) return;
       closePlaces?.();
-      closePlaces = edit(surface, source, drafts.get(kind).files, update);
+      closePlaces = edit(
+        surface,
+        source,
+        drafts.get(kind).files,
+        () => {
+          const scroll = panel.scrollTop;
+          update();
+          renderFields(!source.hidden);
+          panel.scrollTop = scroll;
+        },
+        selected,
+      );
     } catch (error) {
       status.textContent = error.message;
     }
-  };
+  }
   function load() {
     closePlaces?.();
-    $("#places").hidden = kind !== "gallery";
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+    urls.clear();
     const draft = drafts.get(kind);
     source.value = draft.text;
     slug.value = draft.slug;
-    $("#pick").hidden = blobs || kind === "music";
+    source.hidden = true;
     $("#browse").hidden = !blobs || kind === "music";
     $("#media").close();
     release.close();
     update(false);
+    renderFields();
+    panel.scrollTop = 0;
     notice.textContent =
       draft.savedSlug === slug.value && draft.revision
         ? (online ? "저장본 · 버전 " : "비공개 초안 · 버전 ") + draft.revision
@@ -168,6 +311,9 @@ export async function mount(host, select, signOut) {
     if (kind === "music") return;
     const key = kind,
       draft = drafts.get(key);
+    const body = source.hidden && key === "posts" ? $("#bodyText") : null;
+    const target = body || source;
+    let added = false;
     for (const file of files) {
       if (
         !(file.type === "image/png" || (blobs && file.type === "image/jpeg")) ||
@@ -185,17 +331,34 @@ export async function mount(host, select, signOut) {
       const name = file.name
         .replace(/\.[^.]+$/, "")
         .replace(/[|\[\]\n\r]/g, " ");
+      if (
+        key === "gallery" &&
+        existing &&
+        source.value
+          .split("\n")
+          .some((line) => line.split("|")[0].trim() === "images/" + id)
+      ) {
+        status.textContent = "이미 앨범에 있는 사진입니다.";
+        continue;
+      }
       draft.files[id] = file;
+      added = true;
       const text =
         key === "gallery"
-          ? "\nimages/" + id + " | " + name + " | 설명\n"
+          ? "\nimages/" + id + " | " + name + " | \n"
           : "\n\n![" + name + "](../images/" + id + ")\n\n";
       const pos =
-        key === "gallery" || source.selectionStart === 0
-          ? source.value.length
-          : source.selectionStart;
-      source.setRangeText(text, pos, pos, "end");
-      update();
+        key === "gallery" || (!body && target.selectionStart === 0)
+          ? target.value.length
+          : target.selectionStart;
+      target.setRangeText(text, pos, pos, "end");
+    }
+    if (!added) return;
+    if (body) body.oninput();
+    else update();
+    if (source.hidden && key === "gallery") {
+      renderFields();
+      panel.scrollTop = panel.scrollHeight;
     }
   }
   const media = $("#media"),
@@ -485,8 +648,18 @@ export async function mount(host, select, signOut) {
   }
 
   $("#done").onclick = () => release.close();
-  manage.onclick = () =>
-    task(async () => {
+  manage.onclick = async () => {
+    const draft = drafts.get(kind);
+    if (draft.savedText !== source.value || draft.savedSlug !== slug.value) {
+      await saveDraft();
+      if (
+        drafts.get(kind) !== draft ||
+        draft.savedText !== source.value ||
+        draft.savedSlug !== slug.value
+      )
+        return;
+    }
+    return task(async () => {
       const name = slug.value,
         key = kind;
       const local = drafts.get(key);
@@ -604,6 +777,7 @@ export async function mount(host, select, signOut) {
       makePrivate.onclick = () => change(false);
       release.showModal();
     });
+  };
   function encode(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -627,6 +801,10 @@ export async function mount(host, select, signOut) {
   }
   function saveDraft() {
     return task(async () => {
+      if (!slug.value && !drafts.get(kind).savedSlug) {
+        generateSlug();
+        update();
+      }
       if (!/^[a-z0-9-]{1,72}$/.test(slug.value))
         throw Error("파일 이름을 영문 소문자, 숫자, 하이픈으로 입력하세요.");
       if (!source.value.trim()) throw Error("원문을 입력하세요.");
@@ -671,6 +849,8 @@ export async function mount(host, select, signOut) {
       });
       if (!host.isConnected) return;
       draft.savedSlug = name;
+      draft.savedText = text;
+      if (kind === key && draft.text === text) manage.textContent = "발행 관리";
       draft.revision = saved.revision;
       persist(key, draft);
       const label = storage + " 비공개 저장 완료 · v" + saved.revision;
@@ -716,6 +896,7 @@ export async function mount(host, select, signOut) {
         text: d.text,
         slug: d.slug,
         savedSlug: d.slug,
+        savedText: d.text,
         revision: d.revision,
         files,
       };

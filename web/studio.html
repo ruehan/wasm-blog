@@ -88,6 +88,32 @@ dialog button{flex:none}
  #inspector{height:43dvh;padding:12px;gap:7px}
  #catalog .actions button{font-size:12px}
 }
+
+.files{flex-wrap:wrap}
+.files #slug{min-width:112px}
+#fresh{background:var(--accent);color:var(--well);font-weight:650}
+#compose{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:clamp(12px,2cqw,22px);border-radius:16px;border:1px solid var(--line);background:var(--panel);container-type:inline-size}
+:host([mode="2"]) #compose{display:none}
+#compose .field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;font-weight:550;color:var(--muted);margin-bottom:13px}
+#compose input,#compose textarea{font:14px/1.5 system-ui;width:100%;background:var(--well);flex:none;padding:9px 11px}
+#compose input.headline{font-size:19px;height:44px;font-weight:650}
+#compose textarea{min-height:94px;resize:vertical;border-radius:10px}
+#compose #bodyText{min-height:240px;height:35dvh;line-height:1.75}
+.metaFields,.composeTools,.entryBar,.photoFields{display:flex;align-items:center;gap:7px}
+.metaFields .field{flex:1}
+.composeTools{margin:18px 0 10px;flex-wrap:wrap}
+.composeTools b,.entryBar b{flex:1;white-space:nowrap}
+.composeTools button{color:var(--accent);font-weight:600}
+.entry{padding:12px;border-radius:13px;border:1px solid var(--line);margin:9px 0;background:var(--well)}
+.entryBar{margin-bottom:10px;font-size:12px;color:var(--accent)}
+.entryBar button{height:32px;padding:0 8px;font-size:12px}
+.entryBar button:last-child{color:var(--muted)}
+.photoFields img{width:30%;aspect-ratio:1;object-fit:cover}
+.photoCopy{min-width:0;flex:1}
+#compose .entry .field:last-child{margin:0}
+.dropNote{padding:32px 12px;border:1px dashed var(--line);border-radius:12px;text-align:center;font-size:13px;color:var(--muted);word-break:keep-all}
+@container(max-width:340px){.entryBar{gap:3px;flex-wrap:wrap}.entryBar button{padding:0 5px}.entry{padding:8px}.metaFields{flex-wrap:wrap}}
+@container(max-width:665px){:host([mode="0"]) article{display:none}.draft{flex:auto}.files{flex:auto}header{gap:6px}}
 </style>
 <dialog id="catalog" aria-label="콘텐츠 관리">
 <nav><strong>콘텐츠 관리</strong><button id="sync">새로고침</button><button id="exitCatalog">닫기</button></nav>
@@ -127,7 +153,9 @@ dialog button{flex:none}
 <main>
 <header>
 <div class="files">
-<input id="slug" aria-label="파일 이름" placeholder="파일 이름" maxlength="72">
+<button id="fresh">＋ 새로 쓰기</button>
+<button id="format">원문</button>
+<input id="slug" aria-label="파일 이름" placeholder="주소 자동 생성" title="주소에 사용할 이름 · 비워 두면 자동 생성" maxlength="72">
 <label class="pick" id="pick">사진 추가<input type="file" hidden multiple accept="image/png"></label>
 <button id="browse" hidden>사진 보관함</button>
 <button id="places" hidden>사진 위치</button>
@@ -139,6 +167,6 @@ dialog button{flex:none}
 <button id="open" disabled>불러오기</button>
 </div>
 </header>
-<section><textarea id="source" aria-label="원문 편집" spellcheck="false" disabled></textarea><article aria-label="미리보기"></article></section>
+<section><div id="compose"></div><textarea id="source" aria-label="원문 편집" spellcheck="false" disabled></textarea><article aria-label="미리보기"></article></section>
 <footer><span role="status" id="status">편집기 준비 중…</span><span role="status" id="notice">비공개 초안</span></footer>
 </main>
