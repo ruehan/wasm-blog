@@ -148,6 +148,7 @@ pub struct Desktop {
     boot: bool,
     welcome: bool,
     studio_active: bool,
+    editor: studio::Editor,
     dirty: bool,
     animating: bool,
     pressed: Option<Op>,
@@ -246,6 +247,7 @@ impl Desktop {
             boot: true,
             welcome: false,
             studio_active: false,
+            editor: Default::default(),
             dirty: true,
             animating: false,
             pressed: None,
@@ -280,7 +282,7 @@ impl Desktop {
             desktop.album_root();
         } else if path == "/dev/" {
             desktop.show_notes();
-        } else if path != "/" {
+        } else if path != "/" && path != "/studio/" {
             desktop.pick(selected);
         }
         desktop
@@ -341,6 +343,13 @@ impl Desktop {
     pub fn studio_session(&mut self, active: bool) {
         if self.studio_active != active {
             self.studio_active = active;
+            if !active {
+                self.stop(STUDIO);
+                self.clear_hint();
+                if self.menu == 1 {
+                    self.close_search();
+                }
+            }
             self.invalidate();
         }
     }
@@ -1186,6 +1195,9 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.wm.front == STUDIO && self.wm.visible(STUDIO) && self.studio_active {
+            return "/studio/".into();
+        }
         if self.active() == self.posts.len() + 6 {
             return "/timeline/".into();
         }
@@ -1224,6 +1236,10 @@ impl Desktop {
             return;
         }
 
+        if path == "/studio/" && self.studio_active {
+            self.open_studio();
+            return;
+        }
         if path == "/timeline/" {
             self.launch(TIMELINE);
             self.menu = 0;
@@ -1308,6 +1324,9 @@ impl Desktop {
         self.hits.iter().rev().find(|b| b.area.has(x, y)).copied()
     }
     fn stop(&mut self, id: usize) {
+        if id == STUDIO {
+            self.editor = Default::default();
+        }
         if id == MUSIC {
             self.player_action(player::Action::Clear);
             self.player.open = false;
@@ -1404,8 +1423,16 @@ impl Desktop {
         }
     }
     fn send_event(&mut self, id: usize, op: i32, value: i32) {
+        if id == STUDIO && !self.studio_active {
+            return;
+        }
         for effect in self.kernel.send(id, op, value) {
             match effect {
+                Effect::Studio(kind, mode) => {
+                    self.editor.kind = kind;
+                    self.editor.mode = mode;
+                }
+                Effect::StudioCommand(action) => self.editor.command = action,
                 Effect::Command(id) => self.command(id),
                 Effect::Restart(app) => {
                     let layout = self.wm.clone();
@@ -1474,6 +1501,9 @@ impl Desktop {
         }
     }
     fn launch(&mut self, id: usize) {
+        if id == STUDIO && !self.studio_active {
+            return;
+        }
         if !self.wm.tiled && matches!(id, PREFS | MONITOR) {
             let other = if id == PREFS { MONITOR } else { PREFS };
             if self.wm.open(other) {
@@ -1636,11 +1666,8 @@ impl Desktop {
                 self.desk_action(action);
                 return;
             }
-            Op::Studio => {
-                if self.studio_active {
-                    self.link = "/studio/".into();
-                }
-            }
+            Op::Studio => self.launch(STUDIO),
+            Op::StudioView(event, arg) => self.dispatch(STUDIO, event, arg),
             Op::Lock => {
                 self.lock_screen();
                 return;

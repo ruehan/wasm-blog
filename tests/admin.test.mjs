@@ -43,12 +43,14 @@ test("private studio sessions and durable draft revisions", async (t) => {
   }
   assert.equal((await request("drafts")).status, 401);
   assert.equal((await request("editor.js")).status, 401);
+  assert.equal((await request("surface")).status, 401);
   assert.equal(
     (await request("login", "key=wrong")).headers.get("set-cookie"),
     null,
   );
   await login();
   assert.equal(await (await request("")).text(), "editor");
+  assert.equal(await (await request("surface")).text(), "editor");
   assert.deepEqual(await (await request("drafts")).json(), []);
   const draft = {
     kind: "posts",

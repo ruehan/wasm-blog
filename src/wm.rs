@@ -10,7 +10,8 @@ pub const MUSIC: usize = 6;
 pub const PROFILE: usize = 7;
 pub const PROJECTS: usize = 8;
 pub const TIMELINE: usize = 9;
-pub const N: usize = 10;
+pub const STUDIO: usize = 10;
+pub const N: usize = STUDIO + 1;
 pub const APPS: [&str; N] = [
     "파일",
     "개발 노트",
@@ -22,6 +23,7 @@ pub const APPS: [&str; N] = [
     "프로필",
     "포트폴리오",
     "타임라인",
+    "스튜디오",
 ];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -109,6 +111,7 @@ pub enum Op {
     Widget(crate::desk::Action),
     Brightness,
     Studio,
+    StudioView(i32, i32),
     Lock,
     Unlock,
     Body,
@@ -326,7 +329,7 @@ impl Manager {
                     900.,
                     800.,
                     1000.,
-                    820.,
+                    1100.,
                 ][i]
                     .min(desk.w);
                 let height = [
@@ -340,6 +343,7 @@ impl Manager {
                     664.,
                     720.,
                     702.,
+                    740.,
                 ][i]
                     .min(desk.h);
 
@@ -725,7 +729,7 @@ impl Manager {
 }
 pub(super) fn min_height(id: usize) -> f32 {
     match id {
-        READER => 350.,
+        READER | STUDIO => 350.,
         GALLERY => 324.,
         _ => 266.,
     }

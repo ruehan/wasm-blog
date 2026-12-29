@@ -1,253 +1,403 @@
-import init, { draft_preview } from "/galpi.js";
-await init();
-const $ = selector => document.querySelector(selector);
-const source = $("#source"), slug = $("#slug"), kind = $("#kind"), preview = $("article");
-const status = $("#status"), publish = $("#publish"), download = $("#download");
-const today = new Date().toLocaleDateString("sv-SE");
-const templates = {
-  posts: "---\ndate: "+today+"\nsection: dev\ntag: Wasm\n---\n# 새 글\n\n## 첫 번째 절\n\n여기에서 글을 시작하세요.",
-  gallery: "새 앨범\n앨범을 소개해 주세요.\ndate: "+today+"\n",
-  music: JSON.stringify({title:"새 큐레이션", date:today, blocks:[{text:"선곡 이야기"},{text:"곡 이름",youtube:""}]}, null, 2),
-};
-const extensions = {posts:".md",gallery:".txt",music:".json"};
-// Keep the local working copy separate from explicit server saves.
-const library = $("#drafts"), save = $("#save"), openDraft = $("#open"), notice = $("#notice");
-let busy = false;
-function controls() {
-  save.disabled = busy || !/^[a-z0-9-]{1,72}$/.test(slug.value) || !source.value.trim();
-  openDraft.disabled = busy || !library.value;
-  library.disabled = busy;
-}
-library.onchange = controls;
-const drafts = new Map(), urls = new Map();
-const db = await new Promise(resolve => {
-  const request = indexedDB.open("galpi-studio",1);
-  request.onupgradeneeded = () => request.result.createObjectStore("drafts");
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => resolve(null);
-});
-for (const key of Object.keys(templates)) {
-  const saved = db && await new Promise(resolve => {
-    const req = db.transaction("drafts").objectStore("drafts").get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => resolve(null);
+import { draft_preview } from "/galpi.js";
+// The desktop owns the guest and its layout. Only native text, file and
+// network operations live in this adapter. Do not instantiate the OS again.
+export async function mount(host, select, signOut) {
+  const surface = host.attachShadow({ mode: "open" });
+  const response = await fetch("/studio/surface");
+  if (!response.ok) throw Error("스튜디오를 열 수 없습니다.");
+  surface.innerHTML = await response.text();
+  const $ = (selector) => surface.querySelector(selector);
+  const kinds = ["posts", "gallery", "music"];
+  let kind = kinds[0];
+  const source = $("#source"),
+    slug = $("#slug"),
+    preview = $("article");
+  const status = $("#status"),
+    publish = $("#publish"),
+    download = $("#download");
+  const today = new Date().toLocaleDateString("sv-SE");
+  const templates = {
+    posts:
+      "---\ndate: " +
+      today +
+      "\nsection: dev\ntag: Wasm\n---\n# 새 글\n\n## 첫 번째 절\n\n여기에서 글을 시작하세요.",
+    gallery: "새 앨범\n앨범을 소개해 주세요.\ndate: " + today + "\n",
+    music: JSON.stringify(
+      {
+        title: "새 큐레이션",
+        date: today,
+        blocks: [{ text: "선곡 이야기" }, { text: "곡 이름", youtube: "" }],
+      },
+      null,
+      2,
+    ),
+  };
+  const extensions = { posts: ".md", gallery: ".txt", music: ".json" };
+  // Keep the local working copy separate from explicit server saves.
+  const library = $("#drafts"),
+    openDraft = $("#open"),
+    notice = $("#notice");
+  let busy = false;
+  function controls() {
+    openDraft.disabled = busy || !library.value;
+    library.disabled = busy;
+  }
+  library.onchange = controls;
+  const drafts = new Map(),
+    urls = new Map();
+  const db = await new Promise((resolve) => {
+    const request = indexedDB.open("galpi-studio", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("drafts");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
   });
-  drafts.set(key, saved || {text:templates[key],slug:"",files:{}});
-}
-function persist(key,draft){
-  if(db){
-    const tx=db.transaction("drafts","readwrite");
-    tx.objectStore("drafts").put(draft,key);
-    tx.onabort=()=>{status.textContent="자동 저장 실패 · 내보내기로 원문을 보관하세요."};
+  for (const key of Object.keys(templates)) {
+    const saved =
+      db &&
+      (await new Promise((resolve) => {
+        const req = db.transaction("drafts").objectStore("drafts").get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      }));
+    drafts.set(key, saved || { text: templates[key], slug: "", files: {} });
   }
-}
-function filename(){return slug.value+extensions[kind.value]}
-function update(save=true){
-  const key=kind.value, draft=drafts.get(key);
-  draft.text=source.value;
-  draft.slug=slug.value;
-  for (const file of Object.keys(draft.files)) {
-    if(!draft.text.includes("images/"+file)) delete draft.files[file];
-  }
-  if(save) persist(key,draft);
-  try {
-    const html=draft_preview(key,draft.slug||"draft",draft.text);
-    const fragment=document.createElement("template");
-    fragment.innerHTML=html;
-    for(const img of fragment.content.querySelectorAll("img")){
-      const file=img.getAttribute("src").split("/").at(-2);
-      if(draft.files[file]){
-        if(!urls.has(file)) urls.set(file,URL.createObjectURL(draft.files[file]));
-        img.src=urls.get(file);
-      }
+  function persist(key, draft) {
+    if (db && host.isConnected) {
+      const tx = db.transaction("drafts", "readwrite");
+      tx.objectStore("drafts").put(draft, key);
+      tx.onabort = () => {
+        status.textContent = "자동 저장 실패 · 내보내기로 원문을 보관하세요.";
+      };
     }
-    preview.replaceChildren(fragment.content);
-    publish.disabled=!draft.slug || !window.showDirectoryPicker;
-    status.textContent=!draft.slug?"영문 파일 이름을 입력하세요.":key+"/"+filename()+" · "+(db?"자동 저장":"이 탭에서만 유지");
-    if(!window.showDirectoryPicker) status.textContent+=" · 이 브라우저에서는 내보내기를 사용하세요.";
-  }catch(error){
-    publish.disabled=true;
-    preview.textContent=String(error);
-    status.textContent=db?"초안 자동 저장 · 원문을 확인하세요.":"자동 저장 불가";
   }
-  download.disabled=!draft.text;
-  if (save && !busy) notice.textContent="브라우저에서 편집 중";
-  controls();
-}
-function load(){
-  const draft=drafts.get(kind.value);
-  source.value=draft.text;
-  slug.value=draft.slug;
-  $("#pick").hidden=kind.value==="music";
-  update(false);
-  notice.textContent=draft.savedSlug===slug.value && draft.revision ? "비공개 초안 · 버전 "+draft.revision : "비공개 초안";
-}
-source.disabled=false;
-kind.onchange=load;
-slug.oninput=source.oninput=()=>update();
-preview.onclick=e=>e.preventDefault();
-load();
-function attach(files){
-  if(kind.value==="music") return;
-  const key=kind.value, draft=drafts.get(key);
-  for(const file of files){
-    if(file.type!=="image/png"||file.size>8388608){status.textContent="8MB 이하 PNG만 추가할 수 있습니다.";continue;}
-    const id=crypto.randomUUID()+".png";
-    const name=file.name.slice(0,-4).replace(/[|\[\]\n\r]/g," ");
-    draft.files[id]=file;
-    const text=key==="gallery"?"\nimages/"+id+" | "+name+" | 설명\n":"\n\n!["+name+"](../images/"+id+")\n\n";
-    const pos=key==="gallery" || source.selectionStart===0?source.value.length:source.selectionStart;
-    source.setRangeText(text,pos,pos,"end");
-    update();
+  function filename() {
+    return slug.value + extensions[kind];
   }
-}
-$("#pick input").onchange=e=>{attach(e.target.files);e.target.value=""};
-document.ondragover=e=>e.preventDefault();
-document.ondrop=e=>{e.preventDefault();attach(e.dataTransfer.files)};
-function exportFile(name,blob){
-  const a=document.createElement("a");
-  a.download=name;a.href=URL.createObjectURL(blob);a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-}
-download.onclick=()=>{
-  const draft=drafts.get(kind.value);
-  exportFile((draft.slug||"draft")+extensions[kind.value],new Blob([draft.text],{type:"text/plain"}));
-  for(const [name,file] of Object.entries(draft.files)) exportFile(name,file);
-};
-async function checkNew(dir,name){
-  try {
-    await dir.getFileHandle(name);
-    throw Error("기존 파일을 보호하려면 새 이름을 선택하세요.");
-  } catch(e){if(e.name!=="NotFoundError") throw e;}
-}
-async function writeNew(dir,name,blob){
-  await checkNew(dir,name);
-  const file=await dir.getFileHandle(name,{create:true});
-  const stream=await file.createWritable();
-  await stream.write(blob);
-  await stream.close();
-}
-publish.onclick=async()=>{
-  if(!slug.value) return;
-  const key=kind.value, name=filename(), {text,files}=structuredClone(drafts.get(key));
-  publish.disabled=true;
-  try{
-    draft_preview(key,slug.value,text);
-    const root=await window.showDirectoryPicker({mode:"readwrite"});
-    if(root.name!=="content") throw Error("갈피 프로젝트의 content 폴더를 선택하세요.");
-    const target=await root.getDirectoryHandle(key);
-    await checkNew(target,name);
-    if(!confirm("content/"+key+"/"+name+" 파일을 추가합니다. 로컬 사이트 방문자에게 공개됩니다.")) return;
-    if(Object.keys(files).length){
-      const images=await root.getDirectoryHandle("images",{create:true});
-      for(const [id,file] of Object.entries(files)){
-        if(!/^[a-f0-9-]{36}\.png$/.test(id)) throw Error("사진 이름을 확인하세요.");
-        await writeNew(images,id,file);
-      }
+  function update(save = true) {
+    const key = kind,
+      draft = drafts.get(key);
+    draft.text = source.value;
+    draft.slug = slug.value;
+    for (const file of Object.keys(draft.files)) {
+      if (!draft.text.includes("images/" + file)) delete draft.files[file];
     }
-    await writeNew(target,name,text);
-    status.textContent=name+" 발행 완료 · 데스크톱을 새로고침하세요.";
-  }catch(e){status.textContent=e.name==="AbortError"?"발행 취소":e.message;}
-  finally{publish.disabled=false;}
-};
-
-async function api(path="", options) {
-  const response = await fetch("/studio/drafts"+path, options);
-  if (response.status===401) {
-    location.replace("/studio/");
-    throw Error("다시 로그인하세요.");
+    if (save) persist(key, draft);
+    try {
+      const html = draft_preview(key, draft.slug || "draft", draft.text);
+      const fragment = document.createElement("template");
+      fragment.innerHTML = html;
+      for (const img of fragment.content.querySelectorAll("img")) {
+        const file = img.getAttribute("src").split("/").at(-2);
+        if (draft.files[file]) {
+          if (!urls.has(file))
+            urls.set(file, URL.createObjectURL(draft.files[file]));
+          img.src = urls.get(file);
+        }
+      }
+      preview.replaceChildren(fragment.content);
+      publish.disabled = !draft.slug || !window.showDirectoryPicker;
+      status.textContent = !draft.slug
+        ? "영문 파일 이름을 입력하세요."
+        : key +
+          "/" +
+          filename() +
+          " · " +
+          (db ? "자동 저장" : "이 탭에서만 유지");
+      if (!window.showDirectoryPicker)
+        status.textContent += " · 이 브라우저에서는 내보내기를 사용하세요.";
+    } catch (error) {
+      publish.disabled = true;
+      preview.textContent = String(error);
+      status.textContent = db
+        ? "초안 자동 저장 · 원문을 확인하세요."
+        : "자동 저장 불가";
+    }
+    download.disabled = !draft.text;
+    if (save && !busy) notice.textContent = "브라우저에서 편집 중";
+    controls();
   }
-  if (response.status===409) throw Error("다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.");
-  if (response.status===413) throw Error("원문 또는 첨부 용량이 너무 큽니다.");
-  if (!response.ok) throw Error("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.");
-  return response.json();
-}
-
-async function refresh(selected="") {
-  const entries=await api();
-  library.replaceChildren(new Option(entries.length?"서버 초안 선택":"저장된 초안 없음",""));
-  for (const {kind:key,slug:name,revision} of entries) {
-    const label=kind.querySelector('option[value="'+key+'"]').textContent;
-    library.add(new Option(label+" · "+name+" · v"+revision,key+"/"+name));
+  function load() {
+    const draft = drafts.get(kind);
+    source.value = draft.text;
+    slug.value = draft.slug;
+    $("#pick").hidden = kind === "music";
+    update(false);
+    notice.textContent =
+      draft.savedSlug === slug.value && draft.revision
+        ? "비공개 초안 · 버전 " + draft.revision
+        : "비공개 초안";
   }
-  library.value=selected;
-  controls();
-}
+  source.disabled = false;
 
-function encode(file) {
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result.split(",")[1]);
-    reader.onerror=()=>reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-async function task(work) {
-  if (busy) return;
-  busy=true;
-  controls();
-  try { await work(); }
-  catch (error) { notice.textContent=error.message; }
-  finally { busy=false;controls(); }
-}
-save.onclick=()=>task(async()=>{
-  const key=kind.value, draft=drafts.get(key);
-  const {slug:name,text,files}=structuredClone(draft);
-  const revision=draft.savedSlug===name ? draft.revision : 0;
-  if (Object.values(files).reduce((sum,f)=>sum+f.size,0)>16*1024*1024)
-    throw Error("첨부 사진 합계는 16MB까지 저장할 수 있습니다.");
-  notice.textContent="서버에 저장 중…";
-  const images={};
-  for (const [id,file] of Object.entries(files)) images[id]=await encode(file);
-  const saved=await api("",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({kind:key,slug:name,text,revision,files:images})});
-  draft.savedSlug=name;
-  draft.revision=saved.revision;
-  persist(key,draft);
-  const label="비공개 저장 완료 · v"+saved.revision;
-  try { await refresh(key+"/"+name); }
-  catch { notice.textContent=label+" · 목록 새로고침 필요";return; }
-  notice.textContent=draft.text===text && draft.slug===name ? label : label+" · 이후 변경 있음";
-});
-
-openDraft.onclick=()=>task(async()=>{
-  const path=library.value;
-  notice.textContent="불러오는 중…";
-  const d=await api("/"+path);
-  const files={};
-  for (const [name,data] of Object.entries(d.files)) {
-    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
-    files[name]=new File([bytes],name,{type:"image/png"});
-  }
-  if (!confirm("이 종류의 브라우저 작업본을 "+d.slug+" 초안으로 교체할까요?")) {
-    notice.textContent="불러오기 취소";return;
-  }
-  for (const url of urls.values()) URL.revokeObjectURL(url);
-  urls.clear();
-  const draft={text:d.text,slug:d.slug,savedSlug:d.slug,revision:d.revision,files};
-  drafts.set(d.kind,draft);
-  persist(d.kind,draft);
-  kind.value=d.kind;
+  slug.oninput = source.oninput = () => update();
+  preview.onclick = (e) => e.preventDefault();
   load();
-});
-task(()=>refresh());
-window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
-const channel = typeof BroadcastChannel==="function" ? new BroadcastChannel("galpi-studio") : null;
-$("#private form").onsubmit=async event=>{
-  event.preventDefault();
-  try {
-    const result=await fetch("/studio/logout",{method:"POST"});
-    if (!result.ok) throw Error();
-    channel?.postMessage("logout");
-    location.replace("/studio/");
-  } catch { notice.textContent="로그아웃 실패 · 연결을 확인하세요."; }
-};
-if(channel)channel.onmessage=()=>location.replace("/studio/?signed-out");
-async function checkSession(){
-  try{
-    const session=await (await fetch("/studio/session")).json();
-    if (!session.active) location.replace("/studio/");
-    else setTimeout(checkSession,Math.max(1000,session.expires-Date.now()));
-  }catch{setTimeout(checkSession,30000);}
+  function attach(files) {
+    if (kind === "music") return;
+    const key = kind,
+      draft = drafts.get(key);
+    for (const file of files) {
+      if (file.type !== "image/png" || file.size > 8388608) {
+        status.textContent = "8MB 이하 PNG만 추가할 수 있습니다.";
+        continue;
+      }
+      const id = crypto.randomUUID() + ".png";
+      const name = file.name.slice(0, -4).replace(/[|\[\]\n\r]/g, " ");
+      draft.files[id] = file;
+      const text =
+        key === "gallery"
+          ? "\nimages/" + id + " | " + name + " | 설명\n"
+          : "\n\n![" + name + "](../images/" + id + ")\n\n";
+      const pos =
+        key === "gallery" || source.selectionStart === 0
+          ? source.value.length
+          : source.selectionStart;
+      source.setRangeText(text, pos, pos, "end");
+      update();
+    }
+  }
+  $("#pick input").onchange = (e) => {
+    attach(e.target.files);
+    e.target.value = "";
+  };
+  host.ondragover = (e) => e.preventDefault();
+  host.ondrop = (e) => {
+    e.preventDefault();
+    attach(e.dataTransfer.files);
+  };
+  function exportFile(name, blob) {
+    const a = document.createElement("a");
+    a.download = name;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  download.onclick = () => {
+    const draft = drafts.get(kind);
+    exportFile(
+      (draft.slug || "draft") + extensions[kind],
+      new Blob([draft.text], { type: "text/plain" }),
+    );
+    for (const [name, file] of Object.entries(draft.files))
+      exportFile(name, file);
+  };
+  async function checkNew(dir, name) {
+    try {
+      await dir.getFileHandle(name);
+      throw Error("기존 파일을 보호하려면 새 이름을 선택하세요.");
+    } catch (e) {
+      if (e.name !== "NotFoundError") throw e;
+    }
+  }
+  async function writeNew(dir, name, blob) {
+    await checkNew(dir, name);
+    const file = await dir.getFileHandle(name, { create: true });
+    const stream = await file.createWritable();
+    await stream.write(blob);
+    await stream.close();
+  }
+  publish.onclick = async () => {
+    if (!slug.value) return;
+    const key = kind,
+      name = filename(),
+      { text, files } = structuredClone(drafts.get(key));
+    publish.disabled = true;
+    try {
+      draft_preview(key, slug.value, text);
+      const root = await window.showDirectoryPicker({ mode: "readwrite" });
+      if (root.name !== "content")
+        throw Error("갈피 프로젝트의 content 폴더를 선택하세요.");
+      const target = await root.getDirectoryHandle(key);
+      await checkNew(target, name);
+      if (
+        !confirm(
+          "content/" +
+            key +
+            "/" +
+            name +
+            " 파일을 추가합니다. 로컬 사이트 방문자에게 공개됩니다.",
+        )
+      )
+        return;
+      if (Object.keys(files).length) {
+        const images = await root.getDirectoryHandle("images", {
+          create: true,
+        });
+        for (const [id, file] of Object.entries(files)) {
+          if (!/^[a-f0-9-]{36}\.png$/.test(id))
+            throw Error("사진 이름을 확인하세요.");
+          await writeNew(images, id, file);
+        }
+      }
+      await writeNew(target, name, text);
+      status.textContent = name + " 발행 완료 · 데스크톱을 새로고침하세요.";
+    } catch (e) {
+      status.textContent = e.name === "AbortError" ? "발행 취소" : e.message;
+    } finally {
+      publish.disabled = false;
+    }
+  };
+
+  async function api(path = "", options) {
+    const response = await fetch("/studio/drafts" + path, options);
+    if (response.status === 401) {
+      signOut();
+      throw Error("다시 로그인하세요.");
+    }
+    if (response.status === 409)
+      throw Error(
+        "다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.",
+      );
+    if (response.status === 413)
+      throw Error("원문 또는 첨부 용량이 너무 큽니다.");
+    if (!response.ok)
+      throw Error("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.");
+    return response.json();
+  }
+
+  async function refresh(selected = "") {
+    const entries = await api();
+    library.replaceChildren(
+      new Option(entries.length ? "서버 초안 선택" : "저장된 초안 없음", ""),
+    );
+    for (const { kind: key, slug: name, revision } of entries) {
+      const label = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" }[
+        key
+      ];
+      library.add(
+        new Option(label + " · " + name + " · v" + revision, key + "/" + name),
+      );
+    }
+    library.value = selected;
+    controls();
+  }
+
+  function encode(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+  async function task(work) {
+    if (busy) return;
+    busy = true;
+    controls();
+    try {
+      await work();
+    } catch (error) {
+      notice.textContent = error.message;
+    } finally {
+      busy = false;
+      controls();
+    }
+  }
+  function saveDraft() {
+    return task(async () => {
+      if (!/^[a-z0-9-]{1,72}$/.test(slug.value))
+        throw Error("파일 이름을 영문 소문자, 숫자, 하이픈으로 입력하세요.");
+      if (!source.value.trim()) throw Error("원문을 입력하세요.");
+      const key = kind,
+        draft = drafts.get(key);
+      const { slug: name, text, files } = structuredClone(draft);
+      const revision = draft.savedSlug === name ? draft.revision : 0;
+      if (
+        Object.values(files).reduce((sum, f) => sum + f.size, 0) >
+        16 * 1024 * 1024
+      )
+        throw Error("첨부 사진 합계는 16MB까지 저장할 수 있습니다.");
+      notice.textContent = "서버에 저장 중…";
+      const images = {};
+      for (const [id, file] of Object.entries(files))
+        images[id] = await encode(file);
+      const saved = await api("", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: key,
+          slug: name,
+          text,
+          revision,
+          files: images,
+        }),
+      });
+      if (!host.isConnected) return;
+      draft.savedSlug = name;
+      draft.revision = saved.revision;
+      persist(key, draft);
+      const label = "비공개 저장 완료 · v" + saved.revision;
+      try {
+        await refresh(key + "/" + name);
+      } catch {
+        notice.textContent = label + " · 목록 새로고침 필요";
+        return;
+      }
+      notice.textContent =
+        draft.text === text && draft.slug === name
+          ? label
+          : label + " · 이후 변경 있음";
+    });
+  }
+
+  openDraft.onclick = () =>
+    task(async () => {
+      const path = library.value;
+      notice.textContent = "불러오는 중…";
+      const d = await api("/" + path);
+      const files = {};
+      for (const [name, data] of Object.entries(d.files)) {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        files[name] = new File([bytes], name, { type: "image/png" });
+      }
+      if (
+        !host.isConnected ||
+        !confirm(
+          "이 종류의 브라우저 작업본을 " + d.slug + " 초안으로 교체할까요?",
+        )
+      ) {
+        notice.textContent = "불러오기 취소";
+        return;
+      }
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+      const draft = {
+        text: d.text,
+        slug: d.slug,
+        savedSlug: d.slug,
+        revision: d.revision,
+        files,
+      };
+      drafts.set(d.kind, draft);
+      persist(d.kind, draft);
+      kind = d.kind;
+      select(kinds.indexOf(kind));
+      load();
+    });
+  task(() => refresh());
+  async function logout() {
+    try {
+      const result = await fetch("/studio/logout", { method: "POST" });
+      if (!result.ok) throw Error();
+      signOut(true);
+    } catch {
+      notice.textContent = "로그아웃 실패 · 연결을 확인하세요.";
+    }
+  }
+  return {
+    render(index, mode, command) {
+      if (kind !== kinds[index]) {
+        kind = kinds[index];
+        load();
+      }
+      if (host.getAttribute("mode") !== String(mode))
+        host.setAttribute("mode", mode);
+      if (command === 1) saveDraft();
+      if (command === 2) logout();
+    },
+    destroy() {
+      db?.close();
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+    },
+  };
 }
-checkSession();

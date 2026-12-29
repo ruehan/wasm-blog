@@ -8,7 +8,7 @@ const KEY: &str = "galpi:themes:v1";
 const SLOTS: [&str; 3] = ["테마 1", "테마 2", "테마 3"];
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Finish {
-    pub order: [usize; N],
+    pub order: [usize; STUDIO],
     tint: usize,
     blur: usize,
 }
@@ -24,7 +24,7 @@ impl Default for Finish {
 impl Finish {
     // Keep the stored ten-app permutation compatible with existing sessions and themes.
     fn dock_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..N).filter(|&i| self.order[i] != TIMELINE)
+        (0..self.order.len()).filter(|&i| self.order[i] != TIMELINE)
     }
     pub fn valid(&self) -> bool {
         let mut ids = self.order;

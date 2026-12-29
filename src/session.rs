@@ -141,39 +141,42 @@ impl Desktop {
     }
     pub(super) fn restore_session(&mut self, raw: &str, reduced: bool) -> bool {
         let Ok(mut s) = serde_json::from_str::<Session>(raw).or_else(|err| {
-            // Expand the nine-app window layout saved before Timeline.
+            // Add missing apps to layouts saved before Timeline or Studio.
             let mut v: serde_json::Value = serde_json::from_str(raw)?;
             let Some(wm) = v.get_mut("wm") else {
                 return Err(err);
             };
-            if wm["windows"].as_array().map(Vec::len) != Some(TIMELINE) {
+            let old = wm["windows"].as_array().map_or(0, Vec::len);
+            if !(TIMELINE..N).contains(&old) {
                 return Err(err);
             }
             let defaults = serde_json::to_value(Manager::new())?;
-            for key in ["windows", "order", "slots", "parked"] {
-                if let Some(a) = wm[key].as_array_mut() {
-                    a.push(defaults[key][TIMELINE].clone());
-                }
-            }
-            for i in 0..3 {
-                if let Some(a) = wm
-                    .get_mut("places")
-                    .and_then(|v| v.get_mut(i))
-                    .and_then(serde_json::Value::as_array_mut)
-                {
-                    a.push(TIMELINE.into());
-                }
-                if let Some(rows) = wm
-                    .get_mut("ratios")
-                    .and_then(|v| v.get_mut(i))
-                    .and_then(serde_json::Value::as_array_mut)
-                {
-                    for row in rows.iter_mut() {
-                        if let Some(a) = row.as_array_mut() {
-                            a.push(0.into());
-                        }
+            for id in old..N {
+                for key in ["windows", "order", "slots", "parked"] {
+                    if let Some(a) = wm[key].as_array_mut() {
+                        a.push(defaults[key][id].clone());
                     }
-                    rows.push(defaults["ratios"][i][N].clone());
+                }
+                for i in 0..3 {
+                    if let Some(a) = wm
+                        .get_mut("places")
+                        .and_then(|v| v.get_mut(i))
+                        .and_then(serde_json::Value::as_array_mut)
+                    {
+                        a.push(id.into());
+                    }
+                    if let Some(rows) = wm
+                        .get_mut("ratios")
+                        .and_then(|v| v.get_mut(i))
+                        .and_then(serde_json::Value::as_array_mut)
+                    {
+                        for row in rows.iter_mut() {
+                            if let Some(a) = row.as_array_mut() {
+                                a.push(0.into());
+                            }
+                        }
+                        rows.push(serde_json::json!(vec![0; id]));
+                    }
                 }
             }
             serde_json::from_value(v)
@@ -210,6 +213,9 @@ impl Desktop {
             {
                 *mark = true;
             }
+        }
+        if s.wm.windows[STUDIO].state != State::Closed {
+            s.wm.hide(STUDIO, true);
         }
         s.wm.motion &= !reduced;
         s.wm.size(s.wm.w, s.wm.h);
@@ -311,40 +317,58 @@ mod tests {
 
     #[test]
     fn expands_previous_desktop_without_losing_open_apps() {
-        let mut old = desktop(&[]);
-        old.launch(TERM);
-        old.accent = 2;
-        let mut v = serde_json::to_value(Session::capture(&old)).unwrap();
-        v.as_object_mut().unwrap().remove("finish");
-        let wm = v.get_mut("wm").unwrap();
-        for key in ["windows", "parked"] {
-            wm[key].as_array_mut().unwrap().pop();
-        }
-        for key in ["order", "slots"] {
-            wm[key].as_array_mut().unwrap().retain(|id| id != TIMELINE);
-        }
-        for i in 0..3 {
-            wm["places"][i]
-                .as_array_mut()
-                .unwrap()
-                .retain(|id| id != TIMELINE);
-            let rows = wm
-                .get_mut("ratios")
-                .and_then(|v| v.get_mut(i))
-                .and_then(serde_json::Value::as_array_mut)
-                .unwrap();
-            rows.pop();
-            for row in rows {
-                row.as_array_mut().unwrap().pop();
+        for count in [STUDIO, TIMELINE] {
+            let mut old = desktop(&[]);
+            old.launch(TERM);
+            old.accent = 2;
+            let mut v = serde_json::to_value(Session::capture(&old)).unwrap();
+            v.as_object_mut().unwrap().remove("finish");
+            let wm = v.get_mut("wm").unwrap();
+            for removed in (count..N).rev() {
+                for key in ["windows", "parked"] {
+                    wm[key].as_array_mut().unwrap().pop();
+                }
+                for key in ["order", "slots"] {
+                    wm[key].as_array_mut().unwrap().retain(|id| id != removed);
+                }
+                for i in 0..3 {
+                    wm["places"][i]
+                        .as_array_mut()
+                        .unwrap()
+                        .retain(|id| id != removed);
+                    let rows = wm
+                        .get_mut("ratios")
+                        .and_then(|v| v.get_mut(i))
+                        .and_then(serde_json::Value::as_array_mut)
+                        .unwrap();
+                    rows.pop();
+                    for row in rows {
+                        row.as_array_mut().unwrap().pop();
+                    }
+                }
             }
+            let mut restored = desktop(&[]);
+            assert!(restored.restore_session(&v.to_string(), false));
+            assert!(restored.wm.visible(TERM));
+            assert!(!restored.wm.open(TIMELINE));
+            assert_eq!(restored.accent, 2);
+            assert!(!restored.wm.open(STUDIO));
         }
-        let mut restored = desktop(&[]);
-        assert!(restored.restore_session(&v.to_string(), false));
-        assert!(restored.wm.visible(TERM));
-        assert!(!restored.wm.open(TIMELINE));
-        assert_eq!(restored.accent, 2);
     }
 
+    #[test]
+    fn restore_does_not_authorize_a_private_window() {
+        let mut os = desktop(&[]);
+        os.launch(FILES);
+        os.studio_session(true);
+        os.open_studio();
+        let raw = serde_json::to_string(&Session::capture(&os)).unwrap();
+        let mut guest = desktop(&[]);
+        assert!(guest.restore_session(&raw, true));
+        assert!(guest.wm.visible(FILES));
+        assert!(!guest.wm.visible(STUDIO));
+        assert!(guest.kernel.info(STUDIO).is_none());
+    }
     #[test]
     fn restore_processes_tiles_and_appearance() {
         let data = [

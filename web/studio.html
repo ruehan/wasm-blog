@@ -1,39 +1,39 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>글쓰기 · 갈피</title>
 <style>
+:host{position:fixed;overflow:auto;container-type:inline-size;--fg:#172e46;--muted:#506679;--panel:#ffffffdb;--line:#6686a835;--accent:#00679c;--well:#f3f8fcde;color:var(--fg);font:14px system-ui;overscroll-behavior:contain}
+:host([dark]){--fg:#e6f3ff;--muted:#b1c8d9;--panel:#1a293bf5;--well:#24374cf5;--line:#99bbd042;--accent:#80d8ff;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 20% 115%,#a3ebef,transparent 68%),linear-gradient(120deg,#296b9a,#62a8de 70%,#637bbb);font:14px system-ui;color:#192e44;padding:5vh 4vw}
-main{max-width:1160px;margin:auto;background:#ecf6fadb;border:1px solid #ffffff91;border-radius:26px;padding:18px;box-shadow:0 18px 54px #15305230}
-header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-header strong{font-size:19px;margin-right:auto;padding:0 8px}
-button,select,input,.pick{font:inherit;color:inherit;padding:0 14px;height:39px;border:1px solid #bed1e1;border-radius:11px;background:linear-gradient(#fff,#f4f9fd);cursor:pointer}
-input{width:165px;cursor:text}.pick{line-height:37px}button:hover,.pick:hover{border-color:#4897c9}
-#publish{color:white;background:#086fa3;border-color:#09648e}button:disabled{opacity:.55;cursor:default}
-section{margin:18px 0;display:grid;grid-template-columns:1fr 1fr;gap:14px}
-article,textarea{border-radius:16px;background:#ffffffd9;border:1px solid #c9dce7;height:66dvh;min-width:0;overflow:auto;padding:24px;color:#1a3047}
-article{font:16px/1.8 system-ui;overflow-wrap:anywhere}h1,h2{line-height:1.35}h1{margin-top:0;font-size:28px}h2{font-size:21px;margin-top:1.6em}
-textarea{resize:none;font:15px/1.8 ui-monospace,monospace;outline-color:#0879b2}
+main{height:100%;min-height:230px;display:flex;flex-direction:column;gap:10px}
+header,footer,.draft,.files{display:flex;align-items:center;gap:6px;min-width:0}
+header{justify-content:space-between;gap:12px}
+.draft,.files{flex:1}.draft{max-width:330px}
+button,select,input,.pick{min-width:0;color:inherit;font:inherit;font-size:13px;height:36px;padding:0 10px;border:1px solid var(--line);background:var(--well);border-radius:10px;cursor:pointer;white-space:nowrap}
+input,select{flex:1;background:var(--panel);width:0}input{cursor:text}
+.pick{line-height:34px}button:hover,.pick:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent)}
+section{min-height:120px;display:flex;flex:1;gap:12px}
+article,textarea{flex:1;min-width:0;min-height:0;margin:0;resize:none;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--fg);padding:clamp(14px,2.2cqw,28px);overflow:auto}
+article{font:16px/1.8 system-ui;overflow-wrap:anywhere}
+textarea{font:15px/1.8 ui-monospace,monospace}
+:host([mode="1"]) article,:host([mode="2"]) textarea{display:none}
+h1,h2{line-height:1.35}h1{margin-top:0;font-size:26px}h2{font-size:20px;margin-top:1.6em}
 img{max-width:100%;border-radius:10px}pre{overflow:auto;background:#17304b;color:white;padding:12px;border-radius:12px}
-footer{color:#465970;padding:0 5px}a{color:#075a85}footer a{margin-left:auto}#status{margin-right:auto}
-@media(max-width:740px){body{padding:8px}main{padding:12px}section{grid-template-columns:1fr}article,textarea{height:37dvh;padding:15px}header strong{width:100%}}
-#private{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 0;margin-top:12px;border-top:1px solid #214f7620}
-#drafts{max-width:min(100%,280px);flex:1 1 160px}
-#save{background:#176b8c;color:white;border:0}#notice{font-size:13px;color:#245779;flex:1 1 120px}
-#private form{margin:0 0 0 auto}#private button,#private select{height:37px}
-section{margin:14px 0}article,textarea{height:clamp(260px,calc(90dvh - 202px),850px)}
-@media(max-width:740px){article,textarea{height:36dvh}#notice{order:5;flex-basis:100%}#private{gap:6px}#private button{padding:0 10px}}
+footer{font-size:12px;justify-content:space-between;color:var(--muted);padding:0 4px;flex-wrap:wrap}a,#notice{color:var(--accent)}
+@container(max-width:665px){header{align-items:stretch;flex-direction:column;gap:6px}.draft{max-width:none}main{gap:7px;min-height:275px}footer{gap:3px}button,select,input,.pick{padding:0 7px;font-size:12px}}
+@container(max-width:386px){.files{flex-wrap:wrap}.files input{min-width:94px}.files button{flex:auto}main{min-height:310px}}
+@container(max-width:326px){.files input{flex-basis:100%}.files .pick{flex:auto;text-align:center}}
 </style>
-<main><header><strong>갈피 스튜디오</strong>
-<select id="kind" aria-label="콘텐츠 형식"><option value="posts">개발 노트</option><option value="gallery">사진 앨범</option><option value="music">음악 큐레이션</option></select>
+<main>
+<header>
+<div class="files">
 <input id="slug" aria-label="파일 이름" placeholder="파일 이름" maxlength="72">
 <label class="pick" id="pick">사진 추가<input type="file" hidden multiple accept="image/png"></label>
-<button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button></header>
-<div id="private">
-<select id="drafts" aria-label="서버 초안"><option value="">저장된 초안</option></select>
-<button id="open" disabled>불러오기</button><button id="save" disabled>서버에 저장</button>
-<span role="status" id="notice">비공개 초안</span>
-<form method="post" action="/studio/logout"><button>로그아웃</button></form>
+<button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button>
 </div>
+<div class="draft">
+<select id="drafts" aria-label="서버 초안"><option value="">저장된 초안</option></select>
+<button id="open" disabled>불러오기</button>
+</div>
+</header>
 <section><textarea id="source" aria-label="원문 편집" spellcheck="false" disabled></textarea><article aria-label="미리보기"></article></section>
-<footer><span role="status" id="status">편집기 준비 중…</span><a href="/">데스크톱으로</a></footer></main>
-<script type="module" src="/studio/editor.js"></script></html>
+<footer><span role="status" id="status">편집기 준비 중…</span><span role="status" id="notice">비공개 초안</span></footer>
+</main>

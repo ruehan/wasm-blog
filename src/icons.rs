@@ -23,7 +23,8 @@ impl Canvas {
         let rect = |a: f32, b: f32, w: f32, h: f32| r(x + u * a, y + u * b, w * u, h * u);
         let (top, base) = match kind {
             0 => (0xffca58, 0xee8427),
-            1 | 10 => (0x61c6ff, 0x3059ce),
+            1 => (0x61c6ff, 0x3059ce),
+            STUDIO => (0x40c7bc, 0x126694),
             2 => (0x384b68, 0x0e192f),
             3 => (0x3ddbbb, 0x007b88),
             4 => (0x91abc5, 0x455979),
@@ -52,7 +53,15 @@ impl Canvas {
                 self.panel(rect(-10., -4., 20., 10.), 1.4 * u, WHITE);
                 self.enamel(rect(-13., -2., 26., 13.), 2.8 * u, 0xfffbd8, 0xffce64);
             }
-            1 | 10 => {
+            STUDIO => {
+                self.enamel(rect(-12., -12., 20., 24.), 3. * u, WHITE, 0xc8f2ef);
+                self.line(&[pt(-7., -6.), pt(2., -6.)], 2. * u, 0x28919e);
+                self.line(&[pt(-7., -1.), pt(-3., -1.)], 2. * u, 0x28919e);
+                self.line(&[pt(-2., 8.), pt(11., -5.)], 6. * u, 0x125575);
+                self.line(&[pt(-1., 7.), pt(11., -5.)], 4. * u, 0xffbd4e);
+                self.line(&[pt(10., -4.), pt(12., -6.)], 4. * u, 0xff8567);
+            }
+            1 => {
                 self.alpha(rect(-9., -10., 21., 23.), 3. * u, 0x173a97, 100);
                 self.enamel(rect(-11., -12., 21., 23.), 3. * u, WHITE, 0xc7e9ff);
                 if d >= 28. {

@@ -305,6 +305,7 @@ impl Desktop {
         }
         let now = kernel::now_ms();
         let mut ids: Vec<_> = (0..N)
+            .filter(|&id| id != STUDIO || self.studio_active)
             .filter(|&i| !self.monitor.running_only || self.kernel.info(i).is_some())
             .collect();
         ids.sort_by_key(|&i| self.kernel.info(i).is_none());

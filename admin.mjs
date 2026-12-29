@@ -201,7 +201,12 @@ export function studio(origin, root = new URL("./.galpi/", import.meta.url)) {
         draft.files = JSON.parse(draft.files);
         return send(200, draft);
       }
-      if (path !== "/studio/" && path !== "/studio/editor.js") reject(404);
+      if (
+        path !== "/studio/" &&
+        path !== "/studio/editor.js" &&
+        path !== "/studio/surface"
+      )
+        reject(404);
       return true; // Serve the authenticated editor from the Wasm gateway.
     } catch (error) {
       send(error.status || 500, { error: error.status || 500 });

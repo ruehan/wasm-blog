@@ -186,8 +186,12 @@ impl Desktop {
             "Profile · 소개와 링크",
             "Projects · 프로젝트 모음",
             "Timeline · 최신 활동",
+            "Studio · 비공개 초안 작성",
         ];
         for (i, name) in APPS.iter().enumerate() {
+            if i == STUDIO && !self.studio_active {
+                continue;
+            }
             s.push(name, "앱", aliases[i], i, Op::Launch(i));
         }
         for (id, file) in self.vfs.files.iter().enumerate() {

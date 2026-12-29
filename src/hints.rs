@@ -10,10 +10,10 @@ pub(super) struct Hint {
 }
 
 pub(super) fn app_key(app: usize) -> &'static str {
-    const KEYS: [&str; N] = [
+    const KEYS: [&str; STUDIO] = [
         "Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+6", "Alt+7", "Alt+8", "Alt+9", "Alt+0",
     ];
-    KEYS[app]
+    KEYS.get(app).copied().unwrap_or("")
 }
 
 impl Desktop {
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn dock_bindings_follow_app_identity_and_state() {
         let mut os = desktop();
-        for i in 0..N {
+        for i in 0..STUDIO {
             let key = app_key(i).strip_prefix("Alt+").unwrap();
             assert!(os.key(key, true));
             assert_eq!(os.wm.front, i);

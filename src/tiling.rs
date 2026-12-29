@@ -40,7 +40,7 @@ impl Plan {
                 match *id {
                     FILES => 250.,
                     READER => 360.,
-                    PROFILE | PROJECTS => 320.,
+                    PROFILE | PROJECTS | STUDIO => 320.,
                     TIMELINE => 300.,
                     _ => 340.,
                 },

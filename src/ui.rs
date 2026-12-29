@@ -393,6 +393,7 @@ impl Desktop {
                     "프로필 닫기",
                     "포트폴리오 닫기",
                     "타임라인 닫기",
+                    "스튜디오 닫기",
                 ],
             ),
             (
@@ -408,6 +409,7 @@ impl Desktop {
                     "프로필 최대화",
                     "포트폴리오 최대화",
                     "타임라인 최대화",
+                    "스튜디오 최대화",
                 ],
             ),
             (
@@ -423,6 +425,7 @@ impl Desktop {
                     "프로필 최소화",
                     "포트폴리오 최소화",
                     "타임라인 최소화",
+                    "스튜디오 최소화",
                 ],
             ),
         ]
@@ -441,6 +444,7 @@ impl Desktop {
                 };
             let cy = y + 25.;
             let hit = r(cx - 20., cy - 20., 40., 40.);
+            let name: &[&str; N] = name;
             self.add(Some(i), hit, *op, name[i]);
             let hot = self.hot_at(*op, hit) && (self.focus != Some(*op) || active);
             let down = self.pressed == Some(*op) && active;
@@ -499,6 +503,7 @@ impl Desktop {
                 MUSIC => self.music_window(a, t),
                 PROFILE => self.profile_window(a, t),
                 TIMELINE => self.timeline_window(frame, t),
+                STUDIO => self.studio_window(frame, t),
                 PROJECTS => self.projects_window(a, t),
                 MONITOR => self.monitor_window(frame, t),
                 _ => self.settings_window(frame, t),

@@ -74,7 +74,7 @@ impl Theme {
 }
 
 use crate::wm::{Op, PROJECTS};
-pub const DOCK: [Op; crate::wm::N] = [
+pub const DOCK: [Op; crate::wm::STUDIO] = [
     Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),

@@ -291,6 +291,7 @@ function draw(now) {
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
     present();
     controls();
+    updateEditor();
     if (!os.pending() && !document.hidden) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveSession, 600);
@@ -442,8 +443,7 @@ function openLink() {
     }
   }
   const url = os.take_link();
-  if (url === "/studio/") location.assign(url);
-  else if (url) window.open(url, "_blank", "noopener,noreferrer");
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
 let hold, held = false, hoverTimer;
 function cancelHold() {
@@ -637,18 +637,106 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 
-// The shortcut is informational. The server authenticates every editor request.
+// This native input surface belongs to the Studio guest. Its position, mode,
+// commands and lifetime come from the Wasm window manager.
+let editorHost, editorAdapter, editorState, editorPID, studioActive=false;
+const studioChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("galpi-studio") : null;
+let studioVersion = 0, studioTimer;
+function destroyEditor() {
+  editorHost?.remove();
+  editorAdapter?.destroy();
+  editorHost = editorAdapter = editorState = null;
+}
+function endStudio(broadcast=false) {
+  studioVersion++;
+  clearTimeout(studioTimer);
+  destroyEditor();
+  studioActive=false;
+  os.studio_session(false);
+  if (location.pathname === "/studio/") {
+    history.replaceState(null, "", os.address());
+    last = os.address();
+  }
+  if (broadcast) studioChannel?.postMessage("logout");
+  wake();
+}
+if (studioChannel) studioChannel.onmessage = () => endStudio();
+function updateEditor() {
+  if (!studioActive) return;
+  const [x,y,w,h,kind,mode,dark,command,pid] = os.studio_surface();
+  if (x === undefined) {
+    if (editorHost) destroyEditor();
+    return;
+  }
+  if (y === undefined) {
+    if (editorHost) editorHost.hidden=true;
+    return;
+  }
+  if (editorHost && editorPID!==pid) destroyEditor();
+  if (!editorHost) {
+    editorPID=pid;
+    const host = document.createElement("div");
+    host.setAttribute("role","region");
+    host.setAttribute("aria-label","스튜디오 편집기");
+    host.onpointerdown=()=>{os.open_studio();wake();};
+    host.onfocusin=host.onpointerdown;
+    host.onkeydown=e=>{
+      if ((e.ctrlKey||e.metaKey) && e.code==="KeyS") {
+        e.preventDefault();
+        os.studio_save();
+        wake();
+      }
+      if (!e.altKey || e.isComposing) e.stopPropagation();
+    };
+    editorHost = host;
+    document.body.append(host);
+    import("/studio/editor.js")
+      .then(module=>module.mount(host, index=>{os.studio_kind(index);wake();}, endStudio))
+      .then(adapter=>{
+        if(host!==editorHost) return adapter.destroy();
+        editorAdapter=adapter;
+        adapter.render(...editorState);
+      }).catch(()=>{
+        if(host!==editorHost)return;
+        host.replaceChildren();
+        const retry=document.createElement("a");
+        retry.href="/studio/";
+        retry.textContent="스튜디오 다시 열기";
+        (host.shadowRoot||host).replaceChildren(retry);
+      });
+  }
+  const box=root.getBoundingClientRect();
+  const sx=box.width*display.ratio/display.width, sy=box.height*display.ratio/display.height;
+  editorHost.hidden=false;
+  Object.assign(editorHost.style,{position:"fixed",left:x*sx+"px",top:y*sy+"px",
+    width:w*sx+"px",height:h*sy+"px",filter:canvas.style.filter});
+  editorHost.toggleAttribute("dark",!!dark);
+  editorState=[kind,mode,command||(!editorAdapter && editorState?.[2])||0];
+  editorAdapter?.render(...editorState);
+}
 if (location.hostname==="127.0.0.1") {
-  let expiry;
+  let enter=location.pathname==="/studio/";
   async function syncStudio() {
+    const version=++studioVersion;
     let session;
     try {
       const result=await fetch("/studio/session",{cache:"no-store"});
       if (result.ok) session=await result.json();
-    } catch { /* Offline desktop */ }
-    clearTimeout(expiry);
-    os.studio_session(Boolean(session?.active));
-    if (session?.active) expiry=setTimeout(syncStudio,Math.max(1000,session.expires-Date.now()));
+    } catch {
+      if (version===studioVersion) setTimeout(syncStudio,30000);
+      return;
+    }
+    if (version!==studioVersion) return;
+    if (!session?.active) return endStudio();
+    studioActive=true;
+    os.studio_session(true);
+    if (enter) {
+      enter=false;
+      os.open_studio();
+      last=os.address();
+    }
+    clearTimeout(studioTimer);
+    studioTimer=setTimeout(()=>endStudio(),Math.max(0,session.expires-Date.now()));
     wake();
   }
   window.addEventListener("pageshow",syncStudio);
