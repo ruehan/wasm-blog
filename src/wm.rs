@@ -108,6 +108,7 @@ pub enum Op {
     File(usize, crate::explorer::Action),
     Widget(crate::desk::Action),
     Brightness,
+    Studio,
     Lock,
     Unlock,
     Body,

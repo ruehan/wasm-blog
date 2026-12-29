@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>관리자 로그인 · 갈피 OS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;font:15px/1.6 system-ui;color:#132f49;background:radial-gradient(ellipse 80% 65% at 14% 115%,#a4f6f0,#69c6e2 60%,#478dcb 64%,transparent 85%),radial-gradient(ellipse 80% 80% at 75% -25%,#1e6099,#53acdc 69%,#b3eefa 71%,transparent 84%),#4692ca}
+main{width:min(400px,100%);padding:34px;background:#f2faffeb;border:1px solid #ffffffad;border-radius:26px;box-shadow:0 22px 66px #09335640}
+header{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:650}
+h1{margin:26px 0 18px;font-size:24px;letter-spacing:-.04em}
+input,button{display:block;width:100%;height:46px;border:1px solid #b7cedd;background:white;border-radius:12px;font:inherit;padding:0 12px;margin-top:6px}
+button{background:#086c9f;color:white;cursor:pointer;border:0;font-weight:600;margin-top:20px}
+small{display:block;margin-top:10px;color:#456278}a{display:block;text-align:center;margin-top:18px;text-decoration:none;color:#15587f}
+[role=alert]{color:#a82732;margin-top:10px}
+</style>
+<main>
+<header><img src="/galpi.svg" width="40" height="40" alt="">갈피 스튜디오</header>
+<h1>관리자 로그인</h1>
+<form method="post" action="/studio/login">
+<label>관리자 키<input name="key" type="password" required autofocus autocomplete="current-password" maxlength="128"></label>
+<small>프로젝트의 <code>.galpi/admin.key</code> 파일에서 키를 복사해 입력하세요.</small>
+<div role="alert"><!--error--></div>
+<button>로그인</button>
+</form>
+<a href="/">데스크톱으로 돌아가기</a>
+</main>
+</html>

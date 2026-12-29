@@ -147,6 +147,7 @@ pub struct Desktop {
     time: String,
     boot: bool,
     welcome: bool,
+    studio_active: bool,
     dirty: bool,
     animating: bool,
     pressed: Option<Op>,
@@ -244,6 +245,7 @@ impl Desktop {
             time: String::new(),
             boot: true,
             welcome: false,
+            studio_active: false,
             dirty: true,
             animating: false,
             pressed: None,
@@ -335,6 +337,12 @@ impl Desktop {
     pub fn save_session(&mut self) {
         self.remember_reading();
         self.store_session();
+    }
+    pub fn studio_session(&mut self, active: bool) {
+        if self.studio_active != active {
+            self.studio_active = active;
+            self.invalidate();
+        }
     }
     pub fn brightness(&self) -> u8 {
         self.brightness
@@ -1627,6 +1635,11 @@ impl Desktop {
             Op::Widget(action) => {
                 self.desk_action(action);
                 return;
+            }
+            Op::Studio => {
+                if self.studio_active {
+                    self.link = "/studio/".into();
+                }
             }
             Op::Lock => {
                 self.lock_screen();

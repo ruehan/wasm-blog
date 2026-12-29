@@ -801,17 +801,29 @@ impl Desktop {
     fn system_tile(&mut self, b: Rect, t: Theme) {
         let a = b.inset(14.);
         let y = b.y + b.h / 2.;
-        let clock = r(a.x, y - 55., a.w - 43., 65.);
-        self.canvas
-            .text(r(a.x, y - 55., clock.w, 34.), &self.time, 26., t.ink, true);
-        self.canvas.title_line(
-            r(a.x, y - 21., clock.w, 24.),
-            &self.date,
-            12.,
-            t.muted,
-            false,
-        );
-        self.add(None, clock, Op::Calendar, "달력 보기");
+        let studio = self.studio_active && a.w >= 236.;
+        let clock = r(a.x, y - 55., a.w - if studio { 132. } else { 43. }, 65.);
+        if self.studio_active && !studio {
+            let button = r(a.x, y - 45., clock.w - 4., 40.);
+            self.control_face(button, Op::Studio, "스튜디오", Tone::Normal, t);
+            self.add(None, button, Op::Studio, "관리자 스튜디오 열기");
+        } else {
+            self.canvas
+                .text(r(a.x, y - 55., clock.w, 34.), &self.time, 26., t.ink, true);
+            self.canvas.title_line(
+                r(a.x, y - 21., clock.w, 24.),
+                &self.date,
+                12.,
+                t.muted,
+                false,
+            );
+            self.add(None, clock, Op::Calendar, "달력 보기");
+        }
+        if studio {
+            let button = r(a.right() - 129., y - 45., 82., 40.);
+            self.control_face(button, Op::Studio, "스튜디오", Tone::Normal, t);
+            self.add(None, button, Op::Studio, "관리자 스튜디오 열기");
+        }
         let prefs = r(a.right() - 42., y - 46., 42., 42.);
         self.canvas.icon(PREFS, prefs.x + 21., prefs.y + 21., 38.);
         self.add(None, prefs, Op::Launch(PREFS), "설정");

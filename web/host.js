@@ -442,7 +442,8 @@ function openLink() {
     }
   }
   const url = os.take_link();
-  if (url) window.open(url, "_blank", "noopener,noreferrer");
+  if (url === "/studio/") location.assign(url);
+  else if (url) window.open(url, "_blank", "noopener,noreferrer");
 }
 let hold, held = false, hoverTimer;
 function cancelHold() {
@@ -634,4 +635,23 @@ document.addEventListener("visibilitychange", () => {
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+// The shortcut is informational. The server authenticates every editor request.
+if (location.hostname==="127.0.0.1") {
+  let expiry;
+  async function syncStudio() {
+    let session;
+    try {
+      const result=await fetch("/studio/session",{cache:"no-store"});
+      if (result.ok) session=await result.json();
+    } catch { /* Offline desktop */ }
+    clearTimeout(expiry);
+    os.studio_session(Boolean(session?.active));
+    if (session?.active) expiry=setTimeout(syncStudio,Math.max(1000,session.expires-Date.now()));
+    wake();
+  }
+  window.addEventListener("pageshow",syncStudio);
+  window.addEventListener("focus",syncStudio);
+  syncStudio();
 }

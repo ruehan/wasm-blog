@@ -1,5 +1,4 @@
-//! Authoring is separate from the public volume. Only local, explicit saves
-//! cross the file picker bridge.
+//! Draft previews run in Wasm. Publishing remains a separate file picker action.
 use crate::{
     article::{escape, render},
     mix::Mix,

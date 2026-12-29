@@ -60,12 +60,13 @@ function snapshot(index) {
 
 const origin = new URL(process.env.GALPI_ORIGIN || "http://127.0.0.1:" + Number(process.argv[2] ?? 4173));
 if (!["http:", "https:"].includes(origin.protocol)) throw new Error("Invalid GALPI_ORIGIN");
-createServer((req, res) => {
+const admin = process.env.GALPI_STUDIO === "1" && origin.hostname === "127.0.0.1"
+  ? (await import("./admin.mjs")).studio(origin) : null;
+createServer(async (req, res) => {
   const path = req.url.split("?")[0];
-  if (path.startsWith("/studio") && (process.env.GALPI_STUDIO !== "1" ||
-      req.headers.host !== new URL(origin).host || origin.hostname !== "127.0.0.1")) {
-    res.writeHead(404).end();
-    return;
+  if (path.startsWith("/studio")) {
+    if (!admin) return res.writeHead(404).end();
+    if (await admin(req,res,path) !== true) return;
   }
   if (req.method === "GET" && (path === "/volume-index" || path.startsWith("/record/"))) {
     if (path === "/volume-index") {

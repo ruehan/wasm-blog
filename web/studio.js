@@ -10,7 +10,15 @@ const templates = {
   music: JSON.stringify({title:"새 큐레이션", date:today, blocks:[{text:"선곡 이야기"},{text:"곡 이름",youtube:""}]}, null, 2),
 };
 const extensions = {posts:".md",gallery:".txt",music:".json"};
-// Keep attachments with their draft. Nothing is uploaded to the HTTP server.
+// Keep the local working copy separate from explicit server saves.
+const library = $("#drafts"), save = $("#save"), openDraft = $("#open"), notice = $("#notice");
+let busy = false;
+function controls() {
+  save.disabled = busy || !/^[a-z0-9-]{1,72}$/.test(slug.value) || !source.value.trim();
+  openDraft.disabled = busy || !library.value;
+  library.disabled = busy;
+}
+library.onchange = controls;
 const drafts = new Map(), urls = new Map();
 const db = await new Promise(resolve => {
   const request = indexedDB.open("galpi-studio",1);
@@ -26,6 +34,13 @@ for (const key of Object.keys(templates)) {
   });
   drafts.set(key, saved || {text:templates[key],slug:"",files:{}});
 }
+function persist(key,draft){
+  if(db){
+    const tx=db.transaction("drafts","readwrite");
+    tx.objectStore("drafts").put(draft,key);
+    tx.onabort=()=>{status.textContent="자동 저장 실패 · 내보내기로 원문을 보관하세요."};
+  }
+}
 function filename(){return slug.value+extensions[kind.value]}
 function update(save=true){
   const key=kind.value, draft=drafts.get(key);
@@ -34,11 +49,7 @@ function update(save=true){
   for (const file of Object.keys(draft.files)) {
     if(!draft.text.includes("images/"+file)) delete draft.files[file];
   }
-  if(save && db){
-    const tx=db.transaction("drafts","readwrite");
-    tx.objectStore("drafts").put(draft,key);
-    tx.onabort=()=>{status.textContent="자동 저장 실패 · 내보내기로 원문을 보관하세요."};
-  }
+  if(save) persist(key,draft);
   try {
     const html=draft_preview(key,draft.slug||"draft",draft.text);
     const fragment=document.createElement("template");
@@ -60,6 +71,8 @@ function update(save=true){
     status.textContent=db?"초안 자동 저장 · 원문을 확인하세요.":"자동 저장 불가";
   }
   download.disabled=!draft.text;
+  if (save && !busy) notice.textContent="브라우저에서 편집 중";
+  controls();
 }
 function load(){
   const draft=drafts.get(kind.value);
@@ -67,6 +80,7 @@ function load(){
   slug.value=draft.slug;
   $("#pick").hidden=kind.value==="music";
   update(false);
+  notice.textContent=draft.savedSlug===slug.value && draft.revision ? "비공개 초안 · 버전 "+draft.revision : "비공개 초안";
 }
 source.disabled=false;
 kind.onchange=load;
@@ -136,3 +150,104 @@ publish.onclick=async()=>{
   }catch(e){status.textContent=e.name==="AbortError"?"발행 취소":e.message;}
   finally{publish.disabled=false;}
 };
+
+async function api(path="", options) {
+  const response = await fetch("/studio/drafts"+path, options);
+  if (response.status===401) {
+    location.replace("/studio/");
+    throw Error("다시 로그인하세요.");
+  }
+  if (response.status===409) throw Error("다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.");
+  if (response.status===413) throw Error("원문 또는 첨부 용량이 너무 큽니다.");
+  if (!response.ok) throw Error("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.");
+  return response.json();
+}
+
+async function refresh(selected="") {
+  const entries=await api();
+  library.replaceChildren(new Option(entries.length?"서버 초안 선택":"저장된 초안 없음",""));
+  for (const {kind:key,slug:name,revision} of entries) {
+    const label=kind.querySelector('option[value="'+key+'"]').textContent;
+    library.add(new Option(label+" · "+name+" · v"+revision,key+"/"+name));
+  }
+  library.value=selected;
+  controls();
+}
+
+function encode(file) {
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(",")[1]);
+    reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+async function task(work) {
+  if (busy) return;
+  busy=true;
+  controls();
+  try { await work(); }
+  catch (error) { notice.textContent=error.message; }
+  finally { busy=false;controls(); }
+}
+save.onclick=()=>task(async()=>{
+  const key=kind.value, draft=drafts.get(key);
+  const {slug:name,text,files}=structuredClone(draft);
+  const revision=draft.savedSlug===name ? draft.revision : 0;
+  if (Object.values(files).reduce((sum,f)=>sum+f.size,0)>16*1024*1024)
+    throw Error("첨부 사진 합계는 16MB까지 저장할 수 있습니다.");
+  notice.textContent="서버에 저장 중…";
+  const images={};
+  for (const [id,file] of Object.entries(files)) images[id]=await encode(file);
+  const saved=await api("",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({kind:key,slug:name,text,revision,files:images})});
+  draft.savedSlug=name;
+  draft.revision=saved.revision;
+  persist(key,draft);
+  const label="비공개 저장 완료 · v"+saved.revision;
+  try { await refresh(key+"/"+name); }
+  catch { notice.textContent=label+" · 목록 새로고침 필요";return; }
+  notice.textContent=draft.text===text && draft.slug===name ? label : label+" · 이후 변경 있음";
+});
+
+openDraft.onclick=()=>task(async()=>{
+  const path=library.value;
+  notice.textContent="불러오는 중…";
+  const d=await api("/"+path);
+  const files={};
+  for (const [name,data] of Object.entries(d.files)) {
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    files[name]=new File([bytes],name,{type:"image/png"});
+  }
+  if (!confirm("이 종류의 브라우저 작업본을 "+d.slug+" 초안으로 교체할까요?")) {
+    notice.textContent="불러오기 취소";return;
+  }
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+  urls.clear();
+  const draft={text:d.text,slug:d.slug,savedSlug:d.slug,revision:d.revision,files};
+  drafts.set(d.kind,draft);
+  persist(d.kind,draft);
+  kind.value=d.kind;
+  load();
+});
+task(()=>refresh());
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
+const channel = typeof BroadcastChannel==="function" ? new BroadcastChannel("galpi-studio") : null;
+$("#private form").onsubmit=async event=>{
+  event.preventDefault();
+  try {
+    const result=await fetch("/studio/logout",{method:"POST"});
+    if (!result.ok) throw Error();
+    channel?.postMessage("logout");
+    location.replace("/studio/");
+  } catch { notice.textContent="로그아웃 실패 · 연결을 확인하세요."; }
+};
+if(channel)channel.onmessage=()=>location.replace("/studio/?signed-out");
+async function checkSession(){
+  try{
+    const session=await (await fetch("/studio/session")).json();
+    if (!session.active) location.replace("/studio/");
+    else setTimeout(checkSession,Math.max(1000,session.expires-Date.now()));
+  }catch{setTimeout(checkSession,30000);}
+}
+checkSession();

@@ -16,12 +16,24 @@ textarea{resize:none;font:15px/1.8 ui-monospace,monospace;outline-color:#0879b2}
 img{max-width:100%;border-radius:10px}pre{overflow:auto;background:#17304b;color:white;padding:12px;border-radius:12px}
 footer{color:#465970;padding:0 5px}a{color:#075a85}footer a{margin-left:auto}#status{margin-right:auto}
 @media(max-width:740px){body{padding:8px}main{padding:12px}section{grid-template-columns:1fr}article,textarea{height:37dvh;padding:15px}header strong{width:100%}}
+#private{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 0;margin-top:12px;border-top:1px solid #214f7620}
+#drafts{max-width:min(100%,280px);flex:1 1 160px}
+#save{background:#176b8c;color:white;border:0}#notice{font-size:13px;color:#245779;flex:1 1 120px}
+#private form{margin:0 0 0 auto}#private button,#private select{height:37px}
+section{margin:14px 0}article,textarea{height:clamp(260px,calc(90dvh - 202px),850px)}
+@media(max-width:740px){article,textarea{height:36dvh}#notice{order:5;flex-basis:100%}#private{gap:6px}#private button{padding:0 10px}}
 </style>
 <main><header><strong>갈피 스튜디오</strong>
 <select id="kind" aria-label="콘텐츠 형식"><option value="posts">개발 노트</option><option value="gallery">사진 앨범</option><option value="music">음악 큐레이션</option></select>
 <input id="slug" aria-label="파일 이름" placeholder="파일 이름" maxlength="72">
 <label class="pick" id="pick">사진 추가<input type="file" hidden multiple accept="image/png"></label>
 <button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button></header>
+<div id="private">
+<select id="drafts" aria-label="서버 초안"><option value="">저장된 초안</option></select>
+<button id="open" disabled>불러오기</button><button id="save" disabled>서버에 저장</button>
+<span role="status" id="notice">비공개 초안</span>
+<form method="post" action="/studio/logout"><button>로그아웃</button></form>
+</div>
 <section><textarea id="source" aria-label="원문 편집" spellcheck="false" disabled></textarea><article aria-label="미리보기"></article></section>
 <footer><span role="status" id="status">편집기 준비 중…</span><a href="/">데스크톱으로</a></footer></main>
-<script type="module" src="/studio.js"></script></html>
+<script type="module" src="/studio/editor.js"></script></html>
