@@ -122,7 +122,7 @@ fn catalog(data: &[u8]) -> Vec<Page> {
 use crate::article::{escape, render};
 fn rss(pages: &[Page], origin: &str) -> String {
     let mut xml = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>갈피 OS</title><link>{origin}/timeline/</link><description>갈피의 최신 활동</description><language>ko</language>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Galpi OS</title><link>{origin}/timeline/</link><description>갈피의 최신 활동</description><language>ko</language>"#
     );
     for page in pages.iter().filter(|p| p.kind != "앨범") {
         let url = format!("{origin}{}", page.url);
@@ -200,7 +200,7 @@ pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)>
             .unwrap();
         }
         list.push_str("</main>");
-        return Some(reader("<title>글 모음 · 갈피</title>", &list));
+        return Some(reader("<title>글 모음 · Galpi OS</title>", &list));
     }
     let plain = path.starts_with("/read/");
     let path = if plain {
@@ -222,7 +222,7 @@ pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)>
     let title = escape(&p.title);
     let description = escape(&p.description);
     let head = format!(
-        r#"<title>{title} · 갈피 OS</title>
+        r#"<title>{title} · Galpi OS</title>
 <link rel="canonical" href="{origin}{path}">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{description}">
@@ -231,7 +231,7 @@ pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)>
 <meta property="og:image" content="{origin}/preview{path}card.png">
 <meta name="twitter:card" content="summary_large_image">"#
     );
-    let mut shell = include_str!("../web/index.html").replace("<title>갈피 OS</title>", &head);
+    let mut shell = include_str!("../web/index.html").replace("<title>Galpi OS</title>", &head);
     if p.kind == "글" {
         let (file, raw) =
             routes::files(data).find(|(f, _)| routes::address(f).as_deref() == Some(path))?;
