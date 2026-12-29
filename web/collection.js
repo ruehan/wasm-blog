@@ -27,7 +27,11 @@ export function collection(container, cars, open) {
       backdrop.alt = "";
       background.prepend(backdrop);
     }
-    element(entry, "h2", "", car.name);
+    const caption = element(entry, "div", "caption");
+    element(caption, "h2", "", car.name);
+    if (car.description && !car.local)
+      element(caption, "p", "", car.description);
+    if (car.crew) element(caption, "p", "crew", car.crew);
     const controls = element(entry, "div", "actions");
     if (car.photos.length) {
       const still = element(

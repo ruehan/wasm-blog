@@ -403,6 +403,7 @@ iframe {
   align-items: end;
   gap: 14px;
   padding: var(--edge);
+  padding-bottom: min(var(--edge), 4cqh);
 }
 .art {
   position: absolute;
@@ -427,16 +428,32 @@ iframe {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 65%, #05090ed9);
+  background: linear-gradient(transparent 56%, #05090e99 83%, #05090ef2);
 }
-.exhibit h2 {
+.caption {
   position: relative;
+  pointer-events: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 5px #0009;
+}
+.caption h2 {
   margin: 0;
   font-size: clamp(19px, 2.3cqw, 32px);
   letter-spacing: -0.035em;
   font-weight: 600;
-  pointer-events: none;
-  line-height: 44px;
+  line-height: 1.25;
+}
+.caption p {
+  margin: 6px 0 0;
+  font-size: clamp(12px, 1.3cqw, 15px);
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.caption .crew {
+  margin-top: 3px;
+  color: #cbd3db;
+  font-size: clamp(11px, 1.15cqw, 13px);
 }
 .actions,
 .shelf #files {
@@ -474,11 +491,25 @@ iframe {
     flex-direction: column;
     align-items: center;
     justify-content: end;
+    gap: 14px;
+  }
+  .caption {
+    text-align: center;
+  }
+}
+@container (max-height: 420px) {
+  .exhibit {
+    padding: 12px;
     gap: 6px;
   }
-  .exhibit h2 {
-    line-height: 1.3;
-    text-align: center;
+  .caption h2 {
+    font-size: 17px;
+  }
+  .caption p {
+    margin-top: 2px;
+  }
+  .art::after {
+    background: linear-gradient(transparent 50%, #05090ef5);
   }
 }
 .failure {

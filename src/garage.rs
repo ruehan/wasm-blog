@@ -39,11 +39,14 @@ impl Desktop {
         }
         let a = self.wm.windows[GARAGE].pos;
         let pad = if a.w < 540. { 7. } else { 12. };
+        // The desktop expands its logical viewport on short screens. The
+        // embedded viewer is positioned in CSS pixels, outside that canvas.
+        let fit = self.canvas.scale / self.diagnostics.dpr;
         vec![
-            a.x + pad,
-            a.y + 46. + pad,
-            a.w - 2. * pad,
-            a.h - 46. - 2. * pad,
+            (a.x + pad) * fit,
+            (a.y + 46. + pad) * fit,
+            (a.w - 2. * pad) * fit,
+            (a.h - 46. - 2. * pad) * fit,
             pid as f32,
             self.garage.0 as f32,
             self.garage.1 as f32,
@@ -54,6 +57,15 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn landscape_viewer_fits_the_visible_window() {
+        let mut os = Desktop::new("/garage/", &[], true);
+        os.resize(844., 390., 2.);
+        let surface = os.garage_surface();
+        assert!(surface[0] + surface[2] <= 844.);
+        assert!(surface[1] + surface[3] <= 390.);
+    }
+
     #[test]
     fn car_selection_resets_camera_mode_and_hides_with_window() {
         let mut os = Desktop::new("/garage/", &[], true);

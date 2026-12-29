@@ -1,9 +1,9 @@
 {
   "name": "i20 N Rally1 Hybrid",
-  "description": "2024 FORUM8 Rally Japan",
+  "description": "2024 랠리 재팬에 출전한 현대의 11번 랠리카입니다.",
   "make": "Hyundai",
   "number": "11",
-  "crew": "T. Neuville  /  M. Wydaeghe",
+  "crew": "드라이버 T. Neuville · 코드라이버 M. Wydaeghe",
   "location": "Toyota Stadium · Service Park",
   "photos": ["18-Front18.png", "18-Side18.png", "18-Rear18.png", "18-High18.png"],
   "views": ["정면 사선", "측면", "후면 사선", "높은 사선"]
