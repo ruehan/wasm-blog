@@ -1,5 +1,6 @@
+import { matchesCredential } from "./studio-password.mjs";
 import { maxImage, mediaName } from "./db/media.mjs";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 const hour = 3600_000;
 
@@ -109,6 +110,7 @@ export function studioHandler(origin, key, store, postgres, blobs) {
     createHmac("sha256", key)
       .update(origin.origin + " " + id)
       .digest("hex");
+  let checking = false;
   let failures = 0,
     retryAfter = 0;
   return async function handle(req, path) {
@@ -153,7 +155,16 @@ export function studioHandler(origin, key, store, postgres, blobs) {
           if (Date.now() < retryAfter) return redirect("/studio/?error=wait");
           const form = new URLSearchParams(await body(req, 1024));
           const input = Buffer.from((form.get("key") || "").trim());
-          if (input.length !== key.length || !timingSafeEqual(input, key)) {
+          // Bound concurrent scrypt work on each server instance.
+          if (checking) return redirect("/studio/?error=wait");
+          checking = true;
+          let valid;
+          try {
+            valid = await matchesCredential(key, input);
+          } finally {
+            checking = false;
+          }
+          if (!valid) {
             if (++failures >= 5) {
               retryAfter = Date.now() + 30000;
               failures = 0;
@@ -261,7 +272,7 @@ export function studioHandler(origin, key, store, postgres, blobs) {
           error === "wait"
             ? "30초 후 다시 시도하세요."
             : error === "key"
-              ? "관리자 키를 확인하세요."
+              ? "비밀번호 또는 관리자 키를 확인하세요."
               : "";
         headers.set("Content-Type", "text/html; charset=utf-8");
         return new Response(loginPage.replace("<!--error-->", message), {

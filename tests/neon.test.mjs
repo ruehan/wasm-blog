@@ -262,3 +262,52 @@ test("Neon HTTP driver binds draft data and parses numeric results", async (t) =
     { revision: 1, updated: 123 },
   );
 });
+
+test("password login rejects the stored record and invalidates sessions on rotation", async () => {
+  const { passwordRecord } = await import("../studio-password.mjs");
+  const password = "cloud+writer&01";
+  await assert.rejects(passwordRecord("short"));
+  const record = await passwordRecord(password);
+  assert.notEqual(record, await passwordRecord(password));
+  const origin = "https://galpi.example.org";
+  const sessions = new Map();
+  const handler = (credential) =>
+    cloudStudio(
+      {
+        GALPI_STUDIO: "1",
+        DATABASE_URL: "test",
+        GALPI_ORIGIN: origin,
+        GALPI_ADMIN_KEY: credential,
+      },
+      () => ({
+        issue: (id, expires) => sessions.set(id, expires),
+        expires: (id) => sessions.get(id),
+      }),
+      () => null,
+    );
+  const login = (key, credential = record) =>
+    handler(credential)(
+      new Request(origin + "/studio/login", {
+        method: "POST",
+        headers: { origin },
+        body: new URLSearchParams({ key }),
+      }),
+    );
+  for (const value of [password, "scrypt-v1:bad"])
+    assert.equal((await login(password, value)).status, 404);
+  for (const value of [password + "x", record])
+    assert.equal((await login(value)).headers.get("set-cookie"), null);
+  const cookie = (await login(password)).headers
+    .get("set-cookie")
+    .split(";")[0];
+  const active = async (credential) =>
+    (
+      await (
+        await handler(credential)(
+          new Request(origin + "/studio/session", { headers: { cookie } }),
+        )
+      ).json()
+    ).active;
+  assert.equal(await active(record), true);
+  assert.equal(await active(await passwordRecord(password + "x")), false);
+});

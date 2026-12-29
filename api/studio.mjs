@@ -1,3 +1,4 @@
+import { validCredential } from "../studio-password.mjs";
 import { privateBlobs } from "../db/media.mjs";
 import { neonStore } from "../db/postgres.mjs";
 import { studioHandler } from "../studio-api.mjs";
@@ -13,7 +14,7 @@ export function cloudStudio(env, connect = neonStore, storage = privateBlobs) {
     env.GALPI_STUDIO !== "1" ||
     !env.DATABASE_URL ||
     !env.GALPI_ORIGIN ||
-    !/^[a-zA-Z0-9_-]{43,128}$/.test(env.GALPI_ADMIN_KEY ?? "")
+    !validCredential(env.GALPI_ADMIN_KEY)
   )
     return disabled;
   const origin = new URL(env.GALPI_ORIGIN);

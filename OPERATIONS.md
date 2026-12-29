@@ -424,9 +424,15 @@ Vercel에서 스튜디오를 사용할 배포 환경의 서버 환경 변수를 
 | `GALPI_STUDIO` | `1` |
 | `GALPI_ORIGIN` | 스튜디오를 열 정확한 HTTPS 주소. 예를 들어 `https://blog.example.org` |
 | `DATABASE_URL` | Neon에서 복사한 PostgreSQL 연결 문자열 |
-| `GALPI_ADMIN_KEY` | 환경마다 새로 생성한 관리자 키. 32바이트를 base64url로 인코딩한 43자 문자열 권장 |
+| `GALPI_ADMIN_KEY` | 환경별 무작위 관리자 키 또는 아래 스크립트가 생성한 scrypt 검증값 |
 
-관리자 키는 개인 터미널에서 `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`로 생성한다. 키와 DB 주소는 공개 파일이나 Git에 넣지 않는다. 설정한 도메인의 `/studio/`에서 로그인한다. 세션은 8시간 동안 유효하며 로그아웃하거나 관리자 키를 교체하면 사용할 수 없다. 서버 인스턴스를 바꿔도 같은 DB와 키를 사용하면 세션을 유지한다.
+비밀번호를 쓰려면 앞뒤 공백 없이 15~128자로 한 줄을 작성하고 본인만 읽을 수 있는 파일에 보관한다. 기존 Production 설정을 변경할 때는 다음 명령으로 검증값만 Vercel에 전달한 뒤 재배포한다. 로그인 화면에는 원래 비밀번호를 입력한다. 검증값을 새로 만들면 기존 세션이 만료된다.
+
+```sh
+node scripts/studio-password.mjs < .galpi/production.key | vercel env update GALPI_ADMIN_KEY --environment production --sensitive
+```
+
+무작위 관리자 키는 개인 터미널에서 `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`로 생성한다. 키와 DB 주소는 공개 파일이나 Git에 넣지 않는다. 설정한 도메인의 `/studio/`에서 로그인한다. 세션은 8시간 동안 유효하며 로그아웃하거나 관리자 키를 교체하면 사용할 수 없다. 서버 인스턴스를 바꿔도 같은 DB와 키를 사용하면 세션을 유지한다.
 
 로컬에서는 `npm ci` 후 셸에 개발용 Neon 연결 문자열을 설정하고 `GALPI_STUDIO=1 GALPI_STORAGE=neon node server.mjs 4173`으로 실행한다. 로컬 관리자 키는 기존 `.galpi/admin.key`를 사용한다. 저장소를 바꿀 때 기존 브라우저 작업본은 남으므로 서버 초안 목록에서 원하는 버전을 확인한다. 기본 저장소는 SQLite이며 Neon 연결 실패 시 SQLite로 자동 전환하지 않는다.
 
