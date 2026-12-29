@@ -49,7 +49,7 @@ export function mount(host, send) {
     icon("left") +
     "<strong>개러지</strong>" +
     "</button><em hidden></em></div><small></small></div>" +
-    '<div id="shelfTitle"><b>차량 컬렉션</b><span></span></div><nav>' +
+    "<nav>" +
     btn("orbit", "3D 보기", "cube", "3D 보기") +
     btn("photos", "렌더 사진", "photo", "렌더 사진") +
     "</nav>" +
@@ -115,7 +115,6 @@ export function mount(host, send) {
   }
   const article = $("article");
   function setOptions() {
-    $("#shelfTitle span").textContent = String(cars.length).padStart(2, "0");
     collection(listPanel, cars, (id, n) => {
       send(true, id);
       if (n >= 0) chooseFrame(n);

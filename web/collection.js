@@ -11,8 +11,8 @@ export function collection(container, cars, open) {
   container.replaceChildren();
   for (const [index, car] of cars.entries()) {
     const entry = element(container, "div", "exhibit");
-    const main = element(entry, "div", "cover");
-    const background = element(main, "button", "art");
+
+    const background = element(entry, "button", "art");
     background.setAttribute("aria-label", car.name + " 열기");
     background.onclick = () => open(index, car.viewer ? 0 : -1);
     const image = element(background, "img", "");
@@ -21,43 +21,69 @@ export function collection(container, cars, open) {
     else image.hidden = true;
     image.alt = car.name;
     image.loading = index ? "lazy" : "eager";
-    const copy = element(main, "div", "caption");
-    const intro = element(copy, "div", "event");
-    if (car.number) element(intro, "b", "plate", car.number);
-    element(intro, "span", "", car.description);
-    element(copy, "h2", "", car.name);
-    element(copy, "p", "", car.crew || car.make);
-    const controls = element(main, "div", "actions");
-    const still = element(
-      controls,
-      "button",
-      "enter",
-      car.viewer ? "4K 사진 보기" : "렌더 사진",
-    );
-    still.disabled = !car.photos.length;
-    still.onclick = () => open(index, 0);
-    element(controls, "button", "turn", "360° 회전").onclick = () =>
-      open(index, -1);
-    const foot = element(entry, "div", "angles");
-    const info = element(foot, "div", "place");
-    element(info, "b", "", car.make || car.name);
-    element(info, "small", "", car.location || car.description);
-    const strip = element(foot, "div", "frames");
-    for (const [shot, photo] of car.photos.entries()) {
-      const b = element(strip, "button", "");
-      const img = element(b, "img", "");
-      img.src = photo.thumb;
-      img.alt = "";
-      img.loading = "lazy";
-      element(
-        b,
-        "span",
-        "",
-        car.views?.[shot] || String(shot + 1).padStart(2, "0"),
-      );
-      b.onclick = () => open(index, shot);
+    if (cover) {
+      const backdrop = image.cloneNode();
+      backdrop.className = "backdrop";
+      backdrop.alt = "";
+      background.prepend(backdrop);
     }
+    element(entry, "h2", "", car.name);
+    const controls = element(entry, "div", "actions");
+    if (car.photos.length) {
+      const still = element(
+        controls,
+        "button",
+        "enter",
+        car.viewer ? "4K" : "사진",
+      );
+      still.setAttribute("aria-label", "렌더 사진 보기");
+      still.onclick = () => open(index, 0);
+    }
+    const turn = element(controls, "button", "turn", "360°");
+    turn.setAttribute("aria-label", "360도 회전 보기");
+    turn.onclick = () => open(index, -1);
   }
+}
+
+// Keep the controls inside the fullscreen surface and reuse the viewer's
+// existing buttons so camera state and keyboard shortcuts stay in sync.
+function immersiveControls(doc) {
+  const get = (id) => doc.getElementById(id);
+  const screen = get("screen");
+  const hud = element(screen, "div", "hud");
+  const nav = doc.querySelector("nav");
+  get("still").textContent = "4K";
+  get("still").setAttribute("aria-label", "4K 렌더 사진");
+  get("live").textContent = "360°";
+  get("live").setAttribute("aria-label", "360도 회전 보기");
+  get("spin").setAttribute("aria-label", "자동 회전");
+  hud.append(get("collection"), nav, get("big"));
+  element(hud, "div", "rail").append(get("shots"), get("spin"));
+
+  const win = doc.defaultView;
+  let timer;
+  const hide = () => {
+    if (!hud.querySelector(":focus-visible")) screen.classList.add("quiet");
+  };
+  function reveal() {
+    win.clearTimeout(timer);
+    screen.classList.remove("quiet");
+    timer = win.setTimeout(hide, 2000);
+  }
+  doc.addEventListener("pointermove", (event) => {
+    if (event.buttons && event.target === get("frame")) hide();
+    else reveal();
+  });
+  for (const event of [
+    "pointerdown",
+    "pointerup",
+    "pointercancel",
+    "keydown",
+    "focusin",
+  ])
+    doc.addEventListener(event, reveal);
+  doc.addEventListener("wheel", hide, { passive: true });
+  reveal();
 }
 
 // Keep the original renderer, material decoding and camera interpolation in
@@ -79,6 +105,7 @@ export function rallyViewer(root, frame, send) {
       iframe.replaceWith(back);
       return;
     }
+    immersiveControls(doc);
     const shots = [...get("shots").children];
     get("collection").onclick = () => send(true, -1);
     doc.addEventListener("pointerdown", () => send(false, -2), true);
