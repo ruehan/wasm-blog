@@ -1,3 +1,4 @@
+import { privateBlobs } from "../db/media.mjs";
 import { readFileSync } from "node:fs";
 import { neonStore } from "../db/postgres.mjs";
 import { studioHandler } from "../studio-api.mjs";
@@ -9,7 +10,7 @@ const files = new Map([
 ]);
 
 // Opt in per deployment. Do not derive the trusted origin from request headers.
-export function cloudStudio(env, connect = neonStore) {
+export function cloudStudio(env, connect = neonStore, storage = privateBlobs) {
   const disabled = () =>
     new Response(null, {
       status: 404,
@@ -29,6 +30,7 @@ export function cloudStudio(env, connect = neonStore) {
     Buffer.from(env.GALPI_ADMIN_KEY),
     connect(env.DATABASE_URL),
     true,
+    storage(env.BLOB_READ_WRITE_TOKEN),
   );
   return async (req) => {
     const url = new URL(req.url);

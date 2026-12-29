@@ -37,10 +37,12 @@ export function exportSite(output, origin, content) {
   function page(url) {
     const { status, body, kind } = render("GET", origin, url, () => volume);
     if (status !== 200) throw new Error(url + " failed: " + status);
-    // The local gateway uses directory-style PNG URLs. Static files have no trailing slash.
+    // The local gateway uses directory-style image URLs. Static files have no trailing slash.
     const data =
       kind === 0
-        ? body.toString().replaceAll(/(src="\/media\/[^"]+\.png)\/"/g, '$1"')
+        ? body
+            .toString()
+            .replaceAll(/(src="\/media\/[^"]+\.(?:png|jpe?g))\/"/g, '$1"')
         : body;
     save(url, data);
     return data;
@@ -65,7 +67,7 @@ export function exportSite(output, origin, content) {
     save("/record/" + id, data);
     const end = 4 + data.readUInt32LE(0);
     const path = data.toString("utf8", 4, end);
-    if (path.endsWith(".png"))
+    if (/\.(png|jpe?g)$/.test(path))
       save("/media/" + encodeURIComponent(path), data.subarray(end + 4));
   }
   const sitemap = page("/sitemap.xml").toString();

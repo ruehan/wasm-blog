@@ -96,7 +96,7 @@ pub fn mount(data: &[u8]) -> Vec<Post> {
                         Tag::Link { dest_url, .. } => Style::Link(dest_url.into_string()),
                         Tag::Image { dest_url, .. } => resolve(path, &dest_url)
                             .and_then(|p| files.get(p.as_str()))
-                            .and_then(|bytes| Pixmap::decode_png(bytes).ok())
+                            .and_then(|bytes| crate::gallery::article_photo(bytes))
                             .map(Style::Image)
                             .unwrap_or_default(),
                         _ => unreachable!(),

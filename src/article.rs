@@ -102,7 +102,7 @@ pub fn render(path: &str, source: &str) -> String {
                 alt.clear();
             }
             Event::End(TagEnd::Image) => {
-                if let Some(file) = image.take().filter(|f| f.ends_with(".png")) {
+                if let Some(file) = image.take().filter(|f| routes::is_photo(f)) {
                     write!(
                         out,
                         r#"<img loading="lazy" src="/media{}" alt="{}">"#,

@@ -147,9 +147,9 @@ fn rss(pages: &[Page], origin: &str) -> String {
 }
 pub fn response(data: &[u8], path: &str, origin: &str) -> Option<(Vec<u8>, u32)> {
     if let Some(key) = path.strip_prefix("/media") {
-        let (_, bytes) =
-            routes::files(data).find(|(p, _)| p.ends_with(".png") && routes::url(p) == key)?;
-        return Some((bytes.to_vec(), 5));
+        let (file, bytes) =
+            routes::files(data).find(|(p, _)| routes::is_photo(p) && routes::url(p) == key)?;
+        return Some((bytes.to_vec(), if file.ends_with(".png") { 5 } else { 9 }));
     }
     let pages = catalog(data);
     if path == "/sitemap.xml" {

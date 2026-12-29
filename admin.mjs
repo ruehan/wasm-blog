@@ -49,6 +49,7 @@ export function studio(
   origin,
   root = new URL("./.galpi/", import.meta.url),
   store,
+  blobs,
 ) {
   if (origin.hostname !== "127.0.0.1") throw Error("Studio requires loopback");
   mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -68,6 +69,7 @@ export function studio(
     key,
     store ?? sqliteStore(root),
     Boolean(store),
+    store && blobs,
   );
   return async (req, res, path) => {
     if (req.headers.host !== origin.host) return res.writeHead(404).end();
@@ -84,6 +86,10 @@ export function studio(
     for (const [name, value] of response.headers) res.setHeader(name, value);
     if (response.editor) return true;
     res.writeHead(response.status);
-    res.end(Buffer.from(await response.arrayBuffer()));
+    if (response.body)
+      Readable.fromWeb(response.body)
+        .on("error", () => res.destroy())
+        .pipe(res);
+    else res.end();
   };
 }

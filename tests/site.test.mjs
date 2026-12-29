@@ -36,6 +36,8 @@ test("static site preserves public URLs and offline files without exposing Studi
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const content = join(root, "content");
   const output = join(root, "site");
+  mkdirSync(join(content, "images"), { recursive: true });
+  writeFileSync(join(content, "images/photo.jpg"), "jpeg");
   const read = (path) => readFileSync(join(output, path));
   mkdirSync(join(content, "posts"), { recursive: true });
   writeFileSync(join(content, ".secret.md"), "private");
@@ -52,6 +54,7 @@ test("static site preserves public URLs and offline files without exposing Studi
   assert.match(read("read/posts/first/index.html").toString(), /<h1>Hello/);
   assert.ok(read("read/posts/first/index.html").includes('src="/media/a.png"'));
   assert.equal(read("preview/posts/first/card.png")[0], 137);
+  assert.equal(read("media/images/photo.jpg").toString(), "jpeg");
   assert.equal(read("media/a.png").toString(), "image");
   assert.match(read("feed.xml").toString(), /Hello/);
   assert.doesNotMatch(read("sw.js").toString(), /__BUILD__/);

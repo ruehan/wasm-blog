@@ -9,6 +9,7 @@
     "@electric-sql/pglite": "0.3.14"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2"
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/blob": "^3.0.1"
   }
 }

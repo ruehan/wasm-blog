@@ -36,8 +36,8 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
             for row in lines.filter(|s| !s.is_empty() && !s.starts_with("date:")) {
                 let mut parts = row.splitn(3, '|').map(str::trim);
                 let path = parts.next().unwrap();
-                if !path.ends_with(".png") || path.contains("..") || path.starts_with('/') {
-                    return Err("사진은 images/파일.png | 제목 | 설명 형식으로 입력하세요.".into());
+                if !routes::is_photo(path) || path.contains("..") || path.starts_with('/') {
+                    return Err("사진은 PNG 또는 JPEG로, images/파일.jpg | 제목 | 설명 형식으로 입력하세요.".into());
                 }
                 let label = parts.next().unwrap_or(path);
                 let caption = parts.next().unwrap_or_default();

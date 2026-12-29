@@ -5,6 +5,7 @@ export async function mount(host, select, signOut) {
   const surface = host.attachShadow({ mode: "open" });
   const response = await fetch("/studio/surface");
   if (!response.ok) throw Error("스튜디오를 열 수 없습니다.");
+  const blobs = response.headers.get("X-Galpi-Media") === "blob";
   const storage = response.headers.get("X-Galpi-Storage") || "서버";
   surface.innerHTML = await response.text();
   const $ = (selector) => surface.querySelector(selector);
@@ -42,6 +43,7 @@ export async function mount(host, select, signOut) {
   function controls() {
     openDraft.disabled = busy || !library.value;
     library.disabled = busy;
+    $("#browse").disabled = busy;
   }
   library.onchange = controls;
   const drafts = new Map(),
@@ -121,7 +123,9 @@ export async function mount(host, select, signOut) {
     const draft = drafts.get(kind);
     source.value = draft.text;
     slug.value = draft.slug;
-    $("#pick").hidden = kind === "music";
+    $("#pick").hidden = blobs || kind === "music";
+    $("#browse").hidden = !blobs || kind === "music";
+    $("#media").close();
     update(false);
     notice.textContent =
       draft.savedSlug === slug.value && draft.revision
@@ -133,17 +137,27 @@ export async function mount(host, select, signOut) {
   slug.oninput = source.oninput = () => update();
   preview.onclick = (e) => e.preventDefault();
   load();
-  function attach(files) {
+  function attach(files, existing) {
     if (kind === "music") return;
     const key = kind,
       draft = drafts.get(key);
     for (const file of files) {
-      if (file.type !== "image/png" || file.size > 8388608) {
-        status.textContent = "8MB 이하 PNG만 추가할 수 있습니다.";
+      if (
+        !(file.type === "image/png" || (blobs && file.type === "image/jpeg")) ||
+        !file.size ||
+        file.size > (blobs ? 32 : 8) * 1048576
+      ) {
+        status.textContent = blobs
+          ? "32MiB 이하 JPEG 또는 PNG만 추가할 수 있습니다."
+          : "8MB 이하 PNG만 추가할 수 있습니다.";
         continue;
       }
-      const id = crypto.randomUUID() + ".png";
-      const name = file.name.slice(0, -4).replace(/[|\[\]\n\r]/g, " ");
+      const id =
+        existing ??
+        crypto.randomUUID() + (file.type === "image/jpeg" ? ".jpg" : ".png");
+      const name = file.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/[|\[\]\n\r]/g, " ");
       draft.files[id] = file;
       const text =
         key === "gallery"
@@ -156,6 +170,154 @@ export async function mount(host, select, signOut) {
       source.setRangeText(text, pos, pos, "end");
       update();
     }
+  }
+  const media = $("#media"),
+    collection = $("#collection"),
+    display = $("#display"),
+    insert = $("#insert"),
+    detail = $("#detail");
+  if (blobs) $("#pick input").accept = "image/png,image/jpeg";
+  $("#local").onclick = () => {
+    media.close();
+    $("#pick input").click();
+  };
+  $("#dismiss").onclick = () => media.close();
+  let selected,
+    previewFile,
+    previewUrl,
+    pendingPhoto,
+    generation = 0;
+  function releasePhoto() {
+    pendingPhoto?.abort();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = previewFile = pendingPhoto = null;
+  }
+  media.onclose = () => {
+    releasePhoto();
+    generation++;
+    display.replaceChildren();
+    selected = null;
+  };
+  async function listPhotos(before = "") {
+    const version = generation;
+    const entries = await api(
+      before ? "?before=" + before : "",
+      undefined,
+      "media",
+    );
+    if (version !== generation || !media.open) return;
+    if (!entries.length && !before)
+      display.textContent = "저장된 사진이 없습니다.";
+    for (const item of entries) {
+      const button = document.createElement("button");
+      button.textContent = item.label || item.name;
+      const info = document.createElement("small");
+      info.textContent =
+        (item.mime === "image/jpeg" ? "JPEG" : "PNG") +
+        " · " +
+        (item.size / 1048576).toFixed(2) +
+        " MiB";
+      button.append(info);
+      button.onclick = async () => {
+        releasePhoto();
+        collection
+          .querySelector("[aria-pressed=true]")
+          ?.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        insert.disabled = true;
+        selected = item;
+        const image = new Image();
+        image.alt = item.label;
+        image.onload = () => {
+          if (selected === item) {
+            insert.disabled = false;
+            detail.textContent =
+              image.naturalWidth +
+              " × " +
+              image.naturalHeight +
+              " · " +
+              info.textContent;
+          }
+        };
+        image.onerror = () => {
+          if (selected === item)
+            display.textContent = "사진을 불러오지 못했습니다.";
+        };
+        detail.textContent = "불러오는 중…";
+        display.textContent = "";
+        pendingPhoto = new AbortController();
+        try {
+          const file = await original(
+            item.name,
+            item.label,
+            pendingPhoto.signal,
+          );
+          if (selected !== item || !media.open) return;
+          previewFile = file;
+          previewUrl = URL.createObjectURL(file);
+          image.src = previewUrl;
+          display.replaceChildren(image);
+        } catch (error) {
+          if (error.name !== "AbortError" && selected === item)
+            detail.textContent = error.message;
+        }
+      };
+      collection.append(button);
+      if (!selected) button.click();
+    }
+    if (entries.length === 24) {
+      const more = document.createElement("button");
+      more.textContent = "더 보기";
+      more.onclick = () => {
+        more.remove();
+        listPhotos(entries.at(-1).cursor).catch(
+          (e) => (detail.textContent = e.message),
+        );
+      };
+      collection.append(more);
+    }
+  }
+  $("#browse").onclick = () => {
+    generation++;
+    selected = null;
+    insert.disabled = true;
+    collection.replaceChildren();
+    display.textContent = "사진을 불러오는 중…";
+    detail.textContent = "JPEG · PNG / 최대 32MiB";
+    media.showModal();
+    listPhotos().catch((e) => (display.textContent = e.message));
+  };
+  insert.onclick = () => {
+    if (!selected || !previewFile) return;
+    attach([previewFile], selected.name);
+    media.close();
+  };
+  async function original(name, label = name, signal) {
+    const res = await fetch("/studio/media/" + name, { signal });
+    if (!res.ok) throw Error("원본 사진을 불러오지 못했습니다.");
+    const blob = await res.blob();
+    return new File([blob], label, { type: blob.type });
+  }
+  async function upload(name, file) {
+    const metadata = JSON.stringify({
+      name,
+      label: file.name.slice(0, 240),
+      size: file.size,
+    });
+    const options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: metadata,
+    };
+    const result = await api("/prepare", options, "media");
+    if (result.ready) return;
+    const put = await fetch(result.url, {
+      method: "PUT",
+      credentials: "omit",
+      body: file,
+    });
+    if (!put.ok) throw Error("사진 업로드 실패 · 다시 저장하세요.");
+    await api("/finish", options, "media");
   }
   $("#pick input").onchange = (e) => {
     attach(e.target.files);
@@ -225,7 +387,7 @@ export async function mount(host, select, signOut) {
           create: true,
         });
         for (const [id, file] of Object.entries(files)) {
-          if (!/^[a-f0-9-]{36}\.png$/.test(id))
+          if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(id))
             throw Error("사진 이름을 확인하세요.");
           await writeNew(images, id, file);
         }
@@ -239,8 +401,8 @@ export async function mount(host, select, signOut) {
     }
   };
 
-  async function api(path = "", options) {
-    const response = await fetch("/studio/drafts" + path, options);
+  async function api(path = "", options, resource = "drafts") {
+    const response = await fetch("/studio/" + resource + path, options);
     if (response.status === 401) {
       signOut();
       throw Error("다시 로그인하세요.");
@@ -309,14 +471,24 @@ export async function mount(host, select, signOut) {
       const { slug: name, text, files } = structuredClone(draft);
       const revision = draft.savedSlug === name ? draft.revision : 0;
       if (
+        !blobs &&
         Object.values(files).reduce((sum, f) => sum + f.size, 0) >
-        16 * 1024 * 1024
+          16 * 1024 * 1024
       )
         throw Error("첨부 사진 합계는 16MB까지 저장할 수 있습니다.");
       notice.textContent = "서버에 저장 중…";
       const images = {};
-      for (const [id, file] of Object.entries(files))
-        images[id] = await encode(file);
+      for (const [id, file] of Object.entries(files)) {
+        if (blobs) {
+          notice.textContent =
+            "사진 저장 중 · " +
+            (Object.keys(images).length + 1) +
+            " / " +
+            Object.keys(files).length;
+          await upload(id, file);
+          images[id] = true;
+        } else images[id] = await encode(file);
+      }
       const body = JSON.stringify({
         kind: key,
         slug: name,
@@ -358,6 +530,10 @@ export async function mount(host, select, signOut) {
       const d = await api("/" + path);
       const files = {};
       for (const [name, data] of Object.entries(d.files)) {
+        if (data === true) {
+          files[name] = await original(name);
+          continue;
+        }
         const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
         files[name] = new File([bytes], name, { type: "image/png" });
       }
@@ -407,6 +583,7 @@ export async function mount(host, select, signOut) {
       if (command === 2) logout();
     },
     destroy() {
+      releasePhoto();
       db?.close();
       for (const url of urls.values()) URL.revokeObjectURL(url);
     },

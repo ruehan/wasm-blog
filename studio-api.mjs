@@ -1,3 +1,4 @@
+import { maxImage, mediaName } from "./db/media.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 const hour = 3600_000;
@@ -30,7 +31,7 @@ async function body(req, max) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function validate(d) {
+function validate(d, blobs) {
   if (
     !d ||
     !["posts", "music", "gallery"].includes(d.kind) ||
@@ -52,10 +53,12 @@ function validate(d) {
   for (const [name, data] of Object.entries(d.files)) {
     if (
       d.kind === "music" ||
-      !/^[a-f0-9-]{36}\.png$/.test(name) ||
-      !d.text.includes("images/" + name) ||
-      typeof data !== "string"
+      !mediaName.test(name) ||
+      !d.text.includes("images/" + name)
     )
+      reject(400);
+    if (blobs && data === true) continue;
+    if (blobs || typeof data !== "string" || !name.endsWith(".png"))
       reject(400);
     const bytes = Buffer.from(data, "base64");
     total += bytes.length;
@@ -68,7 +71,38 @@ function validate(d) {
   }
 }
 
-export function studioHandler(origin, key, store, postgres) {
+async function upload(store, blobs, details, finish) {
+  const { name, label, size } = details ?? {};
+  if (
+    typeof name !== "string" ||
+    !mediaName.test(name) ||
+    typeof label !== "string" ||
+    label.length > 240 ||
+    label.includes("\0") ||
+    !Number.isSafeInteger(size) ||
+    size < 1
+  )
+    reject(400);
+  if (size > maxImage) reject(413);
+  const mime = name.endsWith(".jpg") ? "image/jpeg" : "image/png";
+  const existing = await store.media(name);
+  if (existing) {
+    if (existing.size !== size || existing.mime !== mime) reject(409);
+    return { ready: true };
+  }
+  const path = "studio/" + name;
+  const info = await blobs.info(path);
+  if (!info) {
+    if (finish) reject(409);
+    return { url: await blobs.prepare(path, mime, size) };
+  }
+  if (info.size !== size || info.contentType !== mime || info.pathname !== path)
+    reject(400);
+  await store.register(name, label, size, mime);
+  return { ready: true };
+}
+
+export function studioHandler(origin, key, store, postgres, blobs) {
   const secure = origin.protocol === "https:";
   const cookie = secure ? "__Secure-galpi_admin" : "galpi_admin_" + origin.port;
   const hash = (id) =>
@@ -83,7 +117,7 @@ export function studioHandler(origin, key, store, postgres) {
       "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy":
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob:",
+        "default-src 'self'; connect-src 'self' https://vercel.com/api/blob/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob:",
     });
     const send = (status, value) => Response.json(value, { status, headers });
     const redirect = (location) => {
@@ -134,9 +168,15 @@ export function studioHandler(origin, key, store, postgres) {
           return redirect("/studio/");
         }
         if (!id) reject(401);
-        if (path !== "/studio/drafts") reject(404);
+        const mediaRequest =
+          blobs &&
+          ["/studio/media/prepare", "/studio/media/finish"].includes(path);
+        if (!mediaRequest && path !== "/studio/drafts") reject(404);
         if (req.headers.get("content-type") !== "application/json") reject(415);
-        const raw = await body(req, postgres ? 4000000 : 24 * 1024 * 1024);
+        const raw = await body(
+          req,
+          mediaRequest ? 2048 : postgres ? 4000000 : 24 * 1024 * 1024,
+        );
         if (!((await store.expires(id)) > Date.now())) reject(401);
         let d;
         try {
@@ -144,7 +184,12 @@ export function studioHandler(origin, key, store, postgres) {
         } catch {
           reject(400);
         }
-        validate(d);
+        if (mediaRequest)
+          return send(
+            200,
+            await upload(store, blobs, d, path.endsWith("/finish")),
+          );
+        validate(d, blobs);
         const saved = await store.save(d);
         if (!saved) reject(409);
         return send(200, { kind: d.kind, slug: d.slug, ...saved });
@@ -167,6 +212,21 @@ export function studioHandler(origin, key, store, postgres) {
         });
       }
       if (!active) reject(401);
+      if (blobs && path === "/studio/media") {
+        const before = url.searchParams.get("before");
+        if (before !== null && !/^[0-9]{1,18}$/.test(before)) reject(400);
+        return send(200, await store.mediaList(before));
+      }
+      if (blobs && path.startsWith("/studio/media/")) {
+        const name = path.slice("/studio/media/".length);
+        if (!mediaName.test(name)) reject(404);
+        const item = await store.media(name);
+        if (!item) reject(404);
+        const stream = await blobs.read("studio/" + name);
+        if (!stream) reject(404);
+        headers.set("Content-Type", item.mime);
+        return new Response(stream, { headers });
+      }
       if (path === "/studio/drafts") return send(200, await store.list());
       const match =
         /^\/studio\/drafts\/(posts|music|gallery)\/([a-z0-9-]{1,72})$/.exec(
@@ -179,6 +239,7 @@ export function studioHandler(origin, key, store, postgres) {
       }
       if (!["/studio/", "/studio/editor.js", "/studio/surface"].includes(path))
         reject(404);
+      if (blobs) headers.set("X-Galpi-Media", "blob");
       headers.set("X-Galpi-Storage", postgres ? "Neon" : "SQLite");
       return { editor: true, headers };
     } catch (error) {

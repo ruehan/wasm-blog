@@ -15,6 +15,7 @@ export const mime = [
   "application/xml; charset=utf-8",
   "application/manifest+json",
   "image/svg+xml",
+  "image/jpeg",
 ];
 // Copy only public files. No request path ever reaches the filesystem.
 export function snapshot(index, root = new URL("./content/", import.meta.url)) {
@@ -35,6 +36,7 @@ export function snapshot(index, root = new URL("./content/", import.meta.url)) {
         (path === "profile.json" ||
           /^music\/[^/]+\.json$/.test(path) ||
           /\.(md|png)$/.test(path) ||
+          /^images\/.+\.jpe?g$/.test(path) ||
           /^gallery\/.+\.(txt|jpe?g|png)$/i.test(path))
       ) {
         append(Buffer.from(path));

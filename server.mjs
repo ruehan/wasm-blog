@@ -23,6 +23,11 @@ const admin =
               process.env.DATABASE_URL,
             )
           : undefined,
+        process.env.BLOB_READ_WRITE_TOKEN
+          ? (await import("./db/media.mjs")).privateBlobs(
+              process.env.BLOB_READ_WRITE_TOKEN,
+            )
+          : null,
       )
     : null;
 createServer(async (req, res) => {

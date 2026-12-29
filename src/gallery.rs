@@ -64,6 +64,9 @@ impl Photo {
         self.decoded.get_or_init(|| decode(&self.bytes)).as_ref()
     }
 }
+pub(super) fn article_photo(bytes: &[u8]) -> Option<Pixmap> {
+    decode(bytes).map(|picture| picture.image)
+}
 fn decode(bytes: &[u8]) -> Option<Picture> {
     let reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()

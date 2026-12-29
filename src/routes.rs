@@ -12,6 +12,9 @@ pub fn files(mut data: &[u8]) -> impl Iterator<Item = (&str, &[u8])> {
         ))
     })
 }
+pub fn is_photo(name: &str) -> bool {
+    name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".jpeg")
+}
 pub fn address(name: &str) -> Option<String> {
     Some(url(name.strip_suffix(".md")?))
 }
