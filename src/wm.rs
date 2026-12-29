@@ -11,7 +11,8 @@ pub const PROFILE: usize = 7;
 pub const PROJECTS: usize = 8;
 pub const TIMELINE: usize = 9;
 pub const STUDIO: usize = 10;
-pub const N: usize = STUDIO + 1;
+pub const GARAGE: usize = 11;
+pub const N: usize = GARAGE + 1;
 pub const APPS: [&str; N] = [
     "파일",
     "개발 노트",
@@ -24,6 +25,7 @@ pub const APPS: [&str; N] = [
     "포트폴리오",
     "타임라인",
     "스튜디오",
+    "개러지",
 ];
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -330,6 +332,7 @@ impl Manager {
                     800.,
                     1000.,
                     1100.,
+                    1160.,
                 ][i]
                     .min(desk.w);
                 let height = [
@@ -344,6 +347,7 @@ impl Manager {
                     720.,
                     702.,
                     740.,
+                    760.,
                 ][i]
                     .min(desk.h);
 

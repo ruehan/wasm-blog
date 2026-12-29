@@ -8,6 +8,7 @@ const KEY: &str = "galpi:themes:v1";
 const SLOTS: [&str; 3] = ["테마 1", "테마 2", "테마 3"];
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Finish {
+    #[serde(deserialize_with = "dock_order")]
     pub order: [usize; STUDIO],
     tint: usize,
     blur: usize,
@@ -15,17 +16,23 @@ pub(super) struct Finish {
 impl Default for Finish {
     fn default() -> Self {
         Self {
-            order: std::array::from_fn(|i| i),
+            order: std::array::from_fn(|i| if i == TIMELINE { GARAGE } else { i }),
             tint: 1,
             blur: 1,
         }
     }
 }
-impl Finish {
-    // Keep the stored ten-app permutation compatible with existing sessions and themes.
-    fn dock_indices(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.order.len()).filter(|&i| self.order[i] != TIMELINE)
+// Timeline used to occupy a hidden slot. Preserve the relative order of
+// visible apps when migrating a saved desktop or a named theme.
+fn dock_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<[usize; STUDIO], D::Error> {
+    let mut ids = <[usize; STUDIO]>::deserialize(d)?;
+    if let Some(i) = ids.iter().position(|&id| id == TIMELINE) {
+        ids[i] = GARAGE;
+        ids[i..].rotate_left(1);
     }
+    Ok(ids)
+}
+impl Finish {
     pub fn valid(&self) -> bool {
         let mut ids = self.order;
         ids.sort_unstable();
@@ -99,8 +106,8 @@ impl Desktop {
     pub(super) fn dock_order(&self) -> [Op; DOCK.len()] {
         let finish = &self.personal.finish;
         let mut order = DOCK;
-        for (slot, i) in order[1..].iter_mut().zip(finish.dock_indices()) {
-            *slot = Op::Dock(finish.order[i]);
+        for (slot, id) in order[1..].iter_mut().zip(finish.order) {
+            *slot = Op::Dock(id);
         }
         order
     }
@@ -407,16 +414,15 @@ impl Desktop {
         let labels = dy > 64. && dx > 51.;
         let size = (dy - if labels { 28. } else { 5. }).min(dx - 8.).min(46.);
         let finish = self.personal.finish.clone();
-        for (slot, i) in finish.dock_indices().enumerate() {
-            let id = finish.order[i];
+        for (slot, id) in finish.order.into_iter().enumerate() {
             let b = r(
                 a.x + (slot % cols) as f32 * dx,
                 y + head + (slot / cols) as f32 * dy,
                 dx - 4.,
                 dy - 2.,
             );
-            let op = Op::Personal(Swap(i));
-            let active = self.personal.swap == Some(i) || self.hot(op);
+            let op = Op::Personal(Swap(slot));
+            let active = self.personal.swap == Some(slot) || self.hot(op);
             self.canvas.alpha(
                 b,
                 11.,
@@ -442,6 +448,9 @@ impl Desktop {
                         "음악",
                         "프로필",
                         "프로젝트",
+                        "타임라인",
+                        "스튜디오",
+                        "개러지",
                     ][id],
                     11.,
                     t.ink,
@@ -528,15 +537,17 @@ mod tests {
     #[test]
     fn legacy_timeline_position_is_skipped_without_reordering_other_apps() {
         let mut os = Desktop::new("/", &[], false);
-        os.personal.finish.order.swap(0, TIMELINE);
+        os.personal.finish =
+            serde_json::from_str(r#"{"order":[9,1,2,3,4,5,6,7,8,0],"tint":1,"blur":1}"#).unwrap();
         assert!(os.personal.finish.valid());
         assert_eq!(os.dock_slot(TIMELINE), 0);
         assert_eq!(os.dock_slot(READER), 1);
         assert_eq!(os.dock_slot(FILES), 9);
-        os.personal_action(Swap(1));
+        assert_eq!(os.dock_slot(GARAGE), 10);
+        os.personal_action(Swap(0));
         os.personal_action(Swap(9));
-        assert_eq!(os.dock_slot(FILES), 1);
-        assert_eq!(os.dock_slot(READER), 9);
+        assert_eq!(os.dock_slot(GARAGE), 1);
+        assert_eq!(os.dock_slot(READER), 10);
         assert_eq!(os.dock_slot(TERM), 2);
     }
     #[test]

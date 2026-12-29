@@ -4,7 +4,7 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     for name in [
         "files", "reader", "terminal", "monitor", "settings", "gallery", "music", "profile",
-        "projects", "timeline", "studio",
+        "projects", "timeline", "studio", "garage",
     ] {
         let result = Command::new(env::var_os("RUSTC").unwrap())
             .args([

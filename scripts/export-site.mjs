@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { render, snapshot } from "../gateway.mjs";
@@ -57,6 +57,10 @@ export function exportSite(output, origin, content, live = false) {
     "/manifest.webmanifest",
   ])
     page(path);
+  page("/garage/");
+  cpSync(new URL("../dist/motors", import.meta.url), join(output, "motors"), {
+    recursive: true,
+  });
   if (live) {
     for (const path of [
       "/",

@@ -2,7 +2,8 @@
 #[path = "../apps/abi.rs"]
 pub mod abi;
 use crate::wm::{
-    FILES, GALLERY, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, STUDIO, TERM, TIMELINE,
+    FILES, GALLERY, GARAGE, MONITOR, MUSIC, N, PREFS, PROFILE, PROJECTS, READER, STUDIO, TERM,
+    TIMELINE,
 };
 use crate::{
     diagnostics::{Journal, Kind},
@@ -36,6 +37,7 @@ const QUANTUM: u64 = 20000;
 pub enum Effect {
     Studio(i32, i32),
     StudioCommand(i32),
+    Garage(i32, i32),
     Timeline(usize),
     Open(usize),
     Resource(usize, usize),
@@ -69,6 +71,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
         (MUSIC, VIEW) if a >= -1 => Effect::Mix(usize::try_from(a).ok()),
         (PROFILE, VIEW) if (0..3).contains(&a) => Effect::Profile(a as usize),
         (TIMELINE, VIEW) if (0..5).contains(&a) => Effect::Timeline(a as usize),
+        (GARAGE, VIEW) if a >= 0 && b >= -1 => Effect::Garage(a, b),
         (PROJECTS, VIEW) if a >= -1 => Effect::Project(usize::try_from(a).ok()),
         (STUDIO, VIEW) if (0..3).contains(&a) && (0..3).contains(&b) => Effect::Studio(a, b),
         (STUDIO, COMMAND) if (1..=2).contains(&a) => Effect::StudioCommand(a),
@@ -138,6 +141,7 @@ impl Kernel {
             include_bytes!(concat!(env!("OUT_DIR"), "/projects.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/timeline.wasm")),
             include_bytes!(concat!(env!("OUT_DIR"), "/studio.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/garage.wasm")),
         ]
         .map(|bytes| Module::new(&engine, bytes).expect("invalid bundled executable"));
         Self {

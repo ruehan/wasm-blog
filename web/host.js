@@ -292,6 +292,7 @@ function draw(now) {
     present();
     controls();
     updateEditor();
+    updateGarage();
     if (!os.pending() && !document.hidden) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveSession, 600);
@@ -742,4 +743,54 @@ if (location.protocol === "https:" || location.hostname === "127.0.0.1") {
   window.addEventListener("pageshow",syncStudio);
   window.addEventListener("focus",syncStudio);
   syncStudio();
+}
+
+// The guest owns selection, view and process lifetime. Attach the GPU viewport
+// only after the OS has actually revealed its window.
+let garage;
+function updateGarage() {
+  const [x,y,w,h,pid,car,frame]=os.garage_surface();
+  if (garage && (x===undefined || (pid && garage.pid!==pid))) {
+    garage.adapter?.destroy();
+    garage.host.remove();
+    garage=null;
+  }
+  if (y===undefined) {
+    if(garage) {
+      garage.host.hidden=true;
+      garage.adapter?.suspend();
+    }
+    return;
+  }
+  if (!garage) {
+    const host=document.createElement("section");
+    host.setAttribute("aria-label","개러지 뷰어");
+    const item=garage={host,pid};
+    const send=(choose,index)=>{
+      if(item!==garage)return;
+      os.garage_event(choose,index);
+      wake();
+    };
+    host.onpointerdown=()=>send(false,-2);
+    host.onfocusin=host.onpointerdown;
+    document.body.append(host);
+    import("/motors/viewer.js").then(({mount})=>{
+      if(item!==garage)return;
+      item.adapter=mount(host,send);
+      item.adapter.render(...item.view);
+    }).catch(()=>{
+      if(item!==garage)return;
+      const link=document.createElement("a");
+      link.href="/garage/";
+      link.textContent="개러지 다시 열기";
+      (host.shadowRoot||host).replaceChildren(link);
+    });
+  }
+  const box=root.getBoundingClientRect();
+  const sx=box.width*display.ratio/display.width, sy=box.height*display.ratio/display.height;
+  garage.host.hidden=false;
+  Object.assign(garage.host.style,{position:"fixed",left:x*sx+"px",top:y*sy+"px",
+    width:w*sx+"px",height:h*sy+"px",filter:canvas.style.filter});
+  garage.view=[car,frame];
+  garage.adapter?.render(car,frame);
 }

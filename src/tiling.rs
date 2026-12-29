@@ -41,7 +41,7 @@ impl Plan {
                     FILES => 250.,
                     READER => 360.,
                     PROFILE | PROJECTS | STUDIO => 320.,
-                    TIMELINE => 300.,
+                    TIMELINE | GARAGE => 300.,
                     _ => 340.,
                 },
                 min_height(*id),

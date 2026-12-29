@@ -24,6 +24,7 @@ impl Canvas {
         let (top, base) = match kind {
             0 => (0xffca58, 0xee8427),
             1 => (0x61c6ff, 0x3059ce),
+            GARAGE => (0x75a5bf, 0x152940),
             STUDIO => (0x40c7bc, 0x126694),
             2 => (0x384b68, 0x0e192f),
             3 => (0x3ddbbb, 0x007b88),
@@ -38,7 +39,7 @@ impl Canvas {
             14 => (0x39c6bd, 0x2159ae),
             9 => (0xfa8999, 0xc43a68),
             17 => (0xaf91ff, 0x5944cd),
-            11 => (0xff927b, 0xd93461),
+            18 => (0xff927b, 0xd93461),
             _ => (0xffffff, 0xe4effa),
         };
         let a = rect(-20., -20., 40., 40.);
@@ -52,6 +53,19 @@ impl Canvas {
                 self.panel(rect(-10., -5., 20., 10.), 1.4 * u, 0xe7ad54);
                 self.panel(rect(-10., -4., 20., 10.), 1.4 * u, WHITE);
                 self.enamel(rect(-13., -2., 26., 13.), 2.8 * u, 0xfffbd8, 0xffce64);
+            }
+            GARAGE => {
+                self.line(
+                    &[pt(-12., 1.), pt(-7., -7.), pt(7., -7.), pt(12., 1.)],
+                    2.6 * u,
+                    WHITE,
+                );
+                self.enamel(rect(-14., -1., 28., 10.), 3. * u, WHITE, 0xbce7fb);
+                for dx in [-11., 7.] {
+                    self.panel(rect(dx, 7., 4., 4.), u, 0x9cbbd5);
+                    self.panel(rect(dx - 0.5, 1., 5., 2.5), u, 0x126399);
+                }
+                self.panel(rect(-5., 4., 10., 2.), u, 0x163958);
             }
             STUDIO => {
                 self.enamel(rect(-12., -12., 20., 24.), 3. * u, WHITE, 0xc8f2ef);
@@ -165,7 +179,7 @@ impl Canvas {
                 self.alpha(rect(-10., -9., 16., 18.), 2.5 * u, WHITE, 70);
                 ribbon(self, x + 1.5 * u, y - u, 23. * u, WHITE);
             }
-            11 => {
+            18 => {
                 self.panel(rect(-11., -11., 22., 23.), 3. * u, 0xffcdca);
                 self.panel(rect(-11., -8., 22., 17.), 2.5 * u, WHITE);
                 self.panel(rect(-8., -8., 1.3, 17.), 0., 0xffcdca);

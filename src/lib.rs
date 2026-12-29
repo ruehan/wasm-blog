@@ -5,6 +5,7 @@ mod diagnostics;
 mod draft;
 mod explorer;
 mod gallery;
+mod garage;
 mod hints;
 mod lock;
 mod mix;
@@ -151,6 +152,7 @@ pub struct Desktop {
     welcome: bool,
     studio_active: bool,
     editor: studio::Editor,
+    garage: (i32, i32),
     dirty: bool,
     animating: bool,
     pressed: Option<Op>,
@@ -249,6 +251,7 @@ impl Desktop {
             boot: true,
             welcome: false,
             studio_active: false,
+            garage: (0, -1),
             editor: Default::default(),
             dirty: true,
             animating: false,
@@ -269,6 +272,8 @@ impl Desktop {
         }
         if let Some(op) = desktop.share.find(path) {
             desktop.open_content(op);
+        } else if path == "/garage/" {
+            desktop.launch(GARAGE);
         } else if path == "/timeline/" {
             desktop.launch(TIMELINE);
         } else if path == "/projects/" {
@@ -1197,6 +1202,9 @@ impl Desktop {
         }
     }
     pub fn address(&self) -> String {
+        if self.wm.front == GARAGE && self.wm.visible(GARAGE) {
+            return "/garage/".into();
+        }
         if self.wm.front == STUDIO && self.wm.visible(STUDIO) && self.studio_active {
             return "/studio/".into();
         }
@@ -1238,6 +1246,15 @@ impl Desktop {
             return;
         }
 
+        if path == "/garage/" {
+            self.menu = 0;
+            self.launch(GARAGE);
+            self.invalidate();
+            return;
+        }
+        if self.wm.front == GARAGE {
+            self.wm.hide(GARAGE, false);
+        }
         if path == "/studio/" && self.studio_active {
             self.open_studio();
             return;
@@ -1434,6 +1451,7 @@ impl Desktop {
                     self.editor.kind = kind;
                     self.editor.mode = mode;
                 }
+                Effect::Garage(car, frame) => self.garage = (car, frame),
                 Effect::StudioCommand(action) => self.editor.command = action,
                 Effect::Command(id) => self.command(id),
                 Effect::Restart(app) => {

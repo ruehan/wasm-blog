@@ -61,9 +61,8 @@ pub extern "C" fn handle(n: usize) -> u32 {
             "/favicon.ico" => return (204, &[][..], 0),
             "/volume" if method == "HEAD" => (&[], 0),
             "/volume" => (&[], 3),
-            "/" | "/dev/" | "/gallery/" | "/music/" | "/profile/" | "/projects/" | "/timeline/" => {
-                (include_bytes!("../web/index.html"), 0)
-            }
+            "/garage/" | "/" | "/dev/" | "/gallery/" | "/music/" | "/profile/" | "/projects/"
+            | "/timeline/" => (include_bytes!("../web/index.html"), 0),
             p if p.ends_with('/')
                 || matches!(p, "/feed.xml" | "/sitemap.xml")
                 || p.starts_with("/preview/") =>

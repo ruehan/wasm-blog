@@ -1,0 +1,128 @@
+import { build } from "esbuild";
+import sharp from "sharp";
+import {
+  readdir,
+  readFile,
+  writeFile,
+  copyFile,
+  mkdir,
+  rm,
+  lstat,
+} from "node:fs/promises";
+import { extname } from "node:path";
+
+const out = "dist/motors";
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+await build({
+  entryPoints: ["web/garage.js"],
+  outfile: out + "/viewer.js",
+  bundle: true,
+  minify: true,
+  format: "esm",
+  loader: { ".css": "text" },
+  legalComments: "inline",
+});
+for (const file of ["draco_decoder.wasm", "draco_wasm_wrapper.js"])
+  await copyFile(
+    "node_modules/three/examples/jsm/libs/draco/gltf/" + file,
+    out + "/" + file,
+  );
+const threeLicense = await readFile("node_modules/three/LICENSE", "utf8");
+const meshoptLicense = threeLicense.replace(
+  /Copyright [^\n]+/,
+  "Copyright (C) 2016-2024, by Arseny Kapoulkine",
+);
+const apacheLicense = await readFile("node_modules/sharp/LICENSE", "utf8");
+await writeFile(
+  out + "/licenses.txt",
+  [
+    threeLicense,
+    meshoptLicense,
+    "Draco decoder · Copyright The Draco Authors",
+    apacheLicense,
+  ].join("\n\n"),
+);
+const ids = (await readdir("garage", { withFileTypes: true }))
+  .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+  .map((d) => d.name)
+  .sort();
+const cars = [];
+for (const id of ids) {
+  if (id === "demo" && ids.length > 1) continue;
+  if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid garage directory " + id);
+  const dir = "garage/" + id + "/",
+    target = out + "/" + id + "/";
+  const {
+    name,
+    description = "",
+    model,
+    photos,
+  } = JSON.parse(await readFile(dir + "car.json", "utf8"));
+  if (
+    !name ||
+    !Array.isArray(photos) ||
+    !photos.length ||
+    !/[.](glb|gltf)$/i.test(model)
+  )
+    throw Error("Expected a model and renders in " + dir);
+  await mkdir(target);
+  const files = new Set();
+  async function asset(file) {
+    if (
+      typeof file !== "string" ||
+      !file
+        .split("/")
+        .every((part) =>
+          /^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_ .-]*$/u.test(part),
+        ) ||
+      !/[.](glb|gltf|bin|png|jpe?g|webp|avif)$/i.test(file)
+    )
+      throw Error("Invalid model asset " + file);
+    let path = dir;
+    for (const part of file.split("/")) {
+      path += part;
+      if ((await lstat(path)).isSymbolicLink())
+        throw Error("Unexpected symlink " + path);
+      path += "/";
+    }
+    await mkdir(target + file.slice(0, file.lastIndexOf("/") + 1), {
+      recursive: true,
+    });
+    await copyFile(dir + file, target + file);
+    files.add(file);
+  }
+  await asset(model);
+  if (extname(model).toLowerCase() === ".gltf") {
+    const { buffers = [], images = [] } = JSON.parse(
+      await readFile(dir + model, "utf8"),
+    );
+    for (const { uri } of [...buffers, ...images])
+      if (uri && !uri.startsWith("data:"))
+        await asset(
+          model.slice(0, model.lastIndexOf("/") + 1) + decodeURIComponent(uri),
+        );
+  }
+  const renders = [];
+  for (const [i, file] of photos.entries()) {
+    if (!/[.](png|jpe?g|webp|avif)$/i.test(file))
+      throw Error("Invalid render " + file);
+    await asset(file);
+    const thumb = "/motors/" + id + "/_preview" + i + ".webp";
+    await sharp(dir + file)
+      .rotate()
+      .resize(360, 210, { fit: "cover" })
+      .webp({ quality: 85 })
+      .toFile("dist" + thumb);
+    renders.push({ src: "/motors/" + id + "/" + file, thumb });
+  }
+  cars.push({
+    name,
+    description,
+    model: "/motors/" + id + "/" + model,
+    photos: renders,
+    demo: id === "demo",
+    files: [...files].map((file) => "/motors/" + id + "/" + file),
+  });
+}
+await writeFile(out + "/catalog.json", JSON.stringify(cars));

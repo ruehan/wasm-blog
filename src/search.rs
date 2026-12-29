@@ -187,6 +187,7 @@ impl Desktop {
             "Projects · 프로젝트 모음",
             "Timeline · 최신 활동",
             "Studio · 비공개 초안 작성",
+            "Garage · 자동차 차량 3D 모델 렌더링",
         ];
         for (i, name) in APPS.iter().enumerate() {
             if i == STUDIO && !self.studio_active {

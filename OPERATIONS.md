@@ -13,11 +13,29 @@ Rust stable 1.88 이상과 Node.js 20 이상에서 아래 명령으로 로컬 �
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install --locked wasm-bindgen-cli --version 0.2.105
+npm ci
 ./build.sh
 node server.mjs
 ```
 
 [홈](http://127.0.0.1:4173/)을 연다. 포트를 바꾸려면 `node server.mjs 8080`처럼 지정한다. 서버 모듈에 브라우저 파일이 포함되므로 코드 변경 후에는 빌드와 서버 시작을 다시 한다.
+
+## 개러지에 차량 추가
+
+독의 자동차 아이콘이나 `/garage/`에서 연다. **내 파일 열기**로 차량 한 대의 GLB 또는 glTF와 렌더 사진을 함께 선택한다. glTF는 이름이 겹치지 않는 텍스처와 .bin 파일도 함께 선택한다. 미리보기는 현재 창에서만 유지되며 서버로 전송되지 않는다. 다른 차를 추가한 뒤 상단의 차 이름을 누르면 차량을 바꿀 수 있다.
+
+공개할 때는 차량별로 `garage/<영문 소문자와 숫자, 하이픈으로 된 ID>/` 아래에 파일과 `car.json`을 함께 넣고 빌드·배포한다. 스튜디오의 글과 별도로 관리한다. 모델 파일과 렌더 원본이 그대로 공개되므로 비공개 자료나 위치 정보가 포함된 파일은 넣지 않는다.
+
+```json
+{
+  "name": "Sprint 11",
+  "description": "오픈 휠 레이서",
+  "model": "sprint.glb",
+  "photos": ["front.jpg", "side.jpg", "detail.webp"]
+}
+```
+
+첫 번째 사진이 차량 선택 화면의 표지가 된다. glTF의 외부 참조는 같은 차량 폴더 아래 상대 경로로 둔다. 렌더 사진에는 JPEG, PNG, WebP, AVIF를 사용한다. 데모는 다른 차량 폴더가 생기면 공개 빌드에서 빠진다.
 
 ## 첫 콘텐츠 등록
 

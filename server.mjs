@@ -1,3 +1,5 @@
+import { createReadStream } from "node:fs";
+import { extname } from "node:path";
 import { Readable } from "node:stream";
 import { createServer } from "node:http";
 import { mime, render, snapshot } from "./gateway.mjs";
@@ -31,6 +33,49 @@ const admin =
     : null;
 createServer(async (req, res) => {
   const path = req.url.split("?")[0];
+  if (path.startsWith("/motors/") && ["GET", "HEAD"].includes(req.method)) {
+    let file;
+    try {
+      file = decodeURIComponent(path.slice(8));
+    } catch {}
+    const types = {
+      ".js": "text/javascript",
+      ".txt": "text/plain",
+      ".wasm": "application/wasm",
+      ".json": "application/json",
+      ".glb": "model/gltf-binary",
+      ".gltf": "model/gltf+json",
+      ".bin": "application/octet-stream",
+      ".webp": "image/webp",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".avif": "image/avif",
+    };
+    const type = file && types[extname(file).toLowerCase()];
+    if (
+      !type ||
+      !file
+        .split("/")
+        .every((part) => /^[\p{L}\p{N}_-][\p{L}\p{N}\p{M}_ .-]*$/u.test(part))
+    ) {
+      res.writeHead(404).end();
+      return;
+    }
+    const stream = createReadStream(
+      new URL("./dist/motors/" + file, import.meta.url),
+    );
+    stream
+      .on("error", () => res.writeHead(404).end())
+      .on("open", () => {
+        res.writeHead(200, {
+          "Content-Type": type,
+          "Cache-Control": "no-cache",
+        });
+        stream.pipe(res);
+      });
+    return;
+  }
   if (live?.livePath(path)) {
     const response = await serve(path, req.method);
     res.writeHead(response.status, Object.fromEntries(response.headers));

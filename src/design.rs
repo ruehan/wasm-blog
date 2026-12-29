@@ -74,7 +74,7 @@ impl Theme {
 }
 
 use crate::wm::{Op, PROJECTS};
-pub const DOCK: [Op; crate::wm::STUDIO] = [
+pub const DOCK: [Op; crate::wm::STUDIO + 1] = [
     Op::Menu(5),
     Op::Dock(0),
     Op::Dock(1),
@@ -85,6 +85,7 @@ pub const DOCK: [Op; crate::wm::STUDIO] = [
     Op::Dock(6),
     Op::Dock(7),
     Op::Dock(PROJECTS),
+    Op::Dock(crate::wm::GARAGE),
 ];
 pub fn dock_step(w: f32) -> f32 {
     (w / (DOCK.len() as f32 + dock_extras(w) + 0.7)).min((w / 29.).clamp(51., 64.))

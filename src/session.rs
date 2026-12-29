@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn expands_previous_desktop_without_losing_open_apps() {
-        for count in [STUDIO, TIMELINE] {
+        for count in [GARAGE, STUDIO, TIMELINE] {
             let mut old = desktop(&[]);
             old.launch(TERM);
             old.accent = 2;

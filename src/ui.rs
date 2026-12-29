@@ -394,6 +394,7 @@ impl Desktop {
                     "포트폴리오 닫기",
                     "타임라인 닫기",
                     "스튜디오 닫기",
+                    "개러지 닫기",
                 ],
             ),
             (
@@ -410,6 +411,7 @@ impl Desktop {
                     "포트폴리오 최대화",
                     "타임라인 최대화",
                     "스튜디오 최대화",
+                    "개러지 최대화",
                 ],
             ),
             (
@@ -426,6 +428,7 @@ impl Desktop {
                     "포트폴리오 최소화",
                     "타임라인 최소화",
                     "스튜디오 최소화",
+                    "개러지 최소화",
                 ],
             ),
         ]
@@ -504,6 +507,7 @@ impl Desktop {
                 PROFILE => self.profile_window(a, t),
                 TIMELINE => self.timeline_window(frame, t),
                 STUDIO => self.studio_window(frame, t),
+                GARAGE => {}
                 PROJECTS => self.projects_window(a, t),
                 MONITOR => self.monitor_window(frame, t),
                 _ => self.settings_window(frame, t),

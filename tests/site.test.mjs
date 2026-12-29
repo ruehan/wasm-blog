@@ -50,6 +50,20 @@ test("static site preserves public URLs and offline files without exposing Studi
   const live = join(root, "live");
   exportSite(live, "https://example.org", pathToFileURL(content + "/"), true);
   assert.ok(existsSync(join(live, "index.html")));
+  for (const dir of [output, live]) {
+    assert.ok(existsSync(join(dir, "garage/index.html")));
+    assert.ok(existsSync(join(dir, "motors/viewer.js")));
+    const models = JSON.parse(readFileSync(join(dir, "motors/catalog.json")));
+    assert.ok(models.length);
+    for (const car of models) {
+      assert.ok(car.photos.length);
+      assert.ok(existsSync(join(dir, car.model)));
+      for (const { src, thumb } of car.photos) {
+        assert.ok(existsSync(join(dir, src)));
+        assert.ok(existsSync(join(dir, thumb)));
+      }
+    }
+  }
   for (const path of [
     "volume",
     "volume-index",

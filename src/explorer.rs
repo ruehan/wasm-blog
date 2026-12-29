@@ -531,7 +531,7 @@ impl Desktop {
                 (Place::Dir(home), "홈 폴더", FILES),
                 (Place::All, "모든 파일", READER),
                 (Place::Recent, "최근 항목", 9),
-                (Place::Stars, "즐겨찾기", 11),
+                (Place::Stars, "즐겨찾기", 18),
             ]
             .into_iter()
             .enumerate()
