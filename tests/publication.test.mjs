@@ -129,7 +129,19 @@ test("publish, revise and withdraw without rebuilding or disclosing originals", 
   const album = {
     ...draft,
     kind: "gallery",
-    text: "Trip\nDescription\nimages/" + name + " | View | Beach",
+    text:
+      "Trip\nDescription\nimages/" +
+      name +
+      " | View | Beach\nplace: " +
+      JSON.stringify({
+        file: "images/" + name,
+        mode: "city",
+        lat: 37.566,
+        lng: 126.9784,
+        label: "Seoul",
+        country: "KR",
+        taken: "",
+      }),
     files: { [name]: true },
   };
   await store.save(album);
@@ -141,6 +153,7 @@ test("publish, revise and withdraw without rebuilding or disclosing originals", 
   assert.equal(info.exif, undefined);
   assert.equal(info.width, 60);
   assert.match(await text("/gallery/first/"), /Trip/);
+  assert.match(await text("/volume"), /"label":"Seoul"/);
   const index = await (await serve("/volume-index")).json();
   const parts = [];
   for (const [hash, size] of index) {

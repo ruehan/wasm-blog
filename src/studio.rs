@@ -169,6 +169,26 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn gallery_places_reject_invalid_or_unattached_metadata() {
+        let trip = r#"Trip
+Winter
+images/a.jpg | Photo | Notes
+place: {"file":"images/a.jpg","mode":"exact","label":"Busan","lat":35.18,"lng":129.07,"country":"KR","taken":"2024-02-29T20:17"}"#;
+        let preview = |text: &str| draft_preview("gallery", "trip", text);
+        assert!(!preview(trip).unwrap().contains("35.18"));
+        for (before, after) in [
+            ("35.18", "91.0"),
+            ("exact", "private"),
+            ("2024", "2025"),
+            ("a.jpg |", "b.jpg |"),
+            ("20:17", "25:17"),
+        ] {
+            assert!(preview(&trip.replace(before, after)).is_err());
+        }
+        assert!(preview(&format!("{trip}\n{}", trip.lines().last().unwrap())).is_err());
+    }
+
+    #[test]
     fn authenticated_window_owns_mode_and_closes_on_logout() {
         let mut os = Desktop::new("/studio/", &[], true);
         os.resize(1440., 900., 1.);

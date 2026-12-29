@@ -1,0 +1,131 @@
+* {
+  box-sizing: border-box;
+}
+dialog {
+  background: var(--panel);
+  backdrop-filter: blur(24px);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px;
+  width: min(800px, 96vw);
+  max-height: 94dvh;
+  font: 14px system-ui;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #04163255;
+}
+.bar,
+.coords {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+button,
+select,
+input {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--well);
+  border-radius: 10px;
+  color: inherit;
+  height: 38px;
+  padding: 0 10px;
+  min-width: 0;
+}
+button,
+select {
+  cursor: pointer;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+}
+button {
+  flex: none;
+}
+button:disabled,
+input:disabled {
+  opacity: 0.55;
+}
+.apply {
+  background: #116aa5;
+  color: white;
+  flex: 1;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 16px;
+  margin: 15px 0;
+}
+.controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+label {
+  font-size: 13px;
+  line-height: 2;
+  min-width: 0;
+}
+.preview {
+  display: grid;
+  grid-template-rows: 150px 1fr;
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  min-height: 360px;
+  background: #172631;
+}
+.preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.map {
+  min-height: 210px;
+}
+.cross {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 3px solid white;
+  background: #087fcb;
+  box-shadow: 0 2px 6px #0005;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.detail {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  font-size: 12px;
+}
+.hint,
+.credit {
+  font-size: 12px;
+  color: var(--muted);
+}
+a {
+  color: inherit;
+}
+@media (max-width: 620px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .preview {
+    grid-template-rows: 86px 1fr;
+    min-height: 296px;
+  }
+}
+
+.map .maplibregl-ctrl-attrib-button {
+  background-image: none;
+}
+.map .maplibregl-ctrl-attrib-button::before {
+  content: "ⓘ";
+}

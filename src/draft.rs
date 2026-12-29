@@ -33,8 +33,11 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
             }
             let desc = lines.next().unwrap_or_default();
             let mut out = format!("<h1>{}</h1><p>{}</p>", escape(title), escape(desc));
+            places(text)?;
             let mut count = 0;
-            for row in lines.filter(|s| !s.is_empty() && !s.starts_with("date:")) {
+            for row in lines
+                .filter(|s| !s.is_empty() && !s.starts_with("date:") && !s.starts_with("place:"))
+            {
                 let mut parts = row.splitn(3, '|').map(str::trim);
                 let path = parts.next().unwrap();
                 if !routes::is_photo(path) || path.contains("..") || path.starts_with('/') {
@@ -73,4 +76,51 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
         }
         _ => Err("지원하지 않는 형식입니다.".into()),
     }
+}
+
+// One optional public annotation per image. Private locations have no row.
+#[derive(serde::Deserialize, serde::Serialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Place {
+    pub file: String,
+    pub mode: String,
+    pub lat: f64,
+    pub lng: f64,
+    pub label: String,
+    pub country: String,
+    pub taken: String,
+}
+
+pub(crate) fn places(text: &str) -> Result<std::collections::BTreeMap<String, Place>, String> {
+    let rows = text.lines().skip(2).map(str::trim);
+    let files: std::collections::BTreeSet<_> = rows
+        .clone()
+        .filter_map(|row| row.split_once('|').map(|p| p.0.trim()))
+        .collect();
+    let mut result = std::collections::BTreeMap::new();
+    let error = "사진 위치를 확인하세요. 사진당 공개 위치 하나만 지정할 수 있어요.";
+    for raw in rows.filter_map(|row| row.strip_prefix("place:")) {
+        let p: Place = serde_json::from_str(raw).map_err(|_| error)?;
+        if !files.contains(p.file.as_str())
+            || !matches!(p.mode.as_str(), "city" | "exact")
+            || !(-90.0..=90.0).contains(&p.lat)
+            || !(-180.0..=180.0).contains(&p.lng)
+            || p.label.chars().count() > 80
+            || p.label.contains(['\n', '\r'])
+            || !(p.country.is_empty()
+                || (p.country.len() == 2 && p.country.bytes().all(|c| c.is_ascii_uppercase())))
+            || !(p.taken.is_empty()
+                || (p.taken.len() == 16
+                    && p.taken.is_ascii()
+                    && routes::date(&p.taken[..10]) == p.taken[..10]
+                    && p.taken.as_bytes()[10] == b'T'
+                    && p.taken.as_bytes()[13] == b':'
+                    && p.taken[11..13].parse::<u8>().is_ok_and(|v| v < 24)
+                    && p.taken[14..].parse::<u8>().is_ok_and(|v| v < 60)))
+            || result.insert(p.file.clone(), p).is_some()
+        {
+            return Err(error.into());
+        }
+    }
+    Ok(result)
 }

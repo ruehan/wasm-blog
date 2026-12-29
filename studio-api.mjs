@@ -119,7 +119,7 @@ export function studioHandler(origin, key, store, postgres, blobs) {
       "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy":
-        "default-src 'self'; connect-src 'self' https://vercel.com/api/blob/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob:",
+        "default-src 'self'; connect-src 'self' blob: https://vercel.com/api/blob/ https://tiles.openfreemap.org; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' blob:",
     });
     const send = (status, value) => Response.json(value, { status, headers });
     const redirect = (location) => {

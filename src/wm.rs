@@ -151,6 +151,7 @@ pub enum Op {
     Reading(crate::reading::Action),
     Viewer(crate::viewer::Action),
     GalleryBack,
+    GalleryMap,
     GalleryPage(usize),
     Slide(i32),
     Info,

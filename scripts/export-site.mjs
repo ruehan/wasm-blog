@@ -58,6 +58,7 @@ export function exportSite(output, origin, content, live = false) {
   ])
     page(path);
   page("/garage/");
+  cpSync(new URL("../dist/atlas", import.meta.url), join(output, "atlas"), {recursive:true});
   cpSync(new URL("../dist/motors", import.meta.url), join(output, "motors"), {
     recursive: true,
   });

@@ -293,6 +293,7 @@ function draw(now) {
     controls();
     updateEditor();
     updateGarage();
+    updateAtlas();
     if (!os.pending() && !document.hidden) {
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveSession, 600);
@@ -793,4 +794,47 @@ function updateGarage() {
     width:w*sx+"px",height:h*sy+"px",filter:canvas.style.filter});
   garage.view=[car,frame];
   garage.adapter?.render(car,frame);
+}
+
+let atlas;
+function updateAtlas() {
+  const [x,y,w,h,dark]=os.map_surface();
+  if(x===undefined) {
+    atlas?.adapter?.destroy();
+    atlas?.host.remove();
+    atlas=null;
+    return;
+  }
+  if(!w) {
+    if(atlas) {
+      atlas.host.hidden=true;
+      atlas.adapter?.pause();
+    }
+    return;
+  }
+  if(!atlas) {
+    const host=document.createElement("section");
+    host.setAttribute("aria-label","사진 지도");
+    const item=atlas={host};
+    const act=(a,p=-1)=>{if(atlas===item){os.map_action(a,p);wake();}};
+    host.onpointerdown=()=>act(-2);
+    host.onkeydown=e=>{if(e.key!=="Escape"&&!e.altKey)e.stopPropagation();};
+    document.body.append(host);
+    import("/atlas/atlas.js").then(({mount})=>{
+      if(atlas!==item)return;
+      item.adapter=mount(host,JSON.parse(os.map_data()),(a,p)=>os.map_image(a,p),act);
+    }).catch(()=>{
+      if(atlas!==item)return;
+      const back=document.createElement("button");
+      back.style.cssText="position:static;pointer-events:auto;padding:12px;border-radius:12px;background:white;color:#183248";
+      back.textContent="지도를 불러오지 못했습니다 · 돌아가기";
+      back.onclick=()=>act(-1);
+      (host.shadowRoot||host).replaceChildren(back);
+    });
+  }
+  const box=root.getBoundingClientRect();
+  const sx=box.width*display.ratio/display.width,sy=box.height*display.ratio/display.height;
+  atlas.host.hidden=false;
+  atlas.host.toggleAttribute("dark",!!dark);
+  Object.assign(atlas.host.style,{position:"fixed",left:x*sx+"px",top:y*sy+"px",width:w*sx+"px",height:h*sy+"px",filter:canvas.style.filter});
 }

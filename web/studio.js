@@ -56,6 +56,7 @@ export async function mount(host, select, signOut) {
     manage.disabled = busy;
     $("#libraryButton").disabled = busy;
     $("#browse").disabled = busy;
+    $("#places").disabled = busy;
   }
   library.onchange = controls;
   const drafts = new Map(),
@@ -131,7 +132,20 @@ export async function mount(host, select, signOut) {
     if (save && !busy) notice.textContent = "브라우저에서 편집 중";
     controls();
   }
+  let closePlaces;
+  $("#places").onclick = async () => {
+    try {
+      const { edit } = await import("/atlas/places.js");
+      if (kind !== "gallery" || !host.isConnected) return;
+      closePlaces?.();
+      closePlaces = edit(surface, source, drafts.get(kind).files, update);
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
   function load() {
+    closePlaces?.();
+    $("#places").hidden = kind !== "gallery";
     const draft = drafts.get(kind);
     source.value = draft.text;
     slug.value = draft.slug;
@@ -498,6 +512,24 @@ export async function mount(host, select, signOut) {
           : "저장한 v" +
             revision +
             "의 원문과 첨부 사진이 방문자에게 공개됩니다. 공개한 내용을 다른 사람이 저장할 수 있습니다.";
+      if (key === "gallery" && current) {
+        const rows = draft.text
+          .split("\n")
+          .slice(2)
+          .map((row) => row.trim())
+          .filter((row) => row.startsWith("place:"));
+        if (rows.length) {
+          const exact = rows.filter((row) =>
+            /"mode"\s*:\s*"exact"/.test(row),
+          ).length;
+          $("#explain").textContent +=
+            " 위치 공개 " +
+            rows.length +
+            "장 중 정확한 좌표 " +
+            exact +
+            "장. 입력한 촬영 시각과 장소 이름도 공개됩니다.";
+        }
+      }
       if (scheduled) {
         $("#visibility").textContent +=
           " · v" + scheduled + " 예약 " + new Date(due).toLocaleString("ko-KR");
@@ -719,6 +751,7 @@ export async function mount(host, select, signOut) {
     },
     destroy() {
       releasePhoto();
+      closePlaces?.();
       db?.close();
       for (const url of urls.values()) URL.revokeObjectURL(url);
     },

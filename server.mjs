@@ -33,10 +33,11 @@ const admin =
     : null;
 createServer(async (req, res) => {
   const path = req.url.split("?")[0];
-  if (path.startsWith("/motors/") && ["GET", "HEAD"].includes(req.method)) {
+  const assets = path.startsWith("/atlas/") ? "atlas" : "motors";
+  if (path.startsWith("/" + assets + "/") && ["GET", "HEAD"].includes(req.method)) {
     let file;
     try {
-      file = decodeURIComponent(path.slice(8));
+      file = decodeURIComponent(path.slice(assets.length + 2));
     } catch {}
     const types = {
       ".js": "text/javascript",
@@ -65,7 +66,7 @@ createServer(async (req, res) => {
       return;
     }
     const stream = createReadStream(
-      new URL("./dist/motors/" + file, import.meta.url),
+      new URL("./dist/" + assets + "/" + file, import.meta.url),
     );
     stream
       .on("error", () => res.writeHead(404).end())

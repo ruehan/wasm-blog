@@ -30,6 +30,7 @@ pub(super) struct Album {
     pub title: String,
     caption: Caption,
     pub photos: Vec<Photo>,
+    places: BTreeMap<String, crate::draft::Place>,
 }
 pub(super) struct Photo {
     pub file: String,
@@ -126,6 +127,7 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
 #[derive(Default)]
 pub(super) struct Gallery {
     pub view: viewer::Viewer,
+    pub map: bool,
     pub albums: Vec<Album>,
     pub(super) album: Option<usize>,
     pub(super) photo: Option<usize>,
@@ -190,6 +192,7 @@ impl Gallery {
                 source: notifications::Source::new(path, raw),
                 title: title.into(),
                 caption,
+                places: crate::draft::places(text).unwrap_or_default(),
                 photos,
             });
         }
@@ -213,6 +216,7 @@ impl Gallery {
             }
         }
         let same = self.album == a && p.is_some() && self.photo.is_some();
+        self.map = false;
         self.view.change(same, self.photo);
         self.album = a;
         self.photo = p;
@@ -283,6 +287,7 @@ impl Desktop {
             }
         } else {
             match key {
+                "Escape" | "Backspace" if self.gallery.map => self.gallery.map = false,
                 "Escape" if self.gallery.view.full => self.gallery.view.full = false,
                 "Escape" if self.gallery.view.playing => self.gallery.view.playing = false,
                 "f" | "F" if self.gallery.photo.is_some() => {
@@ -383,10 +388,20 @@ impl Desktop {
             return;
         }
         let root = self.gallery.album.is_none();
+        if self.gallery.map {
+            return;
+        }
+        let map_w = 54.;
+        self.gallery_button(
+            r(b.right() - map_w, b.y, map_w, 38.),
+            Op::GalleryMap,
+            "지도",
+            t,
+        );
         if !root {
             self.gallery_button(r(b.x, b.y, 66., 38.), Op::GalleryBack, "앨범 목록", t);
             self.gallery_button(
-                r(b.right() - 78., b.y, 78., 38.),
+                r(b.right() - 138., b.y, 78., 38.),
                 Op::Caption,
                 "설명 편집",
                 t,
@@ -399,9 +414,9 @@ impl Desktop {
         };
         if root {
             self.canvas
-                .text(r(b.x, b.y, b.w - 70., 38.), "앨범", 25., t.ink, true);
+                .text(r(b.x, b.y, b.w - 130., 38.), "앨범", 25., t.ink, true);
             self.canvas.center(
-                r(b.right() - 65., b.y, 65., 38.),
+                r(b.right() - 122., b.y, 65., 38.),
                 &format!("{n}개"),
                 14.,
                 t.muted,
@@ -410,7 +425,7 @@ impl Desktop {
         } else {
             let album = self.gallery.album();
             self.canvas.title_line(
-                r(b.x + 78., b.y, b.w - 162., 38.),
+                r(b.x + 78., b.y, b.w - 222., 38.),
                 &album.title,
                 if b.w < 440. { 15. } else { 21. },
                 t.ink,
@@ -555,6 +570,35 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn map_only_exposes_annotated_photos_and_opens_the_gallery_viewer() {
+        let mut data = vec![];
+        for field in [
+            "gallery/day.txt",
+            r#"Trip
+Description
+@alpine | Mountain | Private
+@coast | Coast | Morning
+place: {"file":"@coast","mode":"city","label":"Busan","lat":35.18,"lng":129.07,"country":"KR","taken":"2026-03-05T09:00"}"#,
+        ] {
+            data.extend((field.len() as u32).to_le_bytes());
+            data.extend(field.as_bytes());
+        }
+        let mut os = Desktop::new("/gallery/", &data, true);
+        os.resize(1024., 768., 2.);
+        os.gallery.map = true;
+        let json: serde_json::Value = serde_json::from_str(&os.map_data()).unwrap();
+        assert_eq!(json["photos"].as_array().unwrap().len(), 1);
+        assert_eq!(json["photos"][0]["place"]["label"], "Busan");
+        assert!(!os.map_data().contains("Private"));
+        assert_eq!(os.map_surface().len(), 5);
+        os.map_action(0, 0);
+        assert!(os.gallery.map);
+        os.map_action(0, 1);
+        assert_eq!(os.gallery.photo, Some(1));
+        assert!(os.map_surface().is_empty());
+    }
+
+    #[test]
     fn jpeg_orientation_and_camera() {
         let mut jpeg = vec![];
         image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
@@ -610,5 +654,77 @@ mod tests {
         assert_eq!(os.gallery.caption().text, "설명");
         os.gallery_key("Escape");
         assert!(os.gallery.album.is_none());
+    }
+}
+
+#[wasm_bindgen]
+impl Desktop {
+    pub fn map_surface(&self) -> Vec<f32> {
+        if !self.gallery.map || self.kernel.info(GALLERY).is_none() {
+            return vec![];
+        }
+        if self.lock.active
+            || self.menu != 0
+            || !self.wm.visible(GALLERY)
+            || self.reveal[GALLERY] < 1.
+            || (!self.wm.tiled && self.wm.front != GALLERY)
+            || (self.wm.front == READER && self.reading.focus && !self.notes.index)
+        {
+            return vec![0.];
+        }
+        let b = app_body(self.wm.windows[GALLERY].pos);
+        let fit = self.canvas.scale / self.diagnostics.dpr;
+        vec![
+            b.x * fit,
+            b.y * fit,
+            b.w * fit,
+            b.h * fit,
+            self.dark as u8 as f32,
+        ]
+    }
+    pub fn map_data(&self) -> String {
+        let mut photos = vec![];
+        for (a, album) in self.gallery.albums.iter().enumerate() {
+            if self.gallery.album.is_some_and(|i| i != a) {
+                continue;
+            }
+            for (p, photo) in album.photos.iter().enumerate() {
+                if let Some(place) = album.places.get(&photo.file) {
+                    photos.push(serde_json::json!({"a":a,"p":p,"album":album.title,"title":photo.title,"caption":photo.description(),"place":place,"date":album.date}));
+                }
+            }
+        }
+        serde_json::json!({"album":self.gallery.album.map(|i|&self.gallery.albums[i].title),"photos":photos}).to_string()
+    }
+    pub fn map_image(&self, a: usize, p: usize) -> Vec<u8> {
+        self.gallery
+            .albums
+            .get(a)
+            .and_then(|album| album.photos.get(p))
+            .map(|photo| photo.bytes.to_vec())
+            .unwrap_or_default()
+    }
+    pub fn map_action(&mut self, a: i32, p: i32) {
+        if !self.gallery.map || self.map_surface().len() < 4 {
+            return;
+        }
+        if self.wm.front != GALLERY {
+            self.launch(GALLERY);
+        }
+        if a == -1 {
+            self.gallery.map = false;
+        }
+        if let Some(album) = self.gallery.albums.get(a as usize)
+            && album
+                .photos
+                .get(p as usize)
+                .is_some_and(|photo| album.places.contains_key(&photo.file))
+        {
+            if self.gallery.album != Some(a as usize) {
+                self.dispatch(GALLERY, abi::FOLDER, a);
+            }
+            self.dispatch(GALLERY, abi::OPEN, p);
+        }
+        self.invalidate();
     }
 }

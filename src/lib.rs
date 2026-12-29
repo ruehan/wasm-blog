@@ -1824,6 +1824,7 @@ impl Desktop {
             Op::Player(a) => self.player_action(a),
             Op::Reading(a) => self.read_action(a),
             Op::Viewer(a) => self.viewer_action(a),
+            Op::GalleryMap => self.gallery.map = !self.gallery.map,
             Op::GalleryBack => self.dispatch(GALLERY, abi::BACK, 0),
             Op::GalleryPage(p) => self.gallery.page = p,
             Op::Slide(d) => self.slide(d),
