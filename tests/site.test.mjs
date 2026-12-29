@@ -57,6 +57,15 @@ test("static site preserves public URLs and offline files without exposing Studi
     assert.ok(models.length);
     for (const car of models) {
       assert.ok(car.photos.length);
+      assert.ok(existsSync(join(dir, car.cover)));
+      if (car.viewer) {
+        const viewer = readFileSync(join(dir, car.viewer), "utf8");
+        assert.doesNotMatch(viewer, /\.blend["']|offline\.html/i);
+        assert.equal(car.photos.length, 4);
+        assert.equal(car.views.length, car.photos.length);
+        assert.ok(existsSync(join(dir, "motors/rally-japan/web/Park.bin")));
+        for (const path of car.files) assert.ok(existsSync(join(dir, path)));
+      }
       assert.ok(existsSync(join(dir, car.model)));
       for (const { src, thumb } of car.photos) {
         assert.ok(existsSync(join(dir, src)));

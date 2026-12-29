@@ -59,11 +59,14 @@ mod tests {
         let mut os = Desktop::new("/garage/", &[], true);
         os.resize(1200., 800., 1.);
         assert_eq!(os.address(), "/garage/");
+        assert_eq!(os.garage, (-1, -1));
         os.garage_event(true, 2);
         os.garage_event(false, 3);
         assert_eq!(os.garage, (2, 3));
         os.garage_event(true, 1);
         assert_eq!(os.garage, (1, -1));
+        os.garage_event(true, -1);
+        assert_eq!(os.garage, (-1, -1));
         os.wm.hide(GARAGE, false);
         assert_eq!(os.garage_surface(), vec![0.]);
         os.stop(GARAGE);

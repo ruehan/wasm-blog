@@ -251,7 +251,7 @@ impl Desktop {
             boot: true,
             welcome: false,
             studio_active: false,
-            garage: (0, -1),
+            garage: (-1, -1),
             editor: Default::default(),
             dirty: true,
             animating: false,

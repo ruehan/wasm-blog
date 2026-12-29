@@ -1,5 +1,5 @@
 import css from "./garage.css";
-import { stage } from "./garage-scene.js";
+import { collection, rallyViewer } from "./collection.js";
 
 const paths = {
   cube: "M3 7 12 2 21 7 12 12Z M3 7V17L12 22 21 17V7 M12 12V22",
@@ -45,10 +45,11 @@ export function mount(host, send) {
     "<style>" +
     css +
     "</style><article>" +
-    '<header><div class="identity"><div class="row"><button id="choose" aria-label="차량 선택" aria-expanded="false"><strong>개러지</strong>' +
-    icon("down") +
+    '<header><div class="identity"><div class="row"><button id="choose" aria-label="차량 목록">' +
+    icon("left") +
+    "<strong>개러지</strong>" +
     "</button><em hidden></em></div><small></small></div>" +
-    "<nav>" +
+    '<div id="shelfTitle"><b>차량 컬렉션</b><span></span></div><nav>' +
     btn("orbit", "3D 보기", "cube", "3D 보기") +
     btn("photos", "렌더 사진", "photo", "렌더 사진") +
     "</nav>" +
@@ -66,7 +67,7 @@ export function mount(host, send) {
     btn("in", "확대", "plus") +
     btn("reset", "시점 초기화", "reset") +
     "</div>" +
-    '<output>차량을 불러오는 중…</output><div id="cars" aria-label="모델 목록" hidden></div></section>' +
+    '<div id="cars" aria-label="모델 목록" hidden></div><output>차량을 불러오는 중…</output></section>' +
     '<footer><div id="hint"></div><div id="strip"></div><div id="counter"></div></footer></article>';
   const $ = (s) => root.querySelector(s),
     canvas = $("canvas"),
@@ -84,8 +85,8 @@ export function mount(host, send) {
   let cars = [],
     current,
     frame = -2,
-    carId = -1,
-    view = [0, -1],
+    exhibit,
+    view = [-1, -1],
     viewer,
     load,
     loaded = false,
@@ -112,43 +113,13 @@ export function mount(host, send) {
     $("#spin").innerHTML =
       icon(v ? "pause" : "play") + (v ? "회전 정지" : "자동 회전");
   }
-  function toggleList(open) {
-    listPanel.hidden = !open;
-    choose.setAttribute("aria-expanded", String(open));
-    viewer?.visible(!open && frame < 0);
-    if (open) listPanel.children[carId]?.focus();
-  }
+  const article = $("article");
   function setOptions() {
-    listPanel.replaceChildren(
-      ...cars.map((car, index) => {
-        const button = document.createElement("button");
-        if (car.photos.length) {
-          const image = new Image();
-          image.src = car.photos[0].thumb;
-          image.alt = "";
-          image.loading = "lazy";
-          button.append(image);
-        }
-        const text = document.createElement("div");
-        text.textContent = car.name;
-        const desc = document.createElement("small");
-        desc.textContent =
-          (car.local ? "로컬 · " : car.demo ? "데모 · " : "") +
-          "3D  /  렌더 " +
-          car.photos.length +
-          "장";
-        text.append(desc);
-        button.append(text);
-        button.onclick = () => {
-          toggleList(false);
-          send(true, index);
-          choose.focus();
-        };
-        return button;
-      }),
-    );
-    $("#choose svg").toggleAttribute("hidden", cars.length < 2);
-    choose.disabled = cars.length < 2;
+    $("#shelfTitle span").textContent = String(cars.length).padStart(2, "0");
+    collection(listPanel, cars, (id, n) => {
+      send(true, id);
+      if (n >= 0) chooseFrame(n);
+    });
   }
   function header(car) {
     $("strong").textContent = car.name;
@@ -172,6 +143,8 @@ export function mount(host, send) {
   async function model(car) {
     const request = (load = new AbortController());
     try {
+      const { stage } = await import("./garage-scene.js");
+      if (request.signal.aborted) return;
       viewer ??= stage(canvas, spinning);
       viewer.visible(!host.hidden);
       await viewer.show(car, request.signal);
@@ -237,23 +210,31 @@ export function mount(host, send) {
   function render(index, n) {
     view = [index, n];
     if (dead || host.hidden || !cars.length) return;
-    const car = cars[index] || cars[0];
+    const car = cars[index] ?? null;
     if (!suspended && current === car && frame === n) return;
-    if (!suspended || current !== car) toggleList(false);
     suspended = false;
-    if (car !== current) {
+    const changed = car !== current;
+    frame = n;
+    if (changed) {
       load?.abort();
       load = null;
       loaded = false;
-      current = car;
-      carId = cars.indexOf(car);
-      for (const [i, b] of [...listPanel.children].entries())
-        press(b, i === carId);
-      lastPhoto = 0;
-      header(car);
+      exhibit?.destroy();
+      exhibit = null;
       spinning(false);
+      viewer?.visible(false);
+      photo.onload = photo.onerror = null;
+      photo.removeAttribute("src");
+      current = car;
+      lastPhoto = 0;
+      article.hidden = !!car?.viewer;
+      article.classList.toggle("shelf", !car);
+      listPanel.hidden = !!car;
+      note("");
+      if (car?.viewer) exhibit = rallyViewer(root, n, send);
+      else if (car) header(car);
     }
-    frame = n;
+    if (!car || exhibit) return;
     const still = car.photos[n];
     const isPhoto = !!still;
     press($("#orbit"), !isPhoto);
@@ -294,14 +275,12 @@ export function mount(host, send) {
       if (!load) model(car);
     }
   }
-  choose.onclick = () => toggleList(listPanel.hidden);
+  choose.onclick = () => send(true, -1);
   $("#orbit").onclick = () => {
-    toggleList(false);
     if (frame < 0 && !loaded && !load && current) model(current);
     else chooseFrame(-1);
   };
   $("#photos").onclick = () => {
-    toggleList(false);
     chooseFrame(lastPhoto);
   };
   $("#prev").onclick = () => change(-1);
@@ -324,15 +303,8 @@ export function mount(host, send) {
     }
   };
   host.onkeydown = (e) => {
-    if (!listPanel.hidden && e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleList(false);
-      choose.focus();
-      return;
-    }
-    if (!listPanel.hidden) {
-      e.stopPropagation();
+    if (!listPanel.hidden || exhibit) {
+      if (e.key === "Enter" || e.key === " ") e.stopPropagation();
       return;
     }
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -403,6 +375,7 @@ export function mount(host, send) {
     suspend() {
       if (!suspended) {
         if (root.fullscreenElement) document.exitFullscreen().catch(() => {});
+        exhibit?.suspend();
         viewer?.visible(false);
         suspended = true;
       }
@@ -411,6 +384,7 @@ export function mount(host, send) {
       dead = true;
       controller.abort();
       load?.abort();
+      exhibit?.destroy();
       viewer?.destroy();
       urls.forEach((url) => URL.revokeObjectURL(url));
     },

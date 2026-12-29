@@ -40,6 +40,8 @@ createServer(async (req, res) => {
     } catch {}
     const types = {
       ".js": "text/javascript",
+      ".html": "text/html; charset=utf-8",
+      ".css": "text/css",
       ".txt": "text/plain",
       ".wasm": "application/wasm",
       ".json": "application/json",

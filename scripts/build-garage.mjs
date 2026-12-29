@@ -16,8 +16,10 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await build({
   entryPoints: ["web/garage.js"],
-  outfile: out + "/viewer.js",
+  outdir: out,
+  entryNames: "viewer",
   bundle: true,
+  splitting: true,
   minify: true,
   format: "esm",
   loader: { ".css": "text" },
@@ -53,8 +55,14 @@ for (const id of ids) {
   if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid garage directory " + id);
   const dir = "garage/" + id + "/",
     target = out + "/" + id + "/";
+  const rally = id === "rally-japan";
   const {
     name,
+    make,
+    crew,
+    number,
+    location,
+    views,
     description = "",
     model,
     photos,
@@ -63,7 +71,7 @@ for (const id of ids) {
     !name ||
     !Array.isArray(photos) ||
     !photos.length ||
-    !/[.](glb|gltf)$/i.test(model)
+    (!rally && !/[.](glb|gltf)$/i.test(model))
   )
     throw Error("Expected a model and renders in " + dir);
   await mkdir(target);
@@ -92,8 +100,13 @@ for (const id of ids) {
     await copyFile(dir + file, target + file);
     files.add(file);
   }
-  await asset(model);
-  if (extname(model).toLowerCase() === ".gltf") {
+  if (rally) {
+    // Only this reviewed viewer may run scripts inside the desktop.
+    await copyFile(dir + "viewer.html", target + "viewer.html");
+    await copyFile("web/rally.css", target + "rally.css");
+    for (const entry of await readdir(dir + "web")) await asset("web/" + entry);
+  } else await asset(model);
+  if (!rally && extname(model).toLowerCase() === ".gltf") {
     const { buffers = [], images = [] } = JSON.parse(
       await readFile(dir + model, "utf8"),
     );
@@ -116,10 +129,22 @@ for (const id of ids) {
       .toFile("dist" + thumb);
     renders.push({ src: "/motors/" + id + "/" + file, thumb });
   }
+  await sharp(dir + photos[0])
+    .rotate()
+    .resize({ width: 1920, withoutEnlargement: true })
+    .webp({ quality: 91 })
+    .toFile(target + "_cover.webp");
   cars.push({
     name,
+    make,
+    crew,
+    number,
+    location,
+    views,
+    cover: "/motors/" + id + "/_cover.webp",
+    viewer: rally ? "/motors/" + id + "/viewer.html" : undefined,
     description,
-    model: "/motors/" + id + "/" + model,
+    model: "/motors/" + id + "/" + (rally ? "web/Rally.bin" : model),
     photos: renders,
     demo: id === "demo",
     files: [...files].map((file) => "/motors/" + id + "/" + file),

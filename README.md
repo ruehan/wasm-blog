@@ -35,6 +35,8 @@ Rust가 도형, 글자, 이미지, 그림자를 그리기 명령으로 만듭니
 
 [개러지](https://wasm-blog.vercel.app/garage/)는 [Wasm 앱](apps/garage.rs)이 차량 선택과 뷰 전환을 관리합니다. [Three.js 렌더러](web/garage-scene.js)는 창이 보일 때 WebGL 2로 GLB와 glTF를 그립니다. 차량 파일은 블로그의 부팅 데이터와 분리해 두고, 렌더 사진은 [빌드할 때](scripts/build-garage.mjs) 만든 썸네일로 먼저 보여줍니다. 사진에서 3D로 돌아오면 이전 카메라 각도가 유지됩니다.
 
+[Rally Japan](garage/rally-japan/car.json)은 기존 WebGL 2 뷰어를 별도 문서에서 실행합니다. 차량과 서비스 파크의 압축 메시를 360° 모드에서 처음 불러오고, 4K 사진과 3D가 네 개의 카메라 구도를 공유합니다. 컬렉션으로 돌아가면 뷰어 문서를 닫아 그래픽 리소스를 정리합니다.
+
 ## 저장한 글이 공개되기까지
 
 [스튜디오](apps/studio.rs)에서 글을 저장할 때마다 Neon PostgreSQL에 새 버전이 생깁니다. [발행 API](publication.mjs)는 데스크톱 미리보기와 동일한 [Rust 코드](src/draft.rs)로 저장본을 검증합니다. 사진 원본은 비공개 Vercel Blob 저장소에 두고, 공개용 사본을 만들 때 방향을 보정하고 EXIF를 제거합니다.
