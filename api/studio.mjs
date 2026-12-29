@@ -1,13 +1,6 @@
 import { privateBlobs } from "../db/media.mjs";
-import { readFileSync } from "node:fs";
 import { neonStore } from "../db/postgres.mjs";
 import { studioHandler } from "../studio-api.mjs";
-
-const files = new Map([
-  ["/studio/", "index.html"],
-  ["/studio/editor.js", "studio.js"],
-  ["/studio/surface", "studio.html"],
-]);
 
 // Opt in per deployment. Do not derive the trusted origin from request headers.
 export function cloudStudio(env, connect = neonStore, storage = privateBlobs) {
@@ -40,18 +33,13 @@ export function cloudStudio(env, connect = neonStore, storage = privateBlobs) {
         : url.pathname;
     const response = await handle(req, path);
     if (!response.editor) return response;
-    const file = files.get(path);
-    if (!file) return disabled();
-    response.headers.set(
-      "Content-Type",
-      file.endsWith(".js")
-        ? "text/javascript; charset=utf-8"
-        : "text/html; charset=utf-8",
-    );
-    return new Response(
-      readFileSync(new URL("../web/" + file, import.meta.url)),
-      { headers: response.headers },
-    );
+    // Serve the same embedded browser module as the local server. Vercel
+    // can compile loose .js files in a Function bundle to CommonJS.
+    const { render, mime } = await import("../gateway.mjs");
+    const asset = render("GET", origin.origin, path, () => Buffer.alloc(0));
+    if (asset.status !== 200) return disabled();
+    response.headers.set("Content-Type", mime[asset.kind]);
+    return new Response(asset.body, { headers: response.headers });
   };
 }
 

@@ -16,7 +16,7 @@
   ],
   "functions": {
     "api/studio.mjs": {
-      "includeFiles": "{web/login.html,web/index.html,web/studio.html,web/studio.js,dist/gateway.wasm,content/**}"
+      "includeFiles": "{web/login.html,dist/gateway.wasm,content/**}"
     },
     "api/public.mjs": {
       "includeFiles": "{dist/gateway.wasm,content/**}"

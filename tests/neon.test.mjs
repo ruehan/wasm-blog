@@ -63,6 +63,11 @@ test("cloud Studio sessions, atomic saves and published revisions across instanc
     403,
   );
   await login();
+  const editor = await request("/studio/editor.js");
+  assert.equal(
+    await editor.text(),
+    readFileSync(new URL("../web/studio.js", import.meta.url), "utf8"),
+  );
   handle = cloudStudio(env, connect);
   assert.equal(
     (await (await request("/api/studio?route=session")).json()).active,
