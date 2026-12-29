@@ -1,42 +1,74 @@
 {
   "name": "한규",
-  "tagline": "AI & DX System Manager · MOISTEN",
+  "tagline": "Full Stack Developer · AI & DX Engineer",
   "avatar": "images/ruehan.png",
-  "bio": "안녕하세요, 한규입니다. MOISTEN에서 유통과 제조, 고객 지원에 쓰이는 시스템을 만들고 반복 업무를 자동화하고 있어요.\n\nAI가 내놓은 답을 사람이 어떻게 판단하고 고칠 수 있을지에 관심이 많아요. 그래서 모델에 어떤 데이터를 넣을지부터 결과의 근거를 화면에 어떻게 보여줄지까지 함께 고민해요.",
-  "stack": ["Python", "FastAPI", "TypeScript", "React", "React Native", "Vue.js"],
-  "links": [
+  "motto": "필요한 도구가 없다면 직접 만들면 된다.",
+  "bio": "안녕하세요, 한규입니다. MOISTEN에서 유통과 제조, 고객 지원에 쓰이는 시스템을 만들어요. 요즘은 AI 에이전트로 반복 업무를 줄이고, 사람이 결과를 검토하고 고치기 쉬운 화면을 고민하고 있어요.\n\n일을 마치면 레이스를 보거나 좋아하는 경주차를 Blender로 만들어요. 여행지에선 카메라를 들고 거리를 걷고요. 여기는 제가 만든 도구와 차, 사진과 음악을 한곳에 모아 두는 작은 데스크톱이에요.",
+  "stack": ["Python", "JavaScript", "TypeScript"],
+  "skills": [
+    {"title": "웹과 앱", "detail": "React · Next.js · Vue.js · Tailwind CSS · React Native · Flutter · Electron · Three.js · WebGL"},
+    {"title": "서버와 데이터", "detail": "FastAPI · Flask · Express · Rust · PostgreSQL · MySQL · SQLite · Redis · Firebase · Supabase · Vector DB · Elasticsearch · Object Storage"},
+    {"title": "AI와 자동화", "detail": "LLM API · RAG · 멀티 에이전트 · 로컬 LLM · 컴퓨터 비전 · 음성 인식 · 데이터 분석 · 업무 자동화"},
+    {"title": "인프라와 개발 환경", "detail": "macOS · Linux · Terminal · Codex · Docker · Nginx · AWS · GCP · Azure · 홈서버와 NAS"},
+    {"title": "하드웨어", "detail": "Arduino · Raspberry Pi · ESP32 · 센서 데이터 수집 · Serial · MQTT · BLE"},
+    {"title": "디자인과 제작", "detail": "Figma · Blender · Lightroom"},
+    {"title": "일하는 방식", "detail": "낯선 기술은 작은 프로토타입으로 시험하고, 실제 업무에 도움이 되는지 비교해요. 느린 화면을 만나면 UI에서 서버까지 원인을 따라가며 고치는 걸 좋아해요. 앞으로도 연구와 개발을 함께 하고 싶어요."}
+  ],
+  "interests": [
     {
-      "title": "GitHub",
-      "detail": "@ruehan",
-      "url": "https://github.com/ruehan"
+      "title": "모터스포츠와 3D 모델링",
+      "detail": "F1에서는 Haas와 올리버 베어먼을 응원해요. 랠리와 내구 레이스, TCR도 즐겨 봐요. 좋아하는 팀은 현대 모터스포츠, 제네시스 마그마 레이싱, 현대 N이에요.\n개러지에는 직접 만든 경주차를 모아뒀어요. 실차 사진과 번갈아 보면서 차체의 비율부터 리버리의 선 하나까지 맞추는 걸 좋아해요.",
+      "url": "/garage/"
     },
     {
-      "title": "Field Notes",
-      "detail": "프로젝트와 연구 기록",
-      "url": "https://hangyu-field-notes.vercel.app/"
+      "title": "여행과 사진",
+      "detail": "도시를 걸으며 건물과 거리 풍경을 iPhone으로 담아요. 서킷에 가면 경주차를 찍고요. 필름이나 영화의 한 장면 같은 색감을 좋아해요. 관심 있는 여행지는 일본과 스위스, 북유럽이에요.",
+      "url": "/gallery/"
+    },
+    {
+      "title": "음악",
+      "detail": "코드를 짤 때도, 여행지에서 걸을 때도 음악을 들어요. 주로 K-Pop과 J-Pop, 록과 인디 음악을 듣고, 잠들기 전에는 음악에만 집중하는 시간도 가져요.",
+      "url": "/music/"
+    },
+    {
+      "title": "좋아하는 경주차",
+      "detail": "현대 i20 N Rally1 · 엘란트라 N TCR · i20 Coupe WRC · 벨로스터 N TCR · 제네시스 GMR-001 · 애스턴 마틴 Valkyrie LMH"
+    },
+    {
+      "title": "심레이싱과 다이캐스트",
+      "detail": "Assetto Corsa Competizione, Assetto Corsa EVO, iRacing, Le Mans Ultimate로 직접 달리는 기분을 즐겨요. 작은 다이캐스트로 좋아하는 자동차를 모으기도 해요."
     }
+  ],
+  "links": [
+    {"title": "GitHub", "detail": "@ruehan", "url": "https://github.com/ruehan"},
+    {"title": "Field Notes", "detail": "프로젝트와 연구 기록", "url": "https://hangyu-field-notes.vercel.app/"}
   ],
   "timeline": [
     {
       "date": "2026.11 ~ 현재",
-      "title": "MOISTEN · DX & AI Engineer",
-      "detail": "유통과 제조, 고객 지원을 연결하는 시스템을 설계하고 업무용 AI 어시스턴트를 개발하고 있어요."
+      "title": "MOISTEN · AI & DX Engineer",
+      "detail": "사내 ERP와 AI 어시스턴트를 기획하고 운영해요.",
+      "body": "유통과 제조, 고객 지원 업무에 필요한 데이터를 수집하고 외부 서비스를 연결해요. 반복되는 일은 에이전트로 자동화하고, 결과의 근거를 화면에서 확인할 수 있도록 UI를 개선해요. 기술 선정부터 배포와 인프라 관리, 사용자 교육까지 맡고 있어요."
     },
     {
       "date": "2025.04 ~ 2026.10",
       "title": "제로원 · SW 개발팀장",
-      "detail": "수거 현장 사진으로 음식물 폐기물의 양을 추정하고, IoT 감량기의 작동 상태를 실시간으로 확인하는 소프트웨어 개발을 이끌었어요."
+      "detail": "현장 사진을 분석하는 AI와 IoT 기기 모니터링 시스템을 개발했어요.",
+      "body": "수거 계획에 필요한 음식물 폐기물의 양을 사진으로 추정하고, 감량기 상태를 실시간으로 확인하는 웹과 앱을 만들었어요. 서버와 인프라를 설계하고 개발 일정을 조율하면서 타 부서와 경영진이 기술 방향을 함께 결정할 수 있도록 했어요."
     },
     {
       "date": "2023.03 ~ 2025.04",
-      "title": "개발 직무 전환 준비",
-      "detail": "프로그래머스 데브코스 팀 프로젝트에서 프론트엔드 팀장을 맡았어요."
+      "title": "연구에서 서비스 개발로",
+      "detail": "개발 직무로 전환을 준비하며 프로그래머스 데브코스에 참여했어요.",
+      "body": "팀 프로젝트에서 프론트엔드 팀장을 맡았어요. 스마트폰의 GPS로 산책 중인 사람의 위치를 지도에 표시하고, 주변 사람에게 함께 걷자고 제안하는 기능을 구현했어요."
     },
     {
       "date": "2021.10 ~ 2023.03",
       "title": "한국전자기술연구원(KETI) · 연구원",
-      "detail": "지능융합SW연구센터에서 웨어러블 센서로 걷는 동작을 분석하고 차량용 음성 인식 시스템을 연구했어요."
-    }
+      "detail": "웨어러블 센서로 수집한 생체 신호와 보행 데이터를 연구했어요.",
+      "body": "지능융합SW연구센터에서 실험용 소프트웨어를 개발하고 데이터를 수집했어요. 수집한 신호를 전처리하고 알고리즘을 개발해 모델을 학습하고 검증했어요."
+    },
+    {"date": "학력", "title": "컴퓨터정보 · 전문학사"}
   ],
   "projects": []
 }

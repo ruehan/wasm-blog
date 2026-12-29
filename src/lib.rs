@@ -815,7 +815,10 @@ impl Desktop {
                     .filter(|b| {
                         (b.win == Some(PROJECTS) && b.op == Op::Body)
                             || (b.win == Some(PROFILE)
-                                && matches!(b.op, Op::Body | Op::ProfileLink(..)))
+                                && matches!(
+                                    b.op,
+                                    Op::Body | Op::ProfileLink(..) | Op::Career(_) | Op::Launch(_)
+                                ))
                             || (b.win == Some(MUSIC)
                                 && matches!(b.op, Op::Body | Op::Mix(music::Action::Track(_))))
                             || b.op == Op::Body
@@ -1817,6 +1820,7 @@ impl Desktop {
             Op::ProjectPage(p) => self.projects.page = p,
             Op::ProjectLaunch(i) => self.profile_link(true, i),
             Op::ProjectRepo(i) => self.link = self.profile.projects()[i].repo.clone(),
+            Op::Career(i) => self.profile.toggle(i),
             Op::ProfileTab(tab) => self.dispatch(PROFILE, abi::OPEN, tab as i32),
             Op::ProfileLink(true, i) => {
                 self.launch(PROJECTS);

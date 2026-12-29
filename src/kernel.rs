@@ -69,7 +69,7 @@ fn syscall(mut caller: Caller<'_, Context>, number: i32, a: i32, b: i32) -> i32 
             Effect::Gallery(usize::try_from(a).ok(), usize::try_from(b).ok())
         }
         (MUSIC, VIEW) if a >= -1 => Effect::Mix(usize::try_from(a).ok()),
-        (PROFILE, VIEW) if (0..3).contains(&a) => Effect::Profile(a as usize),
+        (PROFILE, VIEW) if (0..PROFILE_TABS).contains(&a) => Effect::Profile(a as usize),
         (TIMELINE, VIEW) if (0..5).contains(&a) => Effect::Timeline(a as usize),
         (GARAGE, VIEW) if a >= -1 && b >= -1 => Effect::Garage(a, b),
         (PROJECTS, VIEW) if a >= -1 => Effect::Project(usize::try_from(a).ok()),

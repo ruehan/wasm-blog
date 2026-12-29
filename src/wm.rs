@@ -160,6 +160,7 @@ pub enum Op {
     CaptionCancel,
     Mix(crate::music::Action),
     ProfileTab(usize),
+    Career(usize),
     ProfileLink(bool, usize),
     Project(usize),
     ProjectBack,

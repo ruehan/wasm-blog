@@ -124,10 +124,12 @@ HTTPS 또는 로컬 서버에서 한 번 접속해 서비스 워커가 설치되
 
 독의 사람 아이콘, Alt+8 또는 `/profile/`로 연다. `content/profile.json`을 만든 뒤 새로고침하면 적용된다. 이 파일은 방문자에게 전송되므로 공개할 정보만 넣는다.
 
-- `name`, `tagline`, `bio`에 이름, 한 줄 소개, 자기소개를 적는다. `stack`은 기술 이름 배열이다.
+- `name`, `tagline`, `bio`에 이름, 한 줄 소개, 자기소개를 적는다. `motto`는 소개 상단에 표시할 한 문장이다.
+- 기술 탭에서 `stack`은 주력 언어 배열이고 `skills`는 분야별 `title`과 `detail` 목록이다.
+- 취향 탭의 `interests`에는 `title`, `detail`과 선택 사항인 `url`을 넣는다. `/garage/`, `/gallery/`, `/music/`은 해당 앱으로 연결된다. 비어 있는 탭은 숨긴다.
 - `avatar`에는 `content/` 기준 PNG 경로를 넣는다. 예를 들어 `images/me.png`를 사용할 수 있다. 비워 두면 갈피 아이콘이 표시된다.
 - `links`에는 GitHub와 SNS 등을 `{"title":"GitHub","url":"https://github.com/USERNAME"}` 형식으로 추가한다. 외부 링크는 HTTPS만 지원한다.
-- `timeline`은 경력과 활동을 적는 목록이다. 각 항목에 `date`, `title`, `detail`을 넣으면 입력한 순서로 표시된다.
+- `timeline`은 경력과 활동을 적는 목록이다. 각 항목에 `date`, `title`, `detail`을 넣으면 입력한 순서로 표시된다. `body`가 있으면 경력을 눌러 상세 내용을 펼칠 수 있다.
 - `projects`에는 `title`, `detail`과 선택 사항인 `url`을 넣는다. 링크에 `/dev/`, `/gallery/`, `/music/`을 지정하면 데스크톱 안에서 해당 앱을 연다.
 
 ## 포트폴리오

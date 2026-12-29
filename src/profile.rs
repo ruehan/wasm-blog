@@ -25,6 +25,9 @@ struct Data {
     tagline: String,
     avatar: String,
     bio: String,
+    motto: String,
+    skills: Vec<Item>,
+    interests: Vec<Item>,
     stack: Vec<String>,
     links: Vec<Item>,
     timeline: Vec<Item>,
@@ -38,7 +41,29 @@ pub(super) struct Profile {
     pub(super) tab: usize,
     pub(super) offset: f32,
     limit: f32,
+    expanded: std::collections::BTreeSet<usize>,
+    logos: Vec<Option<Pixmap>>,
 }
+fn interest_app(url: &str) -> Option<usize> {
+    match url {
+        "/garage/" => Some(GARAGE),
+        "/gallery/" => Some(GALLERY),
+        "/music/" => Some(MUSIC),
+        _ => None,
+    }
+}
+
+// Simple Icons (CC0), https://github.com/simple-icons/simple-icons/tree/develop/icons
+fn language_logo(name: &str) -> Option<Pixmap> {
+    let bytes: &[u8] = match name {
+        "Python" => include_bytes!("../assets/python.png"),
+        "JavaScript" => include_bytes!("../assets/javascript.png"),
+        "TypeScript" => include_bytes!("../assets/typescript.png"),
+        _ => return None,
+    };
+    Pixmap::decode_png(bytes).ok()
+}
+
 pub(super) fn destination(url: &str) -> bool {
     matches!(url, "/dev/" | "/music/" | "/gallery/")
         || url.strip_prefix("https://").is_some_and(|rest| {
@@ -88,7 +113,10 @@ impl Profile {
             .find(|(name, _)| *name == data.avatar && name.ends_with(".png"))
             .and_then(|(_, s)| Pixmap::decode_png(s).ok());
         Self {
+            logos: data.stack.iter().map(|s| language_logo(s)).collect(),
             populated: named
+                || !data.skills.is_empty()
+                || !data.interests.is_empty()
                 || avatar.is_some()
                 || !data.bio.trim().is_empty()
                 || !data.tagline.trim().is_empty()
@@ -101,7 +129,32 @@ impl Profile {
             ..Self::default()
         }
     }
+    fn tabs(&self) -> impl Iterator<Item = (usize, &'static str)> {
+        [
+            (0, "소개"),
+            (1, "경력"),
+            (3, "기술"),
+            (4, "취향"),
+            (2, "프로젝트"),
+        ]
+        .into_iter()
+        .filter(|(i, _)| match i {
+            1 => !self.data.timeline.is_empty(),
+            2 => !self.data.projects.is_empty(),
+            3 => !self.data.skills.is_empty() || !self.data.stack.is_empty(),
+            4 => !self.data.interests.is_empty(),
+            _ => true,
+        })
+    }
+    pub fn toggle(&mut self, i: usize) {
+        if !self.expanded.insert(i) {
+            self.expanded.remove(&i);
+        }
+    }
     pub fn select(&mut self, tab: usize) {
+        if !self.tabs().any(|(i, _)| i == tab) {
+            return;
+        }
         self.tab = tab;
         self.offset = 0.;
         self.limit = 0.;
@@ -113,6 +166,8 @@ impl Profile {
         match self.tab {
             1 => &self.data.timeline,
             2 => &self.data.projects,
+            3 => &self.data.skills,
+            4 => &self.data.interests,
             _ => &self.data.links,
         }
     }
@@ -133,10 +188,15 @@ impl Profile {
         }
         let mut text = format!("{}\n{}", d.name, d.tagline);
         if self.tab == 0 {
-            text.push_str(&format!("\n{}\n{}", d.bio, d.stack.join(", ")))
+            text.push_str(&format!("\n{}\n{}", d.motto, d.bio))
+        } else if self.tab == 3 {
+            text.push_str(&format!("\n{}", d.stack.join(", ")))
         }
-        for item in self.items() {
+        for (i, item) in self.items().iter().enumerate() {
             text.push_str(&format!("\n{} {} {}", item.date, item.title, item.detail));
+            if self.tab == 1 && self.expanded.contains(&i) {
+                text.push_str(&format!("\n{}", item.body));
+            }
         }
         text
     }
@@ -177,7 +237,7 @@ impl Desktop {
         } else if w < 420. {
             105.
         } else {
-            154.
+            128.
         };
         let banner = r(x, y, w, h);
         let p = &self.profile;
@@ -190,7 +250,7 @@ impl Desktop {
         } else if w < 420. {
             62.
         } else {
-            92.
+            82.
         };
         let icon = r(
             x + if small { 10. } else { s * 0.34 },
@@ -231,8 +291,10 @@ impl Desktop {
             if small { 34. } else { 43. },
         );
         self.canvas.alpha(tabs, 12., t.line, 105);
-        for (i, name) in ["소개", "활동 기록", "프로젝트"].into_iter().enumerate() {
-            let cell = r(x + i as f32 * w / 3., tabs.y, w / 3., tabs.h);
+        let sections: Vec<_> = self.profile.tabs().collect();
+        let width = w / sections.len() as f32;
+        for (col, (i, name)) in sections.into_iter().enumerate() {
+            let cell = r(x + col as f32 * width, tabs.y, width, tabs.h);
             let op = Op::ProfileTab(i);
             let active = self.profile.tab == i;
             if active || self.hot(op) {
@@ -242,7 +304,7 @@ impl Desktop {
             self.canvas.center(
                 cell,
                 name,
-                14.,
+                if width < 78. { 12. } else { 14. },
                 if active { t.accent } else { t.ink },
                 active,
             );
@@ -255,58 +317,96 @@ impl Desktop {
         let c = &mut self.canvas;
         let mut used = 0.;
         if p.tab == 0 {
-            used += c.body(view, &d.bio, 16., t.ink, false, p.offset) + 22.;
-            used += c.body(view, "기술 스택", 16., t.ink, true, p.offset - used) + 9.;
+            if !d.motto.is_empty() {
+                used += c.body(
+                    view,
+                    &d.motto,
+                    if w < 420. { 16. } else { 19. },
+                    t.accent,
+                    true,
+                    p.offset,
+                ) + 10.;
+            }
+            used += c.body(view, &d.bio, 16., t.ink, false, p.offset - used) + 18.;
+        }
+        if p.tab == 3 && !d.stack.is_empty() {
+            used += c.body(view, "주력 언어", 16., t.ink, true, p.offset - used) + 10.;
             let mut left = view.x;
-            for skill in &d.stack {
+            for (skill, logo) in d.stack.iter().zip(&p.logos) {
                 let width = (skill
                     .chars()
                     .map(|ch| if ch.is_ascii() { 8.5 } else { 14. })
                     .sum::<f32>()
-                    + 26.)
-                    .min(view.w);
+                    + if logo.is_some() { 53. } else { 26. })
+                .min(view.w);
                 if left + width > view.right() + 0.1 {
                     left = view.x;
-                    used += 41.;
+                    used += 48.;
                 }
-                let b = r(left, top + used - p.offset, width, 33.);
+                let b = r(left, top + used - p.offset, width, 40.);
                 if b.y >= top && b.bottom() <= view.bottom() {
                     c.panel(b, 11., t.head);
-                    c.center(b, skill, 13., t.accent, true);
+                    if let Some(logo) = logo {
+                        widgets::cover(c, logo, r(b.x + 10., b.y + 9., 22., 22.), 4.);
+                        c.title_line(r(b.x + 40., b.y, b.w - 45., b.h), skill, 14., t.ink, true);
+                    } else {
+                        c.center(b, skill, 13., t.accent, true);
+                    }
                 }
                 left += width + 8.;
             }
             used += 55.;
-            if !d.links.is_empty() {
-                used += c.body(view, "링크", 16., t.ink, true, p.offset - used) + 6.;
+            if !d.skills.is_empty() {
+                used += c.body(view, "사용해 본 기술", 16., t.ink, true, p.offset - used) + 10.;
             }
         }
-        if p.tab != 0 && p.items().is_empty() {
-            c.center(view, "아직 등록된 내용이 없습니다", 14., t.muted, false);
-        }
+
         for (i, item) in p.items().iter().enumerate() {
             let timeline = p.tab == 1;
-            let linked = !timeline && (p.tab == 2 || destination(&item.url));
-            let op = Op::ProfileLink(p.tab == 2, i);
+            let app = if p.tab == 4 {
+                interest_app(&item.url)
+            } else {
+                None
+            };
+            let expanded = timeline && p.expanded.contains(&i);
+            let action = match p.tab {
+                0 | 2 => Some(Op::ProfileLink(p.tab == 2, i)),
+                1 if !item.body.is_empty() => Some(Op::Career(i)),
+                4 => app.map(Op::Launch),
+                _ => None,
+            };
             let start = top + used - p.offset;
+            let inset = if timeline {
+                25.
+            } else if p.tab == 4 {
+                48.
+            } else {
+                2.
+            };
             let body = r(
-                view.x + if timeline { 25. } else { 2. },
+                view.x + inset,
                 top,
-                view.w - 38.,
+                view.w - inset - if action.is_some() { 29. } else { 1. },
                 view.h,
             );
+            if let Some(id) = app
+                && start >= top
+                && start + 34. <= view.bottom()
+            {
+                c.icon(id, view.x + 18., start + 17., 34.);
+            }
             if timeline {
                 if start + 11. >= top + 5. && start + 16. <= view.bottom() {
                     c.circle(view.x + 7., start + 11., 5., t.accent);
                 }
                 used += c.body(body, &item.date, 13., t.accent, true, p.offset - used);
             }
-            let hot = self.hover == Some(op) || self.focus == Some(op);
+            let hot = action.is_some() && (self.hover == action || self.focus == action);
             used += c.body(
                 body,
                 &item.title,
                 16.,
-                if linked && (hot || p.tab == 0) {
+                if expanded || hot || p.tab == 0 || p.tab == 3 {
                     t.accent
                 } else {
                     t.ink
@@ -318,25 +418,55 @@ impl Desktop {
                 used += 4.;
                 used += c.body(body, &item.detail, 14., t.muted, false, p.offset - used);
             }
+            if expanded {
+                used += 9.;
+                used += c.body(body, &item.body, 15., t.ink, false, p.offset - used);
+            }
             used += 12.;
             let bottom = top + used - p.offset;
-            if linked && bottom > top && start < view.bottom() {
+            if let Some(op) = action
+                && bottom > top
+                && start < view.bottom()
+            {
                 let y = start.max(top);
                 let b = r(view.x, y, view.w, bottom.min(view.bottom()) - y);
                 self.hits.push(Hit {
                     area: b,
                     op,
                     win: Some(PROFILE),
-                    name: "열기",
+                    name: if timeline {
+                        if expanded {
+                            "경력 접기"
+                        } else {
+                            "경력 펼치기"
+                        }
+                    } else if let Some(id) = app {
+                        match id {
+                            GARAGE => "개러지",
+                            MUSIC => "음악",
+                            _ => "갤러리",
+                        }
+                    } else {
+                        "열기"
+                    },
                 });
                 if b.h > 20. {
                     let u = b.right() - 14.;
                     let v = y + b.h / 2.;
-                    c.line(
-                        &[(u - 4., v - 5.), (u + 1., v), (u - 4., v + 5.)],
-                        1.8,
-                        t.accent,
-                    );
+                    if timeline {
+                        let dy = if expanded { -2.5 } else { 2.5 };
+                        c.line(
+                            &[(u - 5., v - dy), (u, v + dy), (u + 5., v - dy)],
+                            1.8,
+                            t.accent,
+                        );
+                    } else {
+                        c.line(
+                            &[(u - 4., v - 5.), (u + 1., v), (u - 4., v + 5.)],
+                            1.8,
+                            t.accent,
+                        );
+                    }
                 }
             }
             if i + 1 < p.items().len() && bottom > top && bottom < view.bottom() {
@@ -368,6 +498,35 @@ mod tests {
             data.extend(entry.as_bytes());
         }
         data
+    }
+    #[test]
+    fn optional_sections_and_career_details() {
+        let mut os = Desktop::new(
+            "/profile/",
+            &volume(
+                r#"{"timeline":[{"title":"개발","body":"상세 업무"}],"stack":["Python"],"interests":[{"title":"여행","url":"/gallery/"}]}"#,
+            ),
+            true,
+        );
+        os.resize(1024., 768., 1.);
+        assert_eq!(
+            os.profile.tabs().map(|(i, _)| i).collect::<Vec<_>>(),
+            [0, 1, 3, 4]
+        );
+        os.dispatch(PROFILE, abi::OPEN, 1);
+        assert!(!os.profile.description().contains("상세 업무"));
+        os.profile.toggle(0);
+        assert!(os.profile.description().contains("상세 업무"));
+        os.profile.toggle(0);
+        assert!(!os.profile.description().contains("상세 업무"));
+        os.dispatch(PROFILE, abi::OPEN, 3);
+        assert!(os.profile.description().contains("Python"));
+        os.dispatch(PROFILE, abi::OPEN, 4);
+        assert!(os.profile.description().contains("여행"));
+        os.dispatch(PROFILE, abi::OPEN, abi::PROFILE_TABS);
+        assert_eq!(os.profile.tab, 4);
+        assert_eq!(interest_app("/gallery/"), Some(GALLERY));
+        assert_eq!(interest_app("/studio/"), None);
     }
     #[test]
     fn profile_content_and_destinations() {
