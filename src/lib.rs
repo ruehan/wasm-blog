@@ -817,7 +817,11 @@ impl Desktop {
                             || (b.win == Some(PROFILE)
                                 && matches!(
                                     b.op,
-                                    Op::Body | Op::ProfileLink(..) | Op::Career(_) | Op::Launch(_)
+                                    Op::Body
+                                        | Op::ProfileTab(_)
+                                        | Op::ProfileLink(..)
+                                        | Op::Career(_)
+                                        | Op::Launch(_)
                                 ))
                             || (b.win == Some(MUSIC)
                                 && matches!(b.op, Op::Body | Op::Mix(music::Action::Track(_))))

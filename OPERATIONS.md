@@ -126,7 +126,9 @@ HTTPS 또는 로컬 서버에서 한 번 접속해 서비스 워커가 설치되
 
 - `name`, `tagline`, `bio`에 이름, 한 줄 소개, 자기소개를 적는다. `motto`는 소개 상단에 표시할 한 문장이다.
 - 기술 탭에서 `stack`은 주력 언어 배열이고 `skills`는 분야별 `title`과 `detail` 목록이다.
-- 취향 탭의 `interests`에는 `title`, `detail`과 선택 사항인 `url`을 넣는다. `/garage/`, `/gallery/`, `/music/`은 해당 앱으로 연결된다. 비어 있는 탭은 숨긴다.
+- 개발 철학은 `engineering`, 모터스포츠는 `motorsport`, 창작과 일상은 `interests` 배열에 `title`과 `detail`을 넣는다. 항목이 없는 섹션은 메뉴에서 숨긴다.
+- 기술과 모터스포츠, 창작과 일상 항목에는 `stack`으로 관련 기술이나 취향을 나열할 수 있다. 기술 이름에 맞는 로고가 있으면 함께 표시한다.
+- 모터스포츠와 창작과 일상에서 `cover`는 PNG 경로, `status`는 이미지 설명, `color`는 팀 색상(`#RRGGBB`)이다. 양쪽 첫 항목 모두에 표지가 있으면 소개에 바로가기를 표시한다. 항목의 `url`은 `/garage/`, `/gallery/`, `/music/` 중 하나로 지정하면 해당 앱이 열린다.
 - `avatar`에는 `content/` 기준 PNG 경로를 넣는다. 예를 들어 `images/me.png`를 사용할 수 있다. 비워 두면 갈피 아이콘이 표시된다.
 - `links`에는 GitHub와 SNS 등을 `{"title":"GitHub","url":"https://github.com/USERNAME"}` 형식으로 추가한다. 외부 링크는 HTTPS만 지원한다.
 - `timeline`은 경력과 활동을 적는 목록이다. 각 항목에 `date`, `title`, `detail`을 넣으면 입력한 순서로 표시된다. `body`가 있으면 경력을 눌러 상세 내용을 펼칠 수 있다.

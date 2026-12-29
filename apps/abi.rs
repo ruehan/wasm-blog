@@ -14,7 +14,7 @@ pub const SEND: i32 = 21;
 pub const READ: i32 = 22;
 pub const MARK: i32 = 23;
 pub const POSITION: i32 = 24;
-pub const PROFILE_TABS: i32 = 5;
+pub const PROFILE_TABS: i32 = 7;
 pub const VIEW: i32 = 25;
 pub const PAGE_NO: i32 = 26;
 
