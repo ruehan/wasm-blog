@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { cloudStudio } from "../api/studio.mjs";
+import { digest, record } from "../publication.mjs";
 import { publicSite } from "../api/public.mjs";
 import { postgresStore } from "../db/postgres.mjs";
 
@@ -86,7 +87,9 @@ test("publish, revise and withdraw without rebuilding or disclosing originals", 
     assert.match(await text(url), /Hello/);
   assert.match(await text("/sitemap.xml"), /posts\/first/);
   assert.equal((await serve("/preview/posts/first/card.png")).status, 200);
-  const first = (await (await serve("/volume-index")).json())[0][0];
+  const first = digest(record("posts/first.md", Buffer.from(draft.text)));
+  const published = await (await serve("/volume-index")).json();
+  assert.ok(published.some(([hash]) => hash === first));
   assert.match(await text("/record/" + first), /Hello/);
   await store.save({ ...draft, revision: 1, text: "# Second" });
   assert.match(await text("/volume"), /Hello/);
