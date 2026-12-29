@@ -30,7 +30,7 @@
     {
       "date": "2023.03 ~ 2025.04",
       "title": "개발 직무 전환 준비",
-      "detail": "프로그래머스 데브코스에서 반려견 산책 서비스 DDang의 프론트엔드 팀장을 맡았어요."
+      "detail": "프로그래머스 데브코스 팀 프로젝트에서 프론트엔드 팀장을 맡았어요."
     },
     {
       "date": "2021.10 ~ 2023.03",
@@ -38,15 +38,5 @@
       "detail": "지능융합SW연구센터에서 웨어러블 센서로 걷는 동작을 분석하고 차량용 음성 인식 시스템을 연구했어요."
     }
   ],
-  "projects": [
-    {
-      "title": "DDang",
-      "detail": "반려견과 산책하다가 근처 산책자에게 함께 걷자고 제안하는 서비스",
-      "status": "팀 프로젝트",
-      "stack": ["React", "TypeScript", "Vite", "Geolocation"],
-      "body": "프론트엔드 팀장을 맡아 GPS로 산책 위치를 표시하고 근처 산책자를 찾는 기능을 구현했어요. 산책을 이어가면서 상대에게 함께 걷자고 제안하거나 친구 신청을 보낼 수 있어요.\n\n프로그래머스 데브코스 전공자반에서 인기 프로젝트상을 받았어요.",
-      "url": "https://hangyu-field-notes.vercel.app/projects/ddang",
-      "repo": "https://github.com/prgrms-web-devcourse-final-project/WEB1_1_DDang_FE"
-    }
-  ]
+  "projects": []
 }
