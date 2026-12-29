@@ -714,7 +714,7 @@ function updateEditor() {
   editorState=[kind,mode,command||(!editorAdapter && editorState?.[2])||0];
   editorAdapter?.render(...editorState);
 }
-if (location.hostname==="127.0.0.1") {
+if (location.protocol === "https:" || location.hostname === "127.0.0.1") {
   let enter=location.pathname==="/studio/";
   async function syncStudio() {
     const version=++studioVersion;
