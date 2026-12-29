@@ -6,7 +6,12 @@
   "headers": [
     {
       "source": "/volume-index",
-      "headers": [{ "key": "Content-Type", "value": "application/json" }]
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
     },
     {
       "source": "/record/:hash",
@@ -19,7 +24,27 @@
     },
     {
       "source": "/sw.js",
-      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/studio.mjs": {
+      "includeFiles": "web/{login.html,index.html,studio.html,studio.js}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/studio/",
+      "destination": "/api/studio"
+    },
+    {
+      "source": "/studio/:route+",
+      "destination": "/api/studio?route=:route"
     }
   ]
 }

@@ -44,7 +44,7 @@ section: dev
 
 ## 갈피 스튜디오
 
-스튜디오는 한 명의 관리자가 같은 컴퓨터에서 사용하는 로컬 편집기다. 기본 실행에서는 꺼져 있다. 내장 SQLite를 지원하는 Node.js가 필요하며 Node.js 26에서 테스트했다. 아래처럼 실행하고 [스튜디오](http://127.0.0.1:4173/studio/)를 연다. 공개 서버에 이 포트를 프록시하지 않는다.
+스튜디오는 한 명의 관리자가 사용하는 편집기다. 아래는 로컬 SQLite 모드이며 [Vercel에서 Neon을 사용하는 설정](#neon-스튜디오)은 별도로 제공한다. 기본 실행에서는 꺼져 있다. 내장 SQLite를 지원하는 Node.js가 필요하며 Node.js 26에서 테스트했다. 아래처럼 실행하고 [스튜디오](http://127.0.0.1:4173/studio/)를 연다. 공개 서버에 이 포트를 프록시하지 않는다.
 
 ```sh
 GALPI_STUDIO=1 node server.mjs 4173
@@ -55,7 +55,7 @@ GALPI_STUDIO=1 node server.mjs 4173
 1. 처음 실행할 때 프로젝트의 `.galpi/admin.key`에 관리자 키가 생성된다. 이 파일의 한 줄을 로그인 화면에 붙여 넣는다. 키를 채팅이나 공개 폴더에 넣지 않는다.
 2. 로그인하면 갈피 OS 안에서 스튜디오 창이 열린다. 최소화한 창은 대시보드의 시스템 위젯이나 통합 검색에서 **스튜디오**를 선택해 다시 연다. 세션은 8시간 뒤 또는 로그아웃이나 서버 재시작 시 종료된다. 키를 교체하려면 서버를 중지하고 키 파일만 지운 뒤 다시 실행한다.
 3. 파일 이름과 원문을 입력한 뒤 **저장**을 누르거나 편집란에서 Ctrl+S 또는 Command+S를 누르면 비공개 초안으로 저장된다. 완성되지 않은 원문도 저장할 수 있다. 파일 형식과 이름이 같으면 기존 초안의 버전이 올라간다. 이전 버전을 보관하는 기능은 없다. 다른 탭이 먼저 저장하면 새 이름으로 저장하거나 최신 초안을 불러온다.
-4. **서버 초안 선택**에서 초안을 선택하고 **불러오기**를 누르면 확인 후 해당 종류의 브라우저 작업본을 교체한다. **로컬 발행**은 공개 폴더에 파일을 추가하는 별도 작업이다.
+4. **SQLite 초안 선택**에서 초안을 선택하고 **불러오기**를 누르면 확인 후 해당 종류의 브라우저 작업본을 교체한다. **로컬 발행**은 공개 폴더에 파일을 추가하는 별도 작업이다.
 
 서버 원문은 UTF-8 기준 1MiB, 첨부 PNG는 개별 8MiB, 합계 16MiB까지 저장할 수 있다. 초안은 `.galpi/studio.sqlite`에 평문으로 저장된다. 서버를 중지하고 해당 파일을 복사해 백업한다. `.galpi/`는 Git과 공개 콘텐츠 묶음에서 제외된다. 서버 로그인은 브라우저의 로컬 작업본을 암호화하거나 지우지 않는다. 개인 브라우저 프로필에서 사용한다.
 
@@ -401,17 +401,37 @@ npm test
 
 - RSS, 사이트맵과 공유 카드의 기준 주소는 운영에서 `VERCEL_PROJECT_PRODUCTION_URL`, 미리보기에서 `VERCEL_URL`을 사용한다. 사용자 도메인을 고정하려면 Production에만 `GALPI_ORIGIN=https://blog.example.org` 형태로 지정한다.
 - 공개 콘텐츠는 빌드 시점의 `content/`에서 가져온다. 변경 사항을 공개하려면 다시 배포한다. `dist/site`에는 공개 데스크톱, 읽기 페이지, 공유 카드와 오프라인 파일을 넣는다. 상위 `dist` 폴더 전체를 배포하지 않는다.
-- 스튜디오와 SQLite는 로컬 전용이다. Vercel에서는 `/studio/`가 제공되지 않는다. 관리자 키와 비공개 초안을 `content/`에 넣지 않는다.
+- SQLite는 로컬 전용이다. Vercel의 `/studio/`는 아래 환경을 설정할 때만 열린다. 관리자 키와 비공개 초안을 `content/`에 넣지 않는다.
 
-## PostgreSQL 설계
+## Neon 스튜디오
 
 [001_studio.sql](db/migrations/001_studio.sql)은 새 Neon 데이터베이스를 위한 초기 스키마다. 빌드는 DB에 접속하지 않는다. 적용할 때는 별도 개발 브랜치에서 먼저 검증하고 환경마다 한 번만 실행한다. 다음 명령의 연결 문자열은 셸 환경에만 설정한다.
 
 ```sh
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/001_studio.sql
+psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f db/migrations/002_draft_files.sql
 ```
+
+001을 이미 적용했다면 [002](db/migrations/002_draft_files.sql)만 실행한다. Neon SQL Editor에서도 같은 순서로 적용할 수 있다. 운영 DB와 개발·미리보기 DB는 분리한다.
+
+Vercel에서 스튜디오를 사용할 배포 환경의 서버 환경 변수를 설정하고 다시 배포한다.
+
+| 변수 | 값 |
+|---|---|
+| `GALPI_STUDIO` | `1` |
+| `GALPI_ORIGIN` | 스튜디오를 열 정확한 HTTPS 주소. 예를 들어 `https://blog.example.org` |
+| `DATABASE_URL` | Neon에서 복사한 PostgreSQL 연결 문자열 |
+| `GALPI_ADMIN_KEY` | 환경마다 새로 생성한 관리자 키. 32바이트를 base64url로 인코딩한 43자 문자열 권장 |
+
+관리자 키는 개인 터미널에서 `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`로 생성한다. 키와 DB 주소는 공개 파일이나 Git에 넣지 않는다. 설정한 도메인의 `/studio/`에서 로그인한다. 세션은 8시간 동안 유효하며 로그아웃하거나 관리자 키를 교체하면 사용할 수 없다. 서버 인스턴스를 바꿔도 같은 DB와 키를 사용하면 세션을 유지한다.
+
+로컬에서는 `npm ci` 후 셸에 개발용 Neon 연결 문자열을 설정하고 `GALPI_STUDIO=1 GALPI_STORAGE=neon node server.mjs 4173`으로 실행한다. 로컬 관리자 키는 기존 `.galpi/admin.key`를 사용한다. 저장소를 바꿀 때 기존 브라우저 작업본은 남으므로 서버 초안 목록에서 원하는 버전을 확인한다. 기본 저장소는 SQLite이며 Neon 연결 실패 시 SQLite로 자동 전환하지 않는다.
+
+[저장 API](studio-api.mjs)는 인증 후 `GET /studio/drafts`로 목록을, `GET /studio/drafts/{kind}/{slug}`로 최신 초안을 제공한다. `POST /studio/drafts`에 종류, 슬러그, 원문, 파일, 예상 버전을 JSON으로 보낸다. 새 초안은 버전 0을 사용한다. 같은 버전을 두 번 저장하면 두 번째 요청은 409를 받는다. Neon에서는 임시로 PNG를 base64로 인코딩해 비공개 `draft_files`에 기록한다. 요청 본문 전체는 4,000,000바이트까지 허용한다. 저장해도 공개 사이트는 바뀌지 않는다.
+
+### 데이터 구조
 
 - `entries`는 종류와 슬러그로 구분한다. 저장 시 원문과 분류를 `revisions`에 추가하고 첨부 목록을 같은 트랜잭션에서 기록한다. 기존 버전에 1을 더한 번호가 충돌하면 다시 불러온다. 미완성 원문도 저장할 수 있으므로 발행 전에 형식과 첨부 파일을 검증한다.
 - 발행할 때 `published_revision`과 `published_at`을 함께 지정한다. 발행 취소 시 둘 다 NULL로 돌린다. 수정 중에는 이전 발행본이 유지된다.
 - 방문자 API는 `published_entries`와 `published_media` 뷰만 조회하도록 설계했다. 실제 연결 시 읽기 전용 역할에 스키마 USAGE와 두 뷰의 SELECT만 부여한다. 원본 키와 EXIF는 비공개로 두고 공개용 파일을 별도로 만든다. 발행 취소 시 이미 공개된 Blob의 회수는 별도로 처리해야 한다.
-- `admin_sessions`는 토큰 해시와 만료 시각을 저장한다. 기존 SQLite 데이터 이전, 서버 인증 및 Blob 업로드 연결은 아직 적용하지 않았다. `npm test`는 메모리에서 실행하는 PGlite로 스키마를 검증한다.
+- `admin_sessions`는 토큰 해시와 만료 시각을 저장한다. 기존 SQLite 데이터 자동 이전과 Blob 업로드는 아직 지원하지 않는다. `npm test`는 메모리에서 실행하는 PGlite로 스키마를 검증한다.

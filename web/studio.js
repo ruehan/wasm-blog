@@ -5,6 +5,7 @@ export async function mount(host, select, signOut) {
   const surface = host.attachShadow({ mode: "open" });
   const response = await fetch("/studio/surface");
   if (!response.ok) throw Error("스튜디오를 열 수 없습니다.");
+  const storage = response.headers.get("X-Galpi-Storage") || "서버";
   surface.innerHTML = await response.text();
   const $ = (selector) => surface.querySelector(selector);
   const kinds = ["posts", "gallery", "music"];
@@ -250,6 +251,8 @@ export async function mount(host, select, signOut) {
       );
     if (response.status === 413)
       throw Error("원문 또는 첨부 용량이 너무 큽니다.");
+    if (response.status === 503)
+      throw Error("저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.");
     if (!response.ok)
       throw Error("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.");
     return response.json();
@@ -258,7 +261,10 @@ export async function mount(host, select, signOut) {
   async function refresh(selected = "") {
     const entries = await api();
     library.replaceChildren(
-      new Option(entries.length ? "서버 초안 선택" : "저장된 초안 없음", ""),
+      new Option(
+        entries.length ? storage + " 초안 선택" : storage + " · 초안 없음",
+        "",
+      ),
     );
     for (const { kind: key, slug: name, revision } of entries) {
       const label = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" }[
@@ -311,22 +317,27 @@ export async function mount(host, select, signOut) {
       const images = {};
       for (const [id, file] of Object.entries(files))
         images[id] = await encode(file);
+      const body = JSON.stringify({
+        kind: key,
+        slug: name,
+        text,
+        revision,
+        files: images,
+      });
+      if (storage === "Neon" && new Blob([body]).size > 4000000)
+        throw Error(
+          "Neon 초안은 인코딩된 사진과 원문을 합쳐 4MB까지 저장할 수 있습니다.",
+        );
       const saved = await api("", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: key,
-          slug: name,
-          text,
-          revision,
-          files: images,
-        }),
+        body,
       });
       if (!host.isConnected) return;
       draft.savedSlug = name;
       draft.revision = saved.revision;
       persist(key, draft);
-      const label = "비공개 저장 완료 · v" + saved.revision;
+      const label = storage + " 비공개 저장 완료 · v" + saved.revision;
       try {
         await refresh(key + "/" + name);
       } catch {

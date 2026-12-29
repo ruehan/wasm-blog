@@ -8,9 +8,22 @@ const origin = new URL(
 );
 if (!["http:", "https:"].includes(origin.protocol))
   throw new Error("Invalid GALPI_ORIGIN");
+if (
+  process.env.GALPI_STORAGE &&
+  !["sqlite", "neon"].includes(process.env.GALPI_STORAGE)
+)
+  throw new Error("GALPI_STORAGE must be sqlite or neon");
 const admin =
   process.env.GALPI_STUDIO === "1" && origin.hostname === "127.0.0.1"
-    ? (await import("./admin.mjs")).studio(origin)
+    ? (await import("./admin.mjs")).studio(
+        origin,
+        undefined,
+        process.env.GALPI_STORAGE === "neon"
+          ? (await import("./db/postgres.mjs")).neonStore(
+              process.env.DATABASE_URL,
+            )
+          : undefined,
+      )
     : null;
 createServer(async (req, res) => {
   const path = req.url.split("?")[0];
