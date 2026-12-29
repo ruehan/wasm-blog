@@ -30,21 +30,14 @@ export function staticRecords() {
 
 export async function changePublication(store, blobs, request, reject) {
   const { kind, slug, revision, published, visible } = request ?? {};
+  const at = request.at ?? null;
   if (
-    typeof kind !== "string" ||
-    !Object.hasOwn(extensions, kind) ||
-    typeof slug !== "string" ||
-    !/^[a-z0-9-]{1,72}$/.test(slug) ||
-    !Number.isSafeInteger(revision) ||
-    revision < 1 ||
-    revision > 2147483647 ||
-    !(
-      published === null ||
-      (Number.isSafeInteger(published) &&
-        published > 0 &&
-        published <= revision)
-    ) ||
-    typeof visible !== "boolean"
+    typeof visible !== "boolean" ||
+    (at !== null &&
+      (!visible ||
+        !Number.isSafeInteger(at) ||
+        at <= Date.now() ||
+        at > 8640000000000000))
   )
     reject(400);
   if (!visible) {
@@ -52,7 +45,13 @@ export async function changePublication(store, blobs, request, reject) {
     return (await store.release(request, null)) ?? reject(409);
   }
   const draft = await store.get(kind, slug);
-  if (!draft || draft.revision !== revision || draft.published !== published)
+  if (
+    !draft ||
+    draft.revision !== revision ||
+    draft.published !== published ||
+    draft.scheduled !== (request.scheduled ?? null) ||
+    draft.due !== (request.due ?? null)
+  )
     reject(409);
   const { status, html } = previewDraft(draft);
   if (status !== 200) reject(422);

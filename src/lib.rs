@@ -45,6 +45,7 @@ mod icons;
 mod kernel;
 mod motion;
 mod preview;
+mod revision;
 mod search;
 mod session;
 mod settings;

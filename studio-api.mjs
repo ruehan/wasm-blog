@@ -168,16 +168,26 @@ export function studioHandler(origin, key, store, postgres, blobs) {
           return redirect("/studio/");
         }
         if (!id) reject(401);
+        const managing = postgres && path === "/studio/manage";
         const publishing = postgres && path === "/studio/publication";
         const mediaRequest =
           blobs &&
           ["/studio/media/prepare", "/studio/media/finish"].includes(path);
-        if (!publishing && !mediaRequest && path !== "/studio/drafts")
+        if (
+          !managing &&
+          !publishing &&
+          !mediaRequest &&
+          path !== "/studio/drafts"
+        )
           reject(404);
         if (req.headers.get("content-type") !== "application/json") reject(415);
         const raw = await body(
           req,
-          mediaRequest ? 2048 : postgres ? 4000000 : 24 * 1024 * 1024,
+          mediaRequest || publishing || managing
+            ? 2048
+            : postgres
+              ? 4000000
+              : 24 * 1024 * 1024,
         );
         if (!((await store.expires(id)) > Date.now())) reject(401);
         let d;
@@ -191,6 +201,47 @@ export function studioHandler(origin, key, store, postgres, blobs) {
             200,
             await upload(store, blobs, d, path.endsWith("/finish")),
           );
+        if (managing || publishing) {
+          const {
+            kind,
+            slug,
+            revision,
+            scheduled = null,
+            due = null,
+            published,
+          } = d ?? {};
+          const version = (n) => Number.isInteger(n) && n > 0 && n < 2147483647;
+          if (
+            !["posts", "gallery", "music"].includes(kind) ||
+            typeof slug !== "string" ||
+            !/^[a-z0-9-]{1,72}$/.test(slug) ||
+            !version(revision) ||
+            !(
+              published === null ||
+              (version(published) && published <= revision)
+            ) ||
+            !(
+              (scheduled === null && due === null) ||
+              (version(scheduled) &&
+                scheduled <= revision &&
+                Number.isSafeInteger(due))
+            )
+          )
+            reject(400);
+          if (managing) {
+            if (
+              !["trash", "recover", "cancel", "restoreVersion"].includes(
+                d.action,
+              ) ||
+              (d.action === "restoreVersion" &&
+                (!version(d.target) || d.target >= revision))
+            )
+              reject(400);
+            const result = await store.manage(d);
+            if (!result) reject(409);
+            return send(200, result);
+          }
+        }
         if (publishing) {
           const { changePublication } = await import("./publication.mjs");
           return send(200, await changePublication(store, blobs, d, reject));
@@ -232,6 +283,22 @@ export function studioHandler(origin, key, store, postgres, blobs) {
         if (!stream) reject(404);
         headers.set("Content-Type", item.mime);
         return new Response(stream, { headers });
+      }
+      if (postgres && path === "/studio/catalog")
+        return send(200, await store.list(true));
+      const history =
+        postgres &&
+        /^\/studio\/history\/(posts|gallery|music)\/([a-z0-9-]{1,72})(?:\/([1-9][0-9]{0,8}))?$/.exec(
+          path,
+        );
+      if (history) {
+        const data = await store.history(
+          history[1],
+          history[2],
+          Number(history[3]),
+        );
+        if (!data || data.length === 0) reject(404);
+        return send(200, data);
       }
       if (path === "/studio/drafts") return send(200, await store.list());
       const match =

@@ -44,12 +44,79 @@ dialog button{flex:none}
 #makePrivate{color:#bb374a}
 :host([dark]) #makePrivate{color:#ffaab1}
 #release [hidden]{display:none}
+[hidden]{display:none!important}
+#catalog{width:min(960px,96vw);padding:20px;background:var(--well)}
+#catalog .tools{display:flex;gap:8px;margin:16px 0}
+#catalog .tools select{flex:0 1 120px}
+#catalog input[type=search]{flex:1 1 180px}
+#catalog .panes{display:grid;grid-template-columns:minmax(230px,35%) minmax(0,1fr);gap:14px}
+#items,#inspector{background:var(--panel);border-radius:14px;height:clamp(280px,56dvh,550px);overflow:auto}
+#catalog .panes:has(#inspector[hidden]){grid-template-columns:1fr}
+#items:has(.empty){display:grid;place-items:center}
+#items{padding:6px}
+#items button{display:block;text-align:left;width:100%;height:auto;padding:13px;background:transparent;border:1px solid transparent}
+#items button:hover{border-color:var(--line)}
+#items button[aria-pressed=true]{background:#3199e51c;border-color:#429ae943}
+#catalog small,#catalog output,#catalog .hint,#release label{font-size:12px;color:var(--muted);line-height:1.6}
+#catalog output{display:block;margin-top:10px;min-height:20px}
+#items b,#items small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#items b{margin:4px 0;font-size:14px}
+#items em{font-style:normal;float:right;color:var(--accent);font-weight:550}
+#inspector{padding:20px;display:flex;flex-direction:column;gap:12px}
+#catalog h2{margin:0;font-size:19px;overflow-wrap:anywhere}
+#catalog .hint{overflow-wrap:anywhere}
+#catalog .actions{display:flex;gap:6px;flex-wrap:wrap}
+#catalog .actions button{flex:auto}
+#catalog .primary,#schedule{background:#0573ac;color:white}
+#catalog .danger{color:#b13242}
+:host([dark]) #catalog .danger{color:#ffacbc}
+#comparison{flex:1;min-height:110px;overflow:auto;font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--well);border-radius:10px}
+#comparison del,#comparison ins{display:inline;box-decoration-break:clone;text-decoration:none;padding:1px 3px}
+#comparison del{background:#fc586027}
+#comparison ins{background:#29bd782b}
+#catalog .empty{padding:30px 14px;text-align:center;color:var(--muted)}
+#when{min-width:0;flex:1;display:block}
+#scheduleRow{margin:12px 0}
+@media(max-width:690px){
+ #catalog{padding:12px}
+ #catalog .tools{margin:10px 0;flex-wrap:wrap;gap:5px}
+ #catalog .tools select{flex:1 1 25%}
+ #catalog input[type=search]{flex-basis:100%}
+ #catalog .panes{grid-template-columns:1fr;gap:8px}
+ #items{height:20dvh}
+ #items button{padding:8px}
+ #inspector{height:43dvh;padding:12px;gap:7px}
+ #catalog .actions button{font-size:12px}
+}
 </style>
+<dialog id="catalog" aria-label="콘텐츠 관리">
+<nav><strong>콘텐츠 관리</strong><button id="sync">새로고침</button><button id="exitCatalog">닫기</button></nav>
+<div class="tools">
+<input id="findEntry" type="search" placeholder="제목 또는 파일 이름 검색" aria-label="콘텐츠 검색">
+<select id="entryType" aria-label="종류"><option value="">모든 종류</option><option value="posts">개발 노트</option><option value="gallery">사진 앨범</option><option value="music">음악</option></select>
+<select id="entryStatus" aria-label="상태"><option value="all">전체</option><option value="public">공개</option><option value="private">비공개</option><option value="editing">작성 중</option><option value="scheduled">발행 예약</option><option value="trash">휴지통</option></select>
+<select id="entrySort" aria-label="정렬"><option value="latest">최근 수정순</option><option value="oldest">오래된순</option><option value="title">제목순</option></select>
+</div>
+<div class="panes">
+<div id="items" aria-label="콘텐츠 목록"></div>
+<div id="inspector">
+<div><h2 id="entryTitle"></h2><div class="hint" id="entryInfo"></div></div>
+<div class="actions"><button class="primary" id="editEntry">편집기로 열기</button><button id="cancelSchedule">예약 취소</button><button id="trashEntry" class="danger">휴지통으로</button><button class="primary" id="recover">비공개로 복구</button></div>
+<nav><b>수정 이력</b><select id="versions" aria-label="비교할 버전"></select></nav>
+<div class="hint" id="baseline"></div>
+<div id="comparison" tabindex="0" aria-label="원문 비교"></div>
+<div class="actions"><button id="restoreVersion">이 버전으로 새 초안 만들기</button></div>
+</div>
+</div>
+<output id="catalogStatus" role="status"></output>
+</dialog>
+
 <dialog id="release" aria-labelledby="releaseTitle">
 <nav><strong id="releaseTitle">발행 관리</strong><button id="done">닫기</button></nav>
 <a id="address" target="_blank" rel="noopener"></a>
 <b id="visibility"></b>
 <p id="explain" role="status"></p>
+<div id="scheduleRow"><label for="when">예약 발행 · 기기의 현지 시각</label><nav><input id="when" type="datetime-local"><button id="schedule">예약</button></nav></div>
 <footer><button id="makePrivate">비공개 전환</button><button id="makePublic">발행</button></footer>
 </dialog>
 <dialog id="media" aria-label="사진 보관함">
@@ -65,6 +132,7 @@ dialog button{flex:none}
 <button id="browse" hidden>사진 보관함</button>
 <button id="download" disabled>내보내기</button><button id="publish" disabled>로컬 발행</button><button id="manage" hidden>발행 관리</button>
 </div>
+<button id="libraryButton" hidden>콘텐츠 관리</button>
 <div class="draft">
 <select id="drafts" aria-label="서버 초안"><option value="">저장된 초안</option></select>
 <button id="open" disabled>불러오기</button>

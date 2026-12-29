@@ -16,7 +16,13 @@ test("Vercel Studio is disabled without explicit credentials", async () => {
 test("cloud Studio sessions, atomic saves and published revisions across instances", async (t) => {
   const db = new PGlite();
   t.after(() => db.close());
-  for (const migration of ["001_studio", "002_draft_files", "003_media"])
+  for (const migration of [
+    "001_studio",
+    "002_draft_files",
+    "003_media",
+    "004_publication",
+    "005_management",
+  ])
     await db.exec(
       readFileSync(
         new URL("../db/migrations/" + migration + ".sql", import.meta.url),

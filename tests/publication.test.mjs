@@ -15,6 +15,7 @@ test("publish, revise and withdraw without rebuilding or disclosing originals", 
     "002_draft_files",
     "003_media",
     "004_publication",
+    "005_management",
   ])
     await db.exec(
       readFileSync(

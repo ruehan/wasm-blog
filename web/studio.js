@@ -1,4 +1,5 @@
-import { draft_preview } from "/galpi.js";
+import * as wasm from "/galpi.js";
+const { draft_preview } = wasm;
 // The desktop owns the guest and its layout. Only native text, file and
 // network operations live in this adapter. Do not instantiate the OS again.
 export async function mount(host, select, signOut) {
@@ -24,6 +25,8 @@ export async function mount(host, select, signOut) {
     makePrivate = $("#makePrivate");
   publish.hidden = online;
   manage.hidden = !online;
+  $("#libraryButton").hidden = !online;
+  $(".draft").hidden = online;
   const today = new Date().toLocaleDateString("sv-SE");
   const templates = {
     posts:
@@ -51,6 +54,7 @@ export async function mount(host, select, signOut) {
     openDraft.disabled = busy || !library.value;
     library.disabled = busy;
     manage.disabled = busy;
+    $("#libraryButton").disabled = busy;
     $("#browse").disabled = busy;
   }
   library.onchange = controls;
@@ -416,6 +420,8 @@ export async function mount(host, select, signOut) {
       signOut();
       throw Error("다시 로그인하세요.");
     }
+    if (response.status === 409 && resource === "manage")
+      throw Error("상태가 변경됐습니다. 새로고침 후 다시 시도하세요.");
     if (response.status === 409 && resource === "publication")
       throw Error(
         "서버 버전 또는 공개 상태가 바뀌었거나 같은 주소의 파일이 있습니다. 최신 저장본을 확인하세요.",
@@ -436,6 +442,7 @@ export async function mount(host, select, signOut) {
   }
 
   async function refresh(selected = "") {
+    if (online) return;
     const entries = await api();
     library.replaceChildren(
       new Option(
@@ -474,7 +481,7 @@ export async function mount(host, select, signOut) {
       const path = key + "/" + name;
       const draft = await api("/" + path);
       if (!host.isConnected || kind !== key || name !== slug.value) return;
-      const { revision, published } = draft;
+      const { revision, published, scheduled, due } = draft;
       const current =
         revision === local.revision && draft.text === source.value;
       const address = $("#address");
@@ -491,12 +498,25 @@ export async function mount(host, select, signOut) {
           : "저장한 v" +
             revision +
             "의 원문과 첨부 사진이 방문자에게 공개됩니다. 공개한 내용을 다른 사람이 저장할 수 있습니다.";
+      if (scheduled) {
+        $("#visibility").textContent +=
+          " · v" + scheduled + " 예약 " + new Date(due).toLocaleString("ko-KR");
+        $("#explain").textContent +=
+          " 예약 변경 또는 즉시 발행 시 기존 예약은 취소됩니다.";
+      }
+      $("#scheduleRow").hidden = !current || published === revision;
+      $("#when").value = "";
       makePrivate.hidden = !published;
       makePublic.hidden = !current || published === revision;
       makePublic.textContent = "v" + revision + " 발행";
-      function change(visible) {
+      function change(visible, at = null) {
+        if (at !== null && (!Number.isFinite(at) || at <= Date.now())) {
+          $("#explain").textContent = "현재보다 늦은 날짜와 시각을 선택하세요.";
+          return;
+        }
         return task(async () => {
-          makePublic.disabled =
+          $("#schedule").disabled =
+            makePublic.disabled =
             makePrivate.disabled =
             $("#done").disabled =
               true;
@@ -514,15 +534,20 @@ export async function mount(host, select, signOut) {
                   slug: name,
                   revision,
                   published,
+                  scheduled,
+                  due,
+                  at,
                   visible,
                 }),
               },
               "publication",
             );
             release.close();
-            const message = result.published
-              ? "발행 완료 · v" + result.published
-              : "비공개 전환 완료";
+            const message = result.scheduled
+              ? "예약 완료 · " + new Date(at).toLocaleString("ko-KR")
+              : result.published
+                ? "발행 완료 · v" + result.published
+                : "비공개 전환 완료";
             notice.textContent = message;
             try {
               await refresh(path);
@@ -533,13 +558,16 @@ export async function mount(host, select, signOut) {
             $("#explain").textContent = error.message;
             notice.textContent = error.message;
           } finally {
-            makePublic.disabled =
+            $("#schedule").disabled =
+              makePublic.disabled =
               makePrivate.disabled =
               $("#done").disabled =
                 false;
           }
         });
       }
+      $("#schedule").onclick = () =>
+        change(true, new Date($("#when").value).getTime());
       makePublic.onclick = () => change(true);
       makePrivate.onclick = () => change(false);
       release.showModal();
@@ -627,9 +655,9 @@ export async function mount(host, select, signOut) {
     });
   }
 
-  openDraft.onclick = () =>
-    task(async () => {
-      const path = library.value;
+  openDraft.onclick = () => openEntry(library.value);
+  function openEntry(path) {
+    return task(async () => {
       notice.textContent = "불러오는 중…";
       const d = await api("/" + path);
       const files = {};
@@ -665,7 +693,10 @@ export async function mount(host, select, signOut) {
       select(kinds.indexOf(kind));
       load();
     });
-  task(() => refresh());
+  }
+  if (online)
+    setupCatalog($, api, openEntry, () => kind + "/" + slug.value, notice);
+  else task(() => refresh());
   async function logout() {
     try {
       const result = await fetch("/studio/logout", { method: "POST" });
@@ -692,4 +723,260 @@ export async function mount(host, select, signOut) {
       for (const url of urls.values()) URL.revokeObjectURL(url);
     },
   };
+}
+
+function setupCatalog($, api, openEntry, editing, notice) {
+  const modal = $("#catalog"),
+    items = $("#items"),
+    panel = $("#inspector"),
+    versions = $("#versions"),
+    result = $("#comparison"),
+    status = $("#catalogStatus");
+  const filters = [
+    $("#findEntry"),
+    $("#entryType"),
+    $("#entryStatus"),
+    $("#entrySort"),
+  ];
+  const labels = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" };
+  const key = (row) => row.kind + "/" + row.slug;
+  const date = (ms) =>
+    new Date(ms).toLocaleString("ko-KR", {
+      dateStyle: "short",
+      timeStyle: "short",
+    });
+  const state = (row) =>
+    row.trashed
+      ? "휴지통"
+      : row.scheduled
+        ? "예약"
+        : row.published
+          ? row.published === row.revision
+            ? "공개"
+            : "공개 · 수정 중"
+          : "비공개";
+  const error = (e) => (status.textContent = e.message);
+  let entries = [],
+    active = null,
+    epoch = 0,
+    request = 0;
+  async function inspect(row) {
+    const id = ++epoch;
+    active = row;
+    for (const item of items.children)
+      item.setAttribute("aria-pressed", String(item.value === key(row)));
+    panel.hidden = false;
+    panel.scrollTop = 0;
+    $("#entryTitle").textContent = row.title || row.slug;
+    $("#entryInfo").textContent =
+      labels[row.kind] +
+      " · " +
+      key(row) +
+      " · " +
+      state(row) +
+      (row.published ? " v" + row.published : "") +
+      (row.scheduled ? " · v" + row.scheduled + " 발행 " + date(row.due) : "");
+    $("#recover").hidden = !row.trashed;
+    $("#editEntry").hidden = $("#trashEntry").hidden = row.trashed;
+    $("#cancelSchedule").hidden = !row.scheduled;
+    const restore = $("#restoreVersion");
+    restore.hidden = true;
+    versions.disabled = true;
+    versions.replaceChildren();
+    result.textContent = "수정 이력을 읽는 중…";
+    $("#baseline").textContent = "";
+    const path = "/" + key(row);
+    const history = await api(path, undefined, "history");
+    if (id !== epoch) return;
+    if (history[0].revision !== row.revision)
+      throw Error("새 버전이 있습니다. 새로고침해 주세요.");
+    for (const version of history)
+      versions.add(
+        new Option(
+          "v" +
+            version.revision +
+            " · " +
+            date(version.updated) +
+            " · 사진 " +
+            version.photos,
+          version.revision,
+        ),
+      );
+    versions.selectedIndex = history.length > 1 ? 1 : 0;
+    const current = await api(path + "/" + row.revision, undefined, "history");
+    if (id !== epoch) return;
+    async function compare() {
+      const previous = Number(versions.value);
+      restore.hidden = true;
+      result.textContent = "비교 중…";
+      const earlier =
+        previous === row.revision
+          ? current
+          : await api(path + "/" + previous, undefined, "history");
+      if (id !== epoch || Number(versions.value) !== previous) return;
+      const same = previous === row.revision;
+      $("#baseline").textContent = same
+        ? "최신 저장본 · v" + previous
+        : "v" + previous + " → v" + row.revision + " (최신)　− 삭제　+ 추가";
+      if (same) result.textContent = current.text;
+      else if (wasm.revision_diff)
+        result.innerHTML = wasm.revision_diff(earlier.text, current.text);
+      else
+        result.textContent = "비교 기능을 사용하려면 페이지를 새로고침하세요.";
+      result.scrollTop = 0;
+      restore.hidden = same || row.trashed;
+    }
+    versions.onchange = () => compare().catch(error);
+    versions.disabled = false;
+    await compare();
+  }
+  function draw(preferred) {
+    ++epoch;
+    const [query, kind, mode, sort] = filters.map((f) => f.value.trim());
+    const rows = entries.filter((row) => {
+      if (row.trashed !== (mode === "trash") || (kind && row.kind !== kind))
+        return false;
+      if (
+        (mode === "scheduled" && !row.scheduled) ||
+        (mode === "public" && !row.published) ||
+        (mode === "private" && row.published) ||
+        (mode === "editing" &&
+          row.revision <= Math.max(row.scheduled || 0, row.published || 0))
+      )
+        return false;
+      return (row.title + " " + row.slug)
+        .toLowerCase()
+        .includes(query.toLowerCase());
+    });
+    if (sort === "oldest") rows.reverse();
+    if (sort === "title")
+      rows.sort((a, b) =>
+        (a.title || a.slug).localeCompare(b.title || b.slug, "ko"),
+      );
+    items.replaceChildren();
+    active = null;
+    panel.hidden = true;
+    status.textContent = rows.length + "개 항목";
+    if (!rows.length) {
+      const message = document.createElement("p");
+      message.className = "empty";
+      message.textContent = entries.length
+        ? "조건에 맞는 항목이 없습니다."
+        : "저장된 콘텐츠가 없습니다.";
+      items.append(message);
+      status.textContent = entries.length
+        ? "검색어나 필터를 변경해 보세요."
+        : "편집기에서 첫 초안을 저장하면 여기에 표시됩니다.";
+      return;
+    }
+    for (const row of rows) {
+      const button = document.createElement("button");
+      button.value = key(row);
+      const badge = document.createElement("em"),
+        type = document.createElement("small"),
+        title = document.createElement("b"),
+        meta = document.createElement("small");
+      badge.textContent = state(row);
+      type.textContent = labels[row.kind];
+      title.textContent = row.title || row.slug;
+      meta.textContent = "v" + row.revision + " · " + date(row.updated);
+      button.append(badge, type, title, meta);
+      button.onclick = () => inspect(row).catch(error);
+      items.append(button);
+    }
+    const selected = rows.find((r) => key(r) === preferred) ?? rows[0];
+    items.children[rows.indexOf(selected)].scrollIntoView({ block: "nearest" });
+    inspect(selected).catch(error);
+  }
+  async function reload(preferred, message) {
+    const version = ++request;
+    status.textContent = "콘텐츠를 불러오는 중…";
+    const rows = await api("", undefined, "catalog");
+    if (version !== request || !modal.open) return;
+    entries = rows;
+    draw(preferred);
+    if (message) status.textContent = message;
+  }
+  for (const field of filters)
+    field.oninput = () => draw(active && key(active));
+  $("#libraryButton").onclick = () => {
+    filters.forEach((f) =>
+      f.tagName === "SELECT" ? (f.selectedIndex = 0) : (f.value = ""),
+    );
+    modal.showModal();
+    reload(editing()).catch(error);
+  };
+  modal.onclose = () => {
+    ++request;
+    ++epoch;
+    items.replaceChildren();
+    result.replaceChildren();
+    entries = [];
+    active = null;
+    panel.hidden = true;
+  };
+  $("#exitCatalog").onclick = () => modal.close();
+  $("#sync").onclick = () => reload(active && key(active)).catch(error);
+  $("#editEntry").onclick = () => {
+    const path = key(active);
+    modal.close();
+    openEntry(path);
+  };
+  async function change(action, description, message) {
+    const row = active;
+    const target = Number(versions.value);
+    if (!row || !confirm((row.title || row.slug) + "\n" + description)) return;
+    const { kind, slug, revision, published, scheduled, due } = row;
+    modal.inert = true;
+    try {
+      const data = await api(
+        "",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action,
+            kind,
+            slug,
+            revision,
+            published,
+            scheduled,
+            due,
+            target,
+          }),
+        },
+        "manage",
+      );
+      if (action === "restoreVersion")
+        message =
+          "v" + data.revision + "으로 복원했습니다. 편집기로 열어 확인하세요.";
+      if (editing() === key(row)) notice.textContent = message;
+      await reload(key(row), message);
+    } catch (e) {
+      error(e);
+    } finally {
+      modal.inert = false;
+    }
+  }
+  $("#trashEntry").onclick = () =>
+    change(
+      "trash",
+      "공개와 예약을 해제하고 휴지통으로 옮길까요?",
+      "휴지통으로 옮겼습니다.",
+    );
+  $("#recover").onclick = () =>
+    change("recover", "비공개 상태로 복구할까요?", "비공개로 복구했습니다.");
+  $("#cancelSchedule").onclick = () =>
+    change(
+      "cancel",
+      "예약을 취소할까요? 기존 공개본은 유지됩니다.",
+      "발행 예약을 취소했습니다.",
+    );
+  $("#restoreVersion").onclick = () =>
+    change(
+      "restoreVersion",
+      "v" +
+        versions.value +
+        "의 원문과 사진을 새 버전으로 복원할까요? 기존 공개본과 예약은 유지됩니다.",
+    );
 }
