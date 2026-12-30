@@ -20,6 +20,20 @@ struct Fold {
     width: f32,
 }
 
+// One shared copy for both gallery aliases and desktop wallpapers.
+#[cfg(target_arch = "wasm32")]
+pub static PHOTOS: [&[u8]; 3] = [
+    include_bytes!("../dist/wallpapers/alpine.jpg"),
+    include_bytes!("../dist/wallpapers/opal.jpg"),
+    include_bytes!("../dist/wallpapers/coast.jpg"),
+];
+#[cfg(not(target_arch = "wasm32"))]
+pub static PHOTOS: [&[u8]; 3] = [
+    include_bytes!("../assets/alpine.png"),
+    include_bytes!("../assets/opal.png"),
+    include_bytes!("../assets/coast.png"),
+];
+
 pub fn photo(size: (u32, u32), variant: usize) -> Option<(tiny_skia::Pixmap, f32, f32, f32)> {
     use tiny_skia::Pixmap;
     if variant == 0 {
@@ -34,14 +48,22 @@ pub fn photo(size: (u32, u32), variant: usize) -> Option<(tiny_skia::Pixmap, f32
         return None;
     }
     let variant = variant - 1;
-    let scene = Pixmap::decode_png(if variant == 0 {
-        include_bytes!("../assets/alpine.png")
-    } else if variant == 1 {
-        include_bytes!("../assets/opal.png")
+    let bytes = PHOTOS[variant];
+    #[cfg(target_arch = "wasm32")]
+    let bytes = if size.0 <= 400 && size.1 <= 225 {
+        let previews: [&[u8]; 3] = [
+            include_bytes!("../dist/wallpapers/alpine-preview.jpg"),
+            include_bytes!("../dist/wallpapers/opal-preview.jpg"),
+            include_bytes!("../dist/wallpapers/coast-preview.jpg"),
+        ];
+        previews[variant]
     } else {
-        include_bytes!("../assets/coast.png")
-    })
-    .unwrap();
+        bytes
+    };
+    #[cfg(target_arch = "wasm32")]
+    let scene = crate::gallery::article_photo(bytes)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let scene = Pixmap::decode_png(bytes).ok()?;
     let w = size.0 as f32;
     let h = size.1 as f32;
     let zoom = (w / scene.width() as f32).max(h / scene.height() as f32);

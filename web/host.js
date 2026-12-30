@@ -1,13 +1,21 @@
 // Browser device adapter. Layout, hit testing, shortcuts and drawing live in Rust.
 import { wallpaper } from "/circuit.js";
 import init, { Desktop } from "/galpi.js";
+let boot = document.getElementById("boot");
+function finishBoot() {
+  boot.remove();
+  boot = null;
+}
 const [{ memory }, volume] = await Promise.all([
   init(),
   fetch("/volume").then((response) => {
     if (!response.ok) throw new Error("Volume unavailable");
     return response.arrayBuffer();
   }),
-]);
+]).catch(error => {
+  if (boot) boot.textContent = "Galpi OS를 불러오지 못했습니다. 새로고침해 주세요.";
+  throw error;
+});
 const root = document.querySelector("main");
 let canvas = root.querySelector("canvas");
 const overlay = root.querySelector("div");
@@ -151,6 +159,7 @@ function connect() {
         os.gpu_mode(true);
         begin();
       } else if (data.done) {
+        if (boot) finishBoot();
         inFlight--;
         if (os.pending()) wake();
       }
@@ -295,6 +304,7 @@ function draw(now) {
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
     updateCircuit(filter);
     present();
+    if (boot && !gpu) finishBoot();
     controls();
     updateEditor();
     updateGarage();

@@ -50,6 +50,17 @@ test("static site preserves public URLs and offline files without exposing Studi
   const live = join(root, "live");
   exportSite(live, "https://example.org", pathToFileURL(content + "/"), true);
   assert.ok(existsSync(join(live, "index.html")));
+  const shell = read("index.html").toString();
+  for (const url of ["/galpi_bg.wasm", "/volume"]) {
+    assert.ok(shell.includes(`rel="preload" href="${url}" as="fetch"`));
+  }
+  assert.match(shell, /id="boot" role="status"/);
+  // Keep full-size source PNGs out of the initial desktop download.
+  const wasm = read("galpi_bg.wasm");
+  for (const name of ["alpine", "coast", "opal"]) {
+    const png = readFileSync(new URL(`../assets/${name}.png`, import.meta.url));
+    assert.equal(wasm.includes(png), false);
+  }
   for (const dir of [output, live]) {
     assert.ok(existsSync(join(dir, "garage/index.html")));
     assert.ok(existsSync(join(dir, "motors/viewer.js")));

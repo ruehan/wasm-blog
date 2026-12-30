@@ -164,9 +164,9 @@ impl Gallery {
                 let mut parts = line.splitn(3, '|').map(str::trim);
                 let file = parts.next().unwrap();
                 let bytes: Cow<'static, [u8]> = match file {
-                    "@alpine" => Cow::Borrowed(include_bytes!("../assets/alpine.png")),
-                    "@coast" => Cow::Borrowed(include_bytes!("../assets/coast.png")),
-                    "@opal" => Cow::Borrowed(include_bytes!("../assets/opal.png")),
+                    "@alpine" => Cow::Borrowed(crate::wallpaper::PHOTOS[0]),
+                    "@coast" => Cow::Borrowed(crate::wallpaper::PHOTOS[2]),
+                    "@opal" => Cow::Borrowed(crate::wallpaper::PHOTOS[1]),
                     _ => match files.get(file) {
                         Some(data) => Cow::Owned(data.to_vec()),
                         None => continue,

@@ -2,6 +2,10 @@
 <html lang="ko">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="preload" href="/galpi_bg.wasm" as="fetch" type="application/wasm" crossorigin fetchpriority="high" />
+  <link rel="preload" href="/volume" as="fetch" crossorigin />
+  <link rel="modulepreload" href="/galpi.js" />
+  <link rel="modulepreload" href="/circuit.js" />
   <title>Galpi OS</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/galpi.svg" />
@@ -12,6 +16,7 @@
       box-sizing: border-box;
     }
     body {
+      background: #408fba;
       margin: 0;
       overflow: hidden;
     }
@@ -21,6 +26,17 @@
       position: relative;
       touch-action: none;
       user-select: none;
+    }
+    #boot {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 14px;
+      color: white;
+      font: 600 19px system-ui, sans-serif;
+      pointer-events: none;
     }
     canvas {
       display: block;
@@ -42,6 +58,14 @@
     }
   </style>
   <!--article-->
+  <div id="boot" role="status">
+    <svg width="62" height="62" viewBox="0 0 128 128" aria-hidden="true">
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#39c6bd"/><stop offset="1" stop-color="#2159ae"/></linearGradient>
+      <rect width="128" height="128" rx="30" fill="url(#sky)"/>
+      <path fill="white" d="M39 29h50v70L64 83 39 99z"/>
+    </svg>
+    Galpi OS
+  </div>
   <main>
     <canvas role="img" aria-live="polite"></canvas>
     <div></div>

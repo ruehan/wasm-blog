@@ -8,6 +8,7 @@ if ! command -v wasm-bindgen >/dev/null; then
 fi
 node scripts/build-garage.mjs
 node scripts/build-atlas.mjs
+node scripts/build-wallpapers.mjs
 export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128"
 cargo build --locked --release --target wasm32-unknown-unknown
 wasm-bindgen --target web --no-typescript --out-dir dist target/wasm32-unknown-unknown/release/galpi.wasm
