@@ -124,17 +124,27 @@ impl Desktop {
             }
             let mid = area.y + row * 0.5;
             let post = &self.posts[i];
-            let (symbol, light, deep) = match post.tag.as_str() {
-                "GPU" => ("GPU", 0x558ef9, 0x2647aa),
-                "Wasm" => ("W", 0x9c85fa, 0x5835b0),
-                "제작기" => ("UI", 0x39bdb6, 0x126679),
-                _ => ("</>", 0x425777, 0x14243b),
-            };
             let side = if narrow || row < 72. { 48. } else { 68. };
             let c = &mut self.canvas;
             let cover = r(x, mid - side / 2., side, side);
-            c.enamel(cover, side * ICON_CURVE, light, deep);
-            c.center(cover, symbol, side * 0.31, WHITE, true);
+            if let Some(image) = post.thumbnail() {
+                widgets::cover(c, image, cover, side * 0.16);
+            } else {
+                let (symbol, light, deep) = match post.tag.as_str() {
+                    "GPU" => ("GPU", 0x558ef9, 0x2647aa),
+                    "Wasm" => ("W", 0x9c85fa, 0x5835b0),
+                    "제작기" => ("UI", 0x39bdb6, 0x126679),
+                    _ => ("</>", 0x425777, 0x14243b),
+                };
+                c.enamel(cover, side * ICON_CURVE, light, deep);
+                c.center(
+                    cover,
+                    post.part_label().as_deref().unwrap_or(symbol),
+                    side * 0.31,
+                    WHITE,
+                    true,
+                );
+            }
             let left = x + side + if narrow { 13. } else { 21. };
             let w = x + width - left - 22.;
             let detail = !narrow && row >= 96.;

@@ -18,6 +18,20 @@ pub struct Post {
     pub series_complete: bool,
     pub blocks: Vec<Block>,
 }
+impl Post {
+    pub fn part_label(&self) -> Option<String> {
+        (!self.series.is_empty() && (1..=999).contains(&self.part))
+            .then(|| format!("{:02}", self.part))
+    }
+
+    pub fn thumbnail(&self) -> Option<&Pixmap> {
+        self.blocks.iter().find_map(|block| match &block.style {
+            Style::Image(image) => Some(image),
+            _ => None,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Block {
     pub text: String,
@@ -162,6 +176,30 @@ pub fn mount(data: &[u8]) -> Vec<Post> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thumbnail_uses_the_first_decoded_image() {
+        let mut data = Vec::new();
+        let first = Pixmap::new(16, 9).unwrap().encode_png().unwrap();
+        let second = Pixmap::new(9, 16).unwrap().encode_png().unwrap();
+        for entry in [
+            "a.md".as_bytes(),
+            b"# A\n\n![missing](missing.png)\n\n![first](first.png)\n\n![second](second.png)",
+            b"b.md",
+            b"# B\n\nText only",
+            b"first.png",
+            &first,
+            b"second.png",
+            &second,
+        ] {
+            data.extend((entry.len() as u32).to_le_bytes());
+            data.extend(entry);
+        }
+        let posts = mount(&data);
+        let image = posts[0].thumbnail().unwrap();
+        assert_eq!((image.width(), image.height()), (16, 9));
+        assert!(posts[1].thumbnail().is_none());
+    }
+
     #[test]
     fn volume_and_markdown() {
         let mut data = vec![];

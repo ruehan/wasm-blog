@@ -184,7 +184,9 @@ impl Desktop {
                 }
                 self.canvas.center(
                     r(b.x, b.y, 44., b.h),
-                    &format!("{:02}", n + 1),
+                    &self.posts[i]
+                        .part_label()
+                        .unwrap_or_else(|| format!("{:02}", n + 1)),
                     13.,
                     t.accent,
                     true,
@@ -236,13 +238,7 @@ impl Desktop {
         c.alpha(b, 16., if hot { t.hover } else { t.bg }, 190);
         let side = (b.h - 24.).min(b.w * 0.26).max(0.);
         let cover = r(b.x + 12., b.y + (b.h - side) / 2., side, side);
-        if let Some(image) = first.blocks.iter().find_map(|block| {
-            if let Style::Image(p) = &block.style {
-                Some(p)
-            } else {
-                None
-            }
-        }) {
+        if let Some(image) = first.thumbnail() {
             widgets::cover(c, image, cover, 11.);
         } else {
             c.enamel(cover, 11., 0x708cf8, 0x4232a3);
@@ -315,6 +311,8 @@ mod tests {
         let mut os = desktop();
         assert_eq!(os.series.books[0].ids, [1, 0]);
         assert!(os.posts[1].series_complete);
+        assert_eq!(os.posts[0].part_label().as_deref(), Some("02"));
+        assert_eq!(os.posts[3].part_label(), None);
         os.resize(1280., 800., 1.);
         os.frame(0.);
         os.open_content(Op::Series(None));
