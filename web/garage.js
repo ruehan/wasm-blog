@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import css from "./garage.css";
 import { collection, sceneViewer } from "./collection.js";
 
@@ -45,29 +46,29 @@ export function mount(host, send) {
     "<style>" +
     css +
     "</style><article>" +
-    '<header><div class="identity"><div class="row"><button id="choose" aria-label="차량 목록">' +
+    uiText('<header><div class="identity"><div class="row"><button id="choose" aria-label="차량 목록">', "<header><div class=\"identity\"><div class=\"row\"><button id=\"choose\" aria-label=\"Cars\">") +
     icon("left") +
-    "<strong>개러지</strong>" +
+    uiText("<strong>개러지</strong>", "<strong>Garage</strong>") +
     "</button><em hidden></em></div><small></small></div>" +
-    '<h1>차량 앨범</h1><nav>' +
-    btn("orbit", "3D 보기", "cube", "3D 보기") +
-    btn("photos", "렌더 사진", "photo", "렌더 사진") +
+    uiText('<h1>차량 앨범</h1><nav>', "<h1>Car collection</h1><nav>") +
+    btn("orbit", uiText("3D 보기", "3D view"), "cube", uiText("3D 보기", "3D view")) +
+    btn("photos", uiText("렌더 사진", "Renders"), "photo", uiText("렌더 사진", "Renders")) +
     "</nav>" +
-    '<button id="files" title="GLB 또는 glTF와 렌더 사진을 함께 선택 · 이 기기에서만 미리보기" aria-label="내 파일 열기">' +
+    uiText('<button id="files" title="GLB 또는 glTF와 렌더 사진을 함께 선택 · 이 기기에서만 미리보기" aria-label="내 파일 열기">', "<button id=\"files\" title=\"Select a GLB or glTF with renders for a local preview\" aria-label=\"Open files\">") +
     icon("folder") +
-    '<span>내 파일 열기</span></button><input type="file" multiple hidden accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.avif"></header>' +
-    '<section><canvas aria-label="드래그로 회전하고 휠이나 두 손가락으로 확대" tabindex="0"></canvas><img id="photo" hidden draggable="false">' +
-    btn("prev", "이전 사진", "left", "", "arrow") +
-    btn("next", "다음 사진", "right", "", "arrow") +
-    '<a id="original" target="_blank" rel="noopener" hidden>원본 보기</a>' +
-    btn("expand", "전체 화면", "expand") +
+    uiText('<span>내 파일 열기</span></button><input type="file" multiple hidden accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.avif"></header>', "<span>Open files</span></button><input type=\"file\" multiple hidden accept=\".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.avif\"></header>") +
+    uiText('<section><canvas aria-label="드래그로 회전하고 휠이나 두 손가락으로 확대" tabindex="0"></canvas><img id="photo" hidden draggable="false">', "<section><canvas aria-label=\"Drag to orbit, scroll or pinch to zoom\" tabindex=\"0\"></canvas><img id=\"photo\" hidden draggable=\"false\">") +
+    btn("prev", uiText("이전 사진", "Previous photo"), "left", "", "arrow") +
+    btn("next", uiText("다음 사진", "Next photo"), "right", "", "arrow") +
+    uiText('<a id="original" target="_blank" rel="noopener" hidden>원본 보기</a>', "<a id=\"original\" target=\"_blank\" rel=\"noopener\" hidden>View original</a>") +
+    btn("expand", uiText("전체 화면", "Full screen"), "expand") +
     '<div class="tools">' +
-    btn("spin", "자동 회전", "play", "자동 회전") +
-    btn("out", "축소", "minus") +
-    btn("in", "확대", "plus") +
-    btn("reset", "시점 초기화", "reset") +
+    btn("spin", uiText("자동 회전", "Auto rotate"), "play", uiText("자동 회전", "Auto rotate")) +
+    btn("out", uiText("축소", "Zoom out"), "minus") +
+    btn("in", uiText("확대", "Zoom in"), "plus") +
+    btn("reset", uiText("시점 초기화", "Reset view"), "reset") +
     "</div>" +
-    '<div id="cars" aria-label="모델 목록" hidden></div><output>차량을 불러오는 중…</output></section>' +
+    uiText('<div id="cars" aria-label="모델 목록" hidden></div><output>차량을 불러오는 중…</output></section>', "<div id=\"cars\" aria-label=\"Models\" hidden></div><output>Loading cars…</output></section>") +
     '<footer><div id="hint"></div><div id="strip"></div><div id="counter"></div></footer></article>';
   const $ = (s) => root.querySelector(s),
     canvas = $("canvas"),
@@ -111,7 +112,7 @@ export function mount(host, send) {
     viewer?.spin(v);
     press($("#spin"), v);
     $("#spin").innerHTML =
-      icon(v ? "pause" : "play") + (v ? "회전 정지" : "자동 회전");
+      icon(v ? "pause" : "play") + (v ? uiText("회전 정지", "Stop rotation") : uiText("자동 회전", "Auto rotate"));
   }
   const article = $("article");
   function setOptions() {
@@ -124,14 +125,14 @@ export function mount(host, send) {
     $("strong").textContent = car.name;
     $("small").textContent = car.description;
     $("em").hidden = !car.local && !car.demo;
-    $("em").textContent = car.local ? "로컬 미리보기" : "데모";
+    $("em").textContent = car.local ? uiText("로컬 미리보기", "Local preview") : uiText("데모", "Demo");
     $("#photos").disabled = !car.photos.length;
     strip.replaceChildren(
       ...car.photos.map(({ thumb }, i) => {
         const b = document.createElement("button"),
           img = new Image();
         img.src = thumb;
-        img.alt = "렌더 사진 " + (i + 1);
+        img.alt = uiText("렌더 사진 ", "Render ") + (i + 1);
         img.loading = "lazy";
         b.append(img);
         b.onclick = () => chooseFrame(i);
@@ -155,7 +156,7 @@ export function mount(host, send) {
         load = null;
         if (frame < 0)
           note(
-            "3D를 열 수 없습니다. WebGL 2 지원 여부와 모델의 텍스처·버퍼 파일을 확인하세요.",
+            uiText("3D를 열 수 없습니다. WebGL 2 지원 여부와 모델의 텍스처·버퍼 파일을 확인하세요.", "Unable to open 3D view. Check WebGL 2 support and the texture and buffer files."),
           );
       }
     }
@@ -247,7 +248,7 @@ export function mount(host, send) {
     $("#counter").textContent =
       (isPhoto ? n + 1 + " / " : "") +
       car.photos.length +
-      (isPhoto ? "" : "장");
+      (isPhoto ? "" : uiText("장", " photos"));
     if (isPhoto) {
       fingers.clear();
       lastPhoto = n;
@@ -256,21 +257,21 @@ export function mount(host, send) {
         block: "nearest",
         inline: "nearest",
       });
-      note("원본을 불러오는 중…");
+      note(uiText("원본을 불러오는 중…", "Loading original…"));
       $("#original").href = still.src;
-      photo.alt = car.name + " · 렌더 " + (n + 1);
+      photo.alt = car.name + uiText(" · 렌더 ", " · Render ") + (n + 1);
       photo.onload = () => {
         note("");
         $("#hint").textContent =
           photo.naturalWidth + " × " + photo.naturalHeight + " px";
       };
-      photo.onerror = () => note("렌더 사진을 열 수 없습니다.");
+      photo.onerror = () => note(uiText("렌더 사진을 열 수 없습니다.", "Could not open render."));
       photo.src = still.src;
     } else {
       photo.onload = photo.onerror = null;
       photo.removeAttribute("src");
-      $("#hint").textContent = "드래그로 회전  ·  휠 또는 두 손가락으로 확대";
-      note(loaded ? "" : "3D 모델을 불러오는 중…");
+      $("#hint").textContent = uiText("드래그로 회전  ·  휠 또는 두 손가락으로 확대", "Drag to orbit · Scroll or pinch to zoom");
+      note(loaded ? "" : uiText("3D 모델을 불러오는 중…", "Loading 3D model…"));
       if (!load) model(car);
     }
   }
@@ -298,7 +299,7 @@ export function mount(host, send) {
       if (root.fullscreenElement) await document.exitFullscreen();
       else await $("article").requestFullscreen();
     } catch {
-      note("이 브라우저에서는 창 최대화를 사용하세요.");
+      note(uiText("이 브라우저에서는 창 최대화를 사용하세요.", "Maximize the window in this browser."));
     }
   };
   host.onkeydown = (e) => {
@@ -319,7 +320,7 @@ export function mount(host, send) {
     input.value = "";
     const models = list.filter((f) => /\.(glb|gltf)$/i.test(f.name));
     if (models.length !== 1)
-      return note("차량 모델 한 개와 해당 렌더 사진을 함께 선택하세요.");
+      return note(uiText("차량 모델 한 개와 해당 렌더 사진을 함께 선택하세요.", "Select one car model and its renders."));
     const file = models[0],
       textures = new Set();
     try {
@@ -342,7 +343,7 @@ export function mount(host, send) {
         .map((f) => ({ src: refs.get(f.name), thumb: refs.get(f.name) }));
       cars.push({
         name: file.name.replace(/\.[^.]+$/, ""),
-        description: "현재 창에서만 표시 · 서버에 업로드되지 않음",
+        description: uiText("현재 창에서만 표시 · 서버에 업로드되지 않음", "Only visible in this window · No upload"),
         model: refs.get(file.name),
         files: [],
         local: refs,
@@ -351,7 +352,7 @@ export function mount(host, send) {
       setOptions();
       send(true, cars.length - 1);
     } catch {
-      note("glTF와 연결된 파일을 확인하세요.");
+      note(uiText("glTF와 연결된 파일을 확인하세요.", "Check the linked glTF files."));
     }
   };
   $("#files").disabled = true;
@@ -363,11 +364,25 @@ export function mount(host, send) {
     .then((catalog) => {
       if (dead) return;
       cars = catalog;
+      if (document.documentElement.lang === "en") {
+        for (const car of cars) {
+          const angles = ["Front three-quarter", "Side", "Rear three-quarter", "High angle"];
+          if (car.viewer === "/motors/gmr-001/viewer.html") {
+            car.crew = "Drivers P. Derani · M. Jaubert · A. Lotterer";
+            car.description = "Genesis Magma Racing’s No. 17 hypercar made its 24 Hours of Le Mans debut in 2026.";
+            car.views = ["Le Mans", "Season"].flatMap(name => angles.map(angle => name + " · " + angle));
+          } else if (car.viewer === "/motors/rally-japan/viewer.html") {
+            car.crew = "Driver T. Neuville · Co-driver M. Wydaeghe";
+            car.description = "Hyundai’s No. 11 rally car from the 2024 Rally Japan.";
+            car.views = angles;
+          }
+        }
+      }
       setOptions();
       if (cars.length) render(...view);
-      else note("내 파일 열기에서 모델과 렌더 사진을 함께 선택하세요.");
+      else note(uiText("내 파일 열기에서 모델과 렌더 사진을 함께 선택하세요.", "Select the model and renders together in Open files."));
     })
-    .catch(() => note("차량 목록을 불러올 수 없습니다."))
+    .catch(() => note(uiText("차량 목록을 불러올 수 없습니다.", "Could not load cars.")))
     .finally(() => ($("#files").disabled = false));
   return {
     render,

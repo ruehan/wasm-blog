@@ -130,11 +130,11 @@ impl Desktop {
         self.canvas.alpha(b, CARD_RADIUS, t.bg, 165);
         let space = self.overview.name(self.wm.windows[p.id].space);
         let action = if self.wm.windows[p.id].state == State::Hidden {
-            "복원"
+            tr!("복원", "Restore")
         } else if self.wm.windows[p.id].space != self.wm.space {
-            "이동"
+            tr!("이동", "Move")
         } else {
-            "보기"
+            tr!("보기", "View")
         };
         self.canvas.title_line(
             r(b.x + 14., b.y + 4., b.w - 135., 32.),
@@ -163,7 +163,7 @@ impl Desktop {
                 if self.pressed == Some(op) { 35 } else { 15 },
             );
         }
-        self.add(None, b, op, "창 미리보기");
+        self.add(None, b, op, tr!("창 미리보기", "Window preview"));
     }
 }
 

@@ -109,9 +109,18 @@ impl Desktop {
     pub fn copy_result(&mut self, path: &str, ok: bool) {
         if !path.is_empty() {
             if ok {
-                self.notify(toast::Kind::Success, "링크를 복사했습니다");
+                self.notify(
+                    toast::Kind::Success,
+                    tr!("링크를 복사했습니다", "Link copied"),
+                );
             } else {
-                self.notify(toast::Kind::Error, "링크를 자동으로 복사할 수 없습니다");
+                self.notify(
+                    toast::Kind::Error,
+                    tr!(
+                        "링크를 자동으로 복사할 수 없습니다",
+                        "Could not copy link automatically"
+                    ),
+                );
             }
         }
         self.share.feedback = (0..N)

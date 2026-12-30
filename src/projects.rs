@@ -19,7 +19,7 @@ impl Desktop {
     pub(super) fn projects_description(&self) -> String {
         let items = self.profile.projects();
         if items.is_empty() {
-            return "아직 프로젝트가 없습니다".into();
+            return tr!("아직 프로젝트가 없습니다", "No projects yet").into();
         }
         if let Some(i) = self.projects.selected {
             let p = &items[i];
@@ -68,14 +68,14 @@ impl Desktop {
         let n = self.profile.projects().len();
         self.canvas.text(
             r(b.x, b.y, b.w - 60., 39.),
-            "포트폴리오",
+            tr!("포트폴리오", "Portfolio"),
             if small { 21. } else { 26. },
             t.ink,
             true,
         );
         self.canvas.center(
             r(b.right() - 56., b.y, 56., 39.),
-            &format!("{n}개"),
+            &tr_fmt!("{n}개", "{n}"),
             14.,
             t.muted,
             true,
@@ -84,8 +84,11 @@ impl Desktop {
             self.empty_view(
                 r(b.x, b.y + 44., b.w, b.h - 44.),
                 PROJECTS,
-                "아직 프로젝트가 없습니다",
-                "공개한 프로젝트를 여기에 모아 보여줍니다",
+                tr!("아직 프로젝트가 없습니다", "No projects yet"),
+                tr!(
+                    "공개한 프로젝트를 여기에 모아 보여줍니다",
+                    "Published projects will appear here."
+                ),
                 t,
             );
             return;
@@ -168,7 +171,12 @@ impl Desktop {
                 c.alpha(badge, 10., 0x0c223b, 205);
                 c.center(badge, &item.status, 12., WHITE, true);
             }
-            self.add(Some(PROJECTS), cell, op, "프로젝트 보기");
+            self.add(
+                Some(PROJECTS),
+                cell,
+                op,
+                tr!("프로젝트 보기", "View project"),
+            );
         }
         if pages > 1 {
             let y = b.bottom() - 36.;
@@ -180,34 +188,49 @@ impl Desktop {
                 false,
             );
             if page > 0 {
-                self.project_button(r(b.x, y, 66., 36.), Op::ProjectPage(page - 1), "이전", t);
+                self.project_button(
+                    r(b.x, y, 66., 36.),
+                    Op::ProjectPage(page - 1),
+                    tr!("이전", "Prev"),
+                    t,
+                );
             }
             if page + 1 < pages {
                 self.project_button(
                     r(b.right() - 66., y, 66., 36.),
                     Op::ProjectPage(page + 1),
-                    "다음",
+                    tr!("다음", "Next"),
                     t,
                 );
             }
         }
     }
     fn project_detail(&mut self, b: Rect, i: usize, t: Theme) {
-        self.project_button(r(b.x, b.y, 58., 38.), Op::ProjectBack, "목록", t);
+        self.project_button(
+            r(b.x, b.y, 58., 38.),
+            Op::ProjectBack,
+            tr!("목록", "List"),
+            t,
+        );
         let mut end = b.right();
         let item = &self.profile.projects()[i];
         let repo = !item.repo.is_empty();
         if profile::destination(&item.url) {
             let label = match item.url.as_str() {
-                "/dev/" => "개발 노트",
-                "/music/" | "/gallery/" => "앱 열기",
-                _ => "사이트 열기",
+                "/dev/" => tr!("개발 노트", "Dev Notes"),
+                "/music/" | "/gallery/" => tr!("앱 열기", "Launch"),
+                _ => tr!("사이트 열기", "Visit site"),
             };
             self.project_button(r(end - 90., b.y, 90., 38.), Op::ProjectLaunch(i), label, t);
             end -= 98.;
         }
         if repo {
-            self.project_button(r(end - 74., b.y, 74., 38.), Op::ProjectRepo(i), "저장소", t);
+            self.project_button(
+                r(end - 74., b.y, 74., 38.),
+                Op::ProjectRepo(i),
+                tr!("저장소", "Repository"),
+                t,
+            );
         }
         let item = &self.profile.projects()[i];
         let view = r(b.x, b.y + 54., b.w - 8., b.h - 54.);

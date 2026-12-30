@@ -48,7 +48,14 @@ impl Desktop {
         )
     }
     pub(super) fn desktop_icons(&mut self) {
-        for (id, name) in ["홈 폴더", "개발 노트", "터미널"].into_iter().enumerate() {
+        for (id, name) in [
+            tr!("홈 폴더", "Home folder"),
+            tr!("개발 노트", "Dev Notes"),
+            tr!("터미널", "Terminal"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let b = self.icon_area(id);
             self.canvas.icon(id, b.x + 47., b.y + 26., 45.);
             self.canvas
@@ -83,12 +90,12 @@ impl Desktop {
             );
             c.center(
                 r(b.x, y, b.w, size / 2. - 1.),
-                &format!("{}월 {}일", self.calendar.1, self.calendar.2),
+                &tr_fmt!("{}월 {}일", "{}/{}", self.calendar.1, self.calendar.2),
                 11.,
                 t.muted,
                 false,
             );
-            self.add(None, b, Op::Calendar, "달력");
+            self.add(None, b, Op::Calendar, tr!("달력", "Calendar"));
             let divider = dock_x(w, DOCK.len() - 1) + step * 0.52;
             self.canvas
                 .alpha(r(divider, y - 15., 1., 30.), 0., t.ink, 48);
@@ -100,10 +107,10 @@ impl Desktop {
                     let text = self
                         .posts
                         .get(self.selected)
-                        .map_or("문서 보기", |p| p.title.as_str());
+                        .map_or(tr!("문서 보기", "View document"), |p| p.title.as_str());
                     self.canvas.text(
                         r(b.x + 4., b.y + 1., b.w - 6., size / 2.),
-                        "최근 글",
+                        tr!("최근 글", "Recent posts"),
                         11.,
                         t.accent,
                         true,
@@ -115,7 +122,12 @@ impl Desktop {
                         t.ink,
                         false,
                     );
-                    self.add(None, b, Op::Resume, "최근 문서 열기");
+                    self.add(
+                        None,
+                        b,
+                        Op::Resume,
+                        tr!("최근 문서 열기", "Open recent document"),
+                    );
                 }
             }
         }
@@ -214,19 +226,19 @@ impl Desktop {
                 a,
                 op,
                 [
-                    "대시보드",
-                    "파일 열기",
-                    "개발 노트 열기",
-                    "터미널 열기",
-                    "작업 관리자 열기",
-                    "시스템 설정 열기",
-                    "갤러리 열기",
-                    "음악 큐레이션 열기",
-                    "프로필 열기",
-                    "포트폴리오 열기",
-                    "타임라인 열기",
-                    "스튜디오 열기",
-                    "개러지 열기",
+                    tr!("대시보드", "Dashboard"),
+                    tr!("파일 열기", "Open Files"),
+                    tr!("개발 노트 열기", "Open Dev Notes"),
+                    tr!("터미널 열기", "Open Terminal"),
+                    tr!("작업 관리자 열기", "Open Task Manager"),
+                    tr!("시스템 설정 열기", "Open Settings"),
+                    tr!("갤러리 열기", "Open Gallery"),
+                    tr!("음악 큐레이션 열기", "Open Music"),
+                    tr!("프로필 열기", "Open Profile"),
+                    tr!("포트폴리오 열기", "Open Portfolio"),
+                    tr!("타임라인 열기", "Open timeline"),
+                    tr!("스튜디오 열기", "Open Studio"),
+                    tr!("개러지 열기", "Open Garage"),
                 ][if let Op::Dock(id) = op { id + 1 } else { i }],
             );
         }

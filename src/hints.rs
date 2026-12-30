@@ -90,7 +90,8 @@ impl Desktop {
                         | File::Clear
                 )
                 | Op::Board(dashboard::Action::Pause | dashboard::Action::Slide(_))
-        ) || (matches!(h.op, Op::File(_, File::Search)) && h.name == "검색 시작")
+        ) || (matches!(h.op, Op::File(_, File::Search))
+            && h.name == tr!("검색 시작", "Start search"))
             || !self.binding(h).is_empty()
     }
     pub(super) fn hold_hint(&mut self, x: f32, y: f32) -> bool {
@@ -134,17 +135,19 @@ impl Desktop {
         let hit = self.controls[i];
         let label = match hit.op {
             Op::Dock(id) if self.wm.front == id && self.wm.open(id) => {
-                format!("{} 최소화", APPS[id])
+                tr_fmt!("{} 최소화", "Minimize {}", app_names()[id])
             }
-            Op::Dock(id) => APPS[id].to_owned(),
+            Op::Dock(id) => app_names()[id].to_owned(),
             Op::Save(i) => if self.marks[i] {
-                "책갈피 해제"
+                tr!("책갈피 해제", "Remove bookmark")
             } else {
-                "책갈피 추가"
+                tr!("책갈피 추가", "Bookmark")
             }
             .into(),
-            Op::Menu(2) => "빠른 설정".into(),
-            Op::Max if hit.win.is_some_and(|id| self.wm.windows[id].max) => "창 복원".into(),
+            Op::Menu(2) => tr!("빠른 설정", "Quick settings").into(),
+            Op::Max if hit.win.is_some_and(|id| self.wm.windows[id].max) => {
+                tr!("창 복원", "Restore window").into()
+            }
             _ => self.label(i),
         };
         let key = match self.binding(hit) {

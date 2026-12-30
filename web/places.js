@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import exifr from "exifr";
 import { baseMap, el, button, css } from "./cartography.js";
 import editorCSS from "./places.css";
@@ -11,7 +12,7 @@ function cities() {
     })
     .catch(() => {
       directory = null;
-      throw Error("도시 목록을 불러오지 못했습니다.");
+      throw Error(uiText("도시 목록을 불러오지 못했습니다.", "Could not load cities."));
     }));
 }
 function nearest(list, lng, lat) {
@@ -81,18 +82,18 @@ export function edit(container, source, files, update, selected) {
       saved.set(data.file, data);
     }
   }
-  if (!photos.size) throw Error("먼저 앨범에 사진을 추가하세요.");
+  if (!photos.size) throw Error(uiText("먼저 앨범에 사진을 추가하세요.", "Add photos to the album first."));
   const holder = el(container, "div", "placeEditor");
   const root = holder.attachShadow({ mode: "open" });
   el(root, "style", "", css + editorCSS);
   const modal = el(root, "dialog", "editor");
-  modal.setAttribute("aria-label", "사진 위치");
+  modal.setAttribute("aria-label", uiText("사진 위치", "Photo location"));
   const header = el(modal, "div", "bar");
   const picker = el(header, "select", "");
-  picker.setAttribute("aria-label", "사진 선택");
+  picker.setAttribute("aria-label", uiText("사진 선택", "Select photo"));
   for (const [file, name] of photos) picker.add(new Option(name, file));
   if (selected && photos.has(selected)) picker.value = selected;
-  button(header, "닫기", () => modal.close());
+  button(header, uiText("닫기", "Close"), () => modal.close());
   const layout = el(modal, "div", "layout");
   const preview = el(layout, "div", "preview");
   const img = el(preview, "img", "");
@@ -104,26 +105,26 @@ export function edit(container, source, files, update, selected) {
     if (type) input.type = type;
     return input;
   }
-  const mode = field("위치 공개 범위", "select");
-  mode.add(new Option("비공개", "private"));
-  mode.add(new Option("지역만 · 가까운 도시 중심", "city"));
-  mode.add(new Option("정확한 위치", "exact"));
+  const mode = field(uiText("위치 공개 범위", "Location visibility"), "select");
+  mode.add(new Option(uiText("비공개", "Private"), "private"));
+  mode.add(new Option(uiText("지역만 · 가까운 도시 중심", "Approximate · nearest city center"), "city"));
+  mode.add(new Option(uiText("정확한 위치", "Exact location"), "exact"));
   const coords = el(form, "div", "coords");
-  const lat = field("위도", "input", "number"),
-    lng = field("경도", "input", "number");
+  const lat = field(uiText("위도", "Latitude"), "input", "number"),
+    lng = field(uiText("경도", "Longitude"), "input", "number");
   lat.step = lng.step = "any";
   coords.append(lat.parentNode, lng.parentNode);
-  const label = field("장소 이름", "input", "text");
+  const label = field(uiText("장소 이름", "Place name"), "input", "text");
   label.maxLength = 80;
-  const taken = field("공개할 촬영 시각 · 선택", "input", "datetime-local");
+  const taken = field(uiText("공개할 촬영 시각 · 선택", "Public capture time · optional"), "input", "datetime-local");
   const hint = el(form, "div", "hint");
   hint.setAttribute("role", "status");
   const actions = el(form, "div", "bar");
-  button(actions, "EXIF 읽기", () => load(true));
-  const apply = button(actions, "적용", save, "apply");
+  button(actions, uiText("EXIF 읽기", "Read EXIF"), () => load(true));
+  const apply = button(actions, uiText("적용", "Apply"), save, "apply");
   const credit = el(modal, "div", "credit");
   credit.innerHTML =
-    '도시 정보 <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · 도시 중심점 추정';
+    uiText('도시 정보 <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> · 도시 중심점 추정', "City data <a href=\"https://www.geonames.org/\" target=\"_blank\" rel=\"noreferrer\">GeoNames</a> · <a href=\"https://creativecommons.org/licenses/by/4.0/\" target=\"_blank\" rel=\"noreferrer\">CC BY 4.0</a> · Estimated city center");
   modal.showModal();
   let base,
     url,
@@ -135,11 +136,11 @@ export function edit(container, source, files, update, selected) {
     const pin = el(preview, "div", "cross");
     const detail = button(
       preview,
-      "상세 지도",
+      uiText("상세 지도", "Detailed map"),
       () => {
         if (
           !confirm(
-            "OpenFreeMap에 편집 창을 닫을 때까지 사진을 전환할 때마다 해당 지역의 지도 타일을 요청합니다. 사진은 전송하지 않습니다. 계속할까요?",
+            uiText("OpenFreeMap에 편집 창을 닫을 때까지 사진을 전환할 때마다 해당 지역의 지도 타일을 요청합니다. 사진은 전송하지 않습니다. 계속할까요?", "Until the editor closes, OpenFreeMap will receive requests for local tiles each time you switch photos. Photos stay on your device. Continue?"),
           )
         )
           return;
@@ -178,15 +179,15 @@ export function edit(container, source, files, update, selected) {
     if (cross) cross.hidden = !valid();
     if (!valid()) {
       hint.textContent =
-        "사진에 GPS가 없으면 지도를 누르거나 좌표를 입력하세요.";
+        uiText("사진에 GPS가 없으면 지도를 누르거나 좌표를 입력하세요.", "If the photo has no GPS data, tap the map or enter coordinates.");
       return;
     }
     const x = +lng.value,
       y = +lat.value;
     base?.map.jumpTo({ center: [x, y], zoom: Math.max(base.map.getZoom(), 5) });
     hint.textContent = privateMode
-      ? "위치와 촬영 시각을 앨범에 기록하지 않아요."
-      : "가까운 도시를 찾는 중…";
+      ? uiText("위치와 촬영 시각을 앨범에 기록하지 않아요.", "Location and capture time will be omitted.")
+      : uiText("가까운 도시를 찾는 중…", "Finding nearest city…");
     try {
       const list = await cities();
       if (v !== version) return;
@@ -196,12 +197,12 @@ export function edit(container, source, files, update, selected) {
       if (!privateMode)
         hint.textContent =
           mode.value === "city"
-            ? city[2] + " (" + city[3] + ") 중심으로 표시해요."
-            : "입력한 정확한 좌표가 공개됩니다.";
+            ? city[2] + " (" + city[3] + uiText(") 중심으로 표시해요.", ") · city center")
+            : uiText("입력한 정확한 좌표가 공개됩니다.", "Exact coordinates will be public.");
     } catch {
       if (v !== version) return;
       hint.textContent =
-        "도시 정보를 불러오지 못했어요. 정확한 위치 또는 비공개를 선택하세요.";
+        uiText("도시 정보를 불러오지 못했어요. 정확한 위치 또는 비공개를 선택하세요.", "City data unavailable. Choose exact or private.");
     }
     apply.disabled = mode.value === "city" && !city;
   }
@@ -256,7 +257,7 @@ export function edit(container, source, files, update, selected) {
     ].join("\n");
     update();
     hint.textContent =
-      "적용했어요. 다른 사진을 선택하거나 닫고 초안을 저장하세요.";
+      uiText("적용했어요. 다른 사진을 선택하거나 닫고 초안을 저장하세요.", "Applied. Select another photo or close and save the draft.");
   }
   picker.onchange = () => load();
   mode.onchange = lat.onchange = lng.onchange = refresh;

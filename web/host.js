@@ -1,6 +1,8 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 // Browser device adapter. Layout, hit testing, shortcuts and drawing live in Rust.
 import { wallpaper } from "/circuit.js";
-import init, { Desktop } from "/galpi.js";
+import "/language.js";
+import init, { Desktop, set_english } from "/galpi.js";
 let boot = document.getElementById("boot");
 function finishBoot() {
   const cover = boot;
@@ -16,7 +18,7 @@ const [{ memory }, volume] = await Promise.all([
     return response.arrayBuffer();
   }),
 ]).catch(error => {
-  if (boot) boot.textContent = "Galpi OS를 불러오지 못했습니다. 새로고침해 주세요.";
+  if (boot) boot.textContent = uiText("Galpi OS를 불러오지 못했습니다. 새로고침해 주세요.", "Galpi OS could not load. Please refresh.");
   throw error;
 });
 const root = document.querySelector("main");
@@ -26,7 +28,7 @@ const overlay = root.querySelector("div");
 const input = document.createElement("input");
 input.tabIndex = -1;
 input.autocomplete = "off";
-input.setAttribute("aria-label", "텍스트 입력");
+input.setAttribute("aria-label", uiText("텍스트 입력", "Text input"));
 input.style.cssText =
   "position:fixed;left:0;top:0;width:1px;opacity:0;pointer-events:none;font-size:16px";
 root.append(input);
@@ -62,6 +64,7 @@ function syncKeyboard() {
   else input.blur();
 }
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+set_english(document.documentElement.lang === "en");
 const os = new Desktop(
   location.pathname,
   new Uint8Array(volume),
@@ -298,6 +301,11 @@ function saveSession() {
 }
 function draw(now) {
   scheduled = false;
+  if (os.take_language_change()) {
+    saveSession();
+    window.switchGalpiLanguage();
+    return;
+  }
   if (starting || inFlight >= 2) return;
   if (os.frame(now)) {
     syncToast();
@@ -426,7 +434,7 @@ function openLink() {
   mediaCommand();
   const code = os.take_code();
   if(code){
-    const manual = () => {os.reset_copy();os.code_result(false);window.prompt("코드 복사",code);wake();};
+    const manual = () => {os.reset_copy();os.code_result(false);window.prompt(uiText("코드 복사", "Copy code"),code);wake();};
     if(navigator.clipboard) navigator.clipboard.writeText(code).then(() => { os.code_result(true); wake(); }, manual);
     else manual();
     clearTimeout(codeTimer);
@@ -440,7 +448,7 @@ function openLink() {
       wake();
       clearTimeout(copyTimer);
       copyTimer = setTimeout(() => { os.copy_result("", false); wake(); }, 1700);
-      if (!ok) window.prompt("링크 복사", url);
+      if (!ok) window.prompt(uiText("링크 복사", "Copy link"), url);
     };
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
     else done(false);
@@ -697,7 +705,7 @@ function updateEditor() {
     editorPID=pid;
     const host = document.createElement("div");
     host.setAttribute("role","region");
-    host.setAttribute("aria-label","스튜디오 편집기");
+    host.setAttribute("aria-label",uiText("스튜디오 편집기", "Studio editor"));
     host.onpointerdown=()=>{os.open_studio();wake();};
     host.onfocusin=host.onpointerdown;
     host.onkeydown=e=>{
@@ -721,7 +729,7 @@ function updateEditor() {
         host.replaceChildren();
         const retry=document.createElement("a");
         retry.href="/studio/";
-        retry.textContent="스튜디오 다시 열기";
+        retry.textContent=uiText("스튜디오 다시 열기", "Reopen Studio");
         (host.shadowRoot||host).replaceChildren(retry);
       });
   }
@@ -783,7 +791,7 @@ function updateGarage() {
   }
   if (!garage) {
     const host=document.createElement("section");
-    host.setAttribute("aria-label","개러지 뷰어");
+    host.setAttribute("aria-label",uiText("개러지 뷰어", "Garage viewer"));
     const item=garage={host,pid};
     const send=(choose,index)=>{
       if(item!==garage)return;
@@ -801,7 +809,7 @@ function updateGarage() {
       if(item!==garage)return;
       const link=document.createElement("a");
       link.href="/garage/";
-      link.textContent="개러지 다시 열기";
+      link.textContent=uiText("개러지 다시 열기", "Reopen Garage");
       (host.shadowRoot||host).replaceChildren(link);
     });
   }
@@ -832,7 +840,7 @@ function updateAtlas() {
   }
   if(!atlas) {
     const host=document.createElement("section");
-    host.setAttribute("aria-label","사진 지도");
+    host.setAttribute("aria-label",uiText("사진 지도", "Photo map"));
     const item=atlas={host};
     const act=(a,p=-1)=>{if(atlas===item){os.map_action(a,p);wake();}};
     host.onpointerdown=()=>act(-2);
@@ -845,7 +853,7 @@ function updateAtlas() {
       if(atlas!==item)return;
       const back=document.createElement("button");
       back.style.cssText="position:static;pointer-events:auto;padding:12px;border-radius:12px;background:white;color:#183248";
-      back.textContent="지도를 불러오지 못했습니다 · 돌아가기";
+      back.textContent=uiText("지도를 불러오지 못했습니다 · 돌아가기", "Map unavailable · Go back");
       back.onclick=()=>act(-1);
       (host.shadowRoot||host).replaceChildren(back);
     });

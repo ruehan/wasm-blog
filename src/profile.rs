@@ -93,13 +93,21 @@ impl Profile {
         (&self.data.name, &self.data.tagline, self.avatar.as_ref())
     }
     pub fn mount(bytes: &[u8]) -> Self {
-        let mut data: Data = routes::files(bytes)
-            .find(|(name, _)| *name == "profile.json")
-            .and_then(|(_, s)| serde_json::from_slice(s).ok())
-            .unwrap_or_default();
+        let load = |file: &str| {
+            routes::files(bytes)
+                .find(|(name, _)| *name == file)
+                .and_then(|(_, s)| serde_json::from_slice(s).ok())
+        };
+        let mut data: Data = if lang::english() {
+            load("profile.en.json")
+        } else {
+            None
+        }
+        .or_else(|| load("profile.json"))
+        .unwrap_or_default();
         let named = !data.name.trim().is_empty();
         if !named {
-            data.name = "갈피".into();
+            data.name = tr!("갈피", "Galpi").into();
         }
         data.links
             .retain(|item| !item.title.is_empty() && destination(&item.url));
@@ -143,13 +151,13 @@ impl Profile {
     }
     fn tabs(&self) -> impl Iterator<Item = (usize, &'static str)> {
         [
-            (0, "소개"),
-            (1, "경력"),
-            (3, "기술"),
-            (5, "개발 철학"),
-            (6, "모터스포츠"),
-            (4, "창작과 일상"),
-            (2, "프로젝트"),
+            (0, tr!("소개", "About")),
+            (1, tr!("경력", "Career")),
+            (3, tr!("기술", "Skills")),
+            (5, tr!("개발 철학", "Engineering")),
+            (6, tr!("모터스포츠", "Motorsport")),
+            (4, tr!("창작과 일상", "Life & art")),
+            (2, tr!("프로젝트", "Projects")),
         ]
         .into_iter()
         .filter(|(i, _)| match i {
@@ -202,7 +210,7 @@ impl Profile {
     pub fn description(&self) -> String {
         let d = &self.data;
         if !self.populated {
-            return "아직 소개가 없습니다".into();
+            return tr!("아직 소개가 없습니다", "No profile yet").into();
         }
         let mut text = format!("{}\n{}", d.name, d.tagline);
         if self.tab == 0 {
@@ -507,8 +515,11 @@ impl Desktop {
             self.empty_view(
                 r(x, y, w, a.bottom() - y - pad),
                 PROFILE,
-                "아직 소개가 없습니다",
-                "소개와 연락처가 이곳에 표시됩니다",
+                tr!("아직 소개가 없습니다", "No profile yet"),
+                tr!(
+                    "소개와 연락처가 이곳에 표시됩니다",
+                    "Bio and contact information will appear here."
+                ),
                 t,
             );
             return;
@@ -520,12 +531,12 @@ impl Desktop {
         let c = &mut self.canvas;
         let mut used = 0.;
         let heading = match p.tab {
-            1 => "경력과 학력",
-            2 => "프로젝트",
-            3 => "기술과 작업 환경",
-            4 => "창작과 일상",
-            5 => "제가 개발하는 방식",
-            6 => "모터스포츠",
+            1 => tr!("경력과 학력", "Career & education"),
+            2 => tr!("프로젝트", "Projects"),
+            3 => tr!("기술과 작업 환경", "Skills & tools"),
+            4 => tr!("창작과 일상", "Life & art"),
+            5 => tr!("제가 개발하는 방식", "How I build software"),
+            6 => tr!("모터스포츠", "Motorsport"),
             _ => "",
         };
         if !heading.is_empty() {
@@ -549,9 +560,12 @@ impl Desktop {
             ) {
                 let cw = (view.w - 12.) / 2.;
                 let h = (cw * 0.55).min(187.);
-                for (col, (id, label, img)) in [(6, "모터스포츠", rally), (4, "창작과 일상", gmr)]
-                    .into_iter()
-                    .enumerate()
+                for (col, (id, label, img)) in [
+                    (6, tr!("모터스포츠", "Motorsport"), rally),
+                    (4, tr!("창작과 일상", "Life & art"), gmr),
+                ]
+                .into_iter()
+                .enumerate()
                 {
                     let frame = r(
                         view.x + col as f32 * (cw + 12.),
@@ -586,7 +600,14 @@ impl Desktop {
             }
         }
         if p.tab == 3 && !d.stack.is_empty() {
-            used += c.body(view, "주력 언어", 16., t.ink, true, p.offset - used) + 10.;
+            used += c.body(
+                view,
+                tr!("주력 언어", "Main languages"),
+                16.,
+                t.ink,
+                true,
+                p.offset - used,
+            ) + 10.;
             let mut left = view.x;
             for (skill, logo) in d.stack.iter().zip(&p.logos) {
                 let width = (skill
@@ -613,7 +634,14 @@ impl Desktop {
             }
             used += 55.;
             if !d.skills.is_empty() {
-                used += c.body(view, "사용해 본 기술", 16., t.ink, true, p.offset - used) + 10.;
+                used += c.body(
+                    view,
+                    tr!("사용해 본 기술", "Technologies I've used"),
+                    16.,
+                    t.ink,
+                    true,
+                    p.offset - used,
+                ) + 10.;
             }
         }
 
@@ -751,18 +779,18 @@ impl Desktop {
                     win: Some(PROFILE),
                     name: if timeline {
                         if expanded {
-                            "경력 접기"
+                            tr!("경력 접기", "Collapse role")
                         } else {
-                            "경력 펼치기"
+                            tr!("경력 펼치기", "Expand role")
                         }
                     } else if let Some(id) = app {
                         match id {
-                            GARAGE => "개러지",
-                            MUSIC => "음악",
-                            _ => "갤러리",
+                            GARAGE => tr!("개러지", "Garage"),
+                            MUSIC => tr!("음악", "Music"),
+                            _ => tr!("갤러리", "Gallery"),
                         }
                     } else {
-                        "열기"
+                        tr!("열기", "Open")
                     },
                 });
                 if b.h > 20. {

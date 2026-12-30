@@ -99,7 +99,14 @@ impl Desktop {
         } else {
             (b.w * 0.135).min(92.)
         };
-        for (idx, name) in ["개발 노트", "사진 앨범", "음악"].into_iter().enumerate() {
+        for (idx, name) in [
+            tr!("개발 노트", "Dev Notes"),
+            tr!("사진 앨범", "Photo album"),
+            tr!("음악", "Music"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let a = r(b.x + step * idx as f32, y, step - 4., 36.);
             let op = Op::StudioView(abi::OPEN, idx as i32);
             self.control_face(a, op, name, Tone::toggle(self.editor.kind == idx as i32), t);
@@ -109,10 +116,14 @@ impl Desktop {
         let left = if small { b.x } else { b.x + step * 3. + 12. };
         let n = if b.w < 620. { 2 } else { 3 };
         let w = ((b.right() - left - 136.) / n as f32).min(76.);
-        for (i, (mode, name)) in [(1, "편집"), (2, "미리보기"), (0, "분할")]
-            .into_iter()
-            .take(n)
-            .enumerate()
+        for (i, (mode, name)) in [
+            (1, tr!("편집", "Edit")),
+            (2, tr!("미리보기", "Preview")),
+            (0, tr!("분할", "Split")),
+        ]
+        .into_iter()
+        .take(n)
+        .enumerate()
         {
             let a = r(left + i as f32 * w, y, w - 3., 36.);
             let op = Op::StudioView(abi::LIST, mode);
@@ -124,8 +135,8 @@ impl Desktop {
             self.control_face(
                 a,
                 op,
-                if name == "미리보기" && w < 66. {
-                    "보기"
+                if name == tr!("미리보기", "Preview") && w < 66. {
+                    tr!("보기", "View")
                 } else {
                     name
                 },
@@ -135,8 +146,8 @@ impl Desktop {
             self.add(Some(STUDIO), a, op, name);
         }
         for (cmd, x, w, label) in [
-            (1, b.right() - 129., 56., "저장"),
-            (2, b.right() - 69., 69., "로그아웃"),
+            (1, b.right() - 129., 56., tr!("저장", "Save")),
+            (2, b.right() - 69., 69., tr!("로그아웃", "Sign out")),
         ] {
             let op = Op::StudioView(abi::EXEC, cmd);
             let a = r(x, y, w, 36.);
@@ -155,12 +166,21 @@ impl Desktop {
                 Some(STUDIO),
                 a,
                 op,
-                if cmd == 1 { "서버에 저장" } else { label },
+                if cmd == 1 {
+                    tr!("서버에 저장", "Save to server")
+                } else {
+                    label
+                },
             );
         }
         if !self.wm.tiled && self.wm.front != STUDIO {
-            self.canvas
-                .center(b, "눌러서 편집 계속하기", 15., t.muted, true);
+            self.canvas.center(
+                b,
+                tr!("눌러서 편집 계속하기", "Click to continue editing"),
+                15.,
+                t.muted,
+                true,
+            );
         }
     }
 }

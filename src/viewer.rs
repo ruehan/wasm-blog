@@ -200,21 +200,29 @@ impl Desktop {
             x += width + 5.;
         };
         if !full {
-            button(self, 63., Op::GalleryBack, "사진 목록");
+            button(self, 63., Op::GalleryBack, tr!("사진 목록", "Photos"));
         }
         button(
             self,
             if full { 52. } else { 59. },
             Op::Viewer(Full),
-            if full { "나가기" } else { "전체 화면" },
+            if full {
+                tr!("나가기", "Exit")
+            } else {
+                tr!("전체 화면", "Full screen")
+            },
         );
-        button(self, 43., Op::Info, "정보");
+        button(self, 43., Op::Info, tr!("정보", "Info"));
         if !full {
             button(
                 self,
                 if compact { 43. } else { 74. },
                 Op::Caption,
-                if compact { "편집" } else { "설명 편집" },
+                if compact {
+                    tr!("편집", "Edit")
+                } else {
+                    tr!("설명 편집", "Edit caption")
+                },
             );
         }
         if n > 1 {
@@ -223,11 +231,11 @@ impl Desktop {
                 if compact { 33. } else { 83. },
                 Op::Viewer(Play),
                 if play {
-                    "정지"
+                    tr!("정지", "Paused")
                 } else if compact {
                     "▶"
                 } else {
-                    "슬라이드쇼"
+                    tr!("슬라이드쇼", "Slideshow")
                 },
             );
         }
@@ -263,7 +271,13 @@ impl Desktop {
             if let Some(img) = p.preview() {
                 picture(c, img, v, v.fade);
             } else {
-                c.center(mat, "이미지를 읽을 수 없습니다", 14., WHITE, false);
+                c.center(
+                    mat,
+                    tr!("이미지를 읽을 수 없습니다", "Unable to load image"),
+                    14.,
+                    WHITE,
+                    false,
+                );
             }
             self.hits.push(Hit {
                 win: Some(GALLERY),
@@ -279,9 +293,15 @@ impl Desktop {
             };
             let y = if overlay { mat.y + 6. } else { b.y };
             for (dx, w, d, label, name) in [
-                (0., 32., -1, "−".into(), "축소"),
-                (34., 56., 0, format!("{:.0}%", v.zoom * 100.), "화면에 맞춤"),
-                (92., 32., 1, "+".into(), "확대"),
+                (0., 32., -1, "−".into(), tr!("축소", "Zoom out")),
+                (
+                    34.,
+                    56.,
+                    0,
+                    format!("{:.0}%", v.zoom * 100.),
+                    tr!("화면에 맞춤", "Fit"),
+                ),
+                (92., 32., 1, "+".into(), tr!("확대", "Zoom in")),
             ] {
                 let area = r(left + dx, y, w, 32.);
                 c.alpha(area, 10., 0x172433, if overlay { 174 } else { 212 });
@@ -348,7 +368,7 @@ impl Desktop {
                     area: slot.inset(-2.),
                     win: Some(GALLERY),
                     op: Op::Photo(j),
-                    name: "사진",
+                    name: tr!("사진", "Photos"),
                 });
             }
         }
@@ -369,11 +389,16 @@ impl Desktop {
             false,
         );
         if n > 1 {
-            self.gallery_button(r(b.x, footer, 51., 40.), Op::Slide(-1), "이전", t);
+            self.gallery_button(
+                r(b.x, footer, 51., 40.),
+                Op::Slide(-1),
+                tr!("이전", "Prev"),
+                t,
+            );
             self.gallery_button(
                 r(b.right() - 51., footer, 51., 40.),
                 Op::Slide(1),
-                "다음",
+                tr!("다음", "Next"),
                 t,
             );
         }

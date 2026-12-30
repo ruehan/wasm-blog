@@ -15,10 +15,10 @@ pub enum Kind {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Self::Kernel => "커널",
-            Self::Process => "앱",
+            Self::Kernel => tr!("커널", "Kernel"),
+            Self::Process => tr!("앱", "App"),
             Self::Ipc => "IPC",
-            Self::Render => "렌더링",
+            Self::Render => tr!("렌더링", "Render"),
         }
     }
 }
@@ -45,7 +45,11 @@ impl Journal {
         };
         j.record(
             Kind::Kernel,
-            format!("Galpi OS {} · 커널 시작", env!("CARGO_PKG_VERSION")),
+            tr_fmt!(
+                "Galpi OS {} · 커널 시작",
+                "Galpi OS {} · Kernel started",
+                env!("CARGO_PKG_VERSION")
+            ),
         );
         j
     }
@@ -65,7 +69,7 @@ impl Journal {
     pub fn ipc(&mut self, from: usize, to: usize, file: usize) {
         self.record(
             Kind::Ipc,
-            format!("{} → {} · OPEN #{file}", APPS[from], APPS[to]),
+            format!("{} → {} · OPEN #{file}", app_names()[from], app_names()[to]),
         );
     }
     pub fn dump(&self, q: &str) -> String {
@@ -77,7 +81,7 @@ impl Journal {
             .filter(|s| s.to_lowercase().contains(&q))
             .collect::<Vec<_>>();
         if logs.is_empty() {
-            "일치하는 로그가 없습니다".into()
+            tr!("일치하는 로그가 없습니다", "No matching logs").into()
         } else {
             logs.join("\n")
         }
@@ -181,15 +185,17 @@ impl Desktop {
         let d = &mut self.diagnostics;
         if d.renderer != renderer {
             d.renderer = renderer;
-            self.kernel
-                .journal
-                .record(Kind::Render, format!("{renderer} 활성화"));
+            self.kernel.journal.record(
+                Kind::Render,
+                tr_fmt!("{renderer} 활성화", "{renderer} enabled"),
+            );
         }
         if d.frames > 0 && self.monitor.fps > 0 {
             self.kernel.journal.record(
                 Kind::Render,
-                format!(
+                tr_fmt!(
                     "{renderer} · {} FPS · 프레임 준비 평균 {:.1} ms · 최대 {:.1} ms",
+                    "{renderer} · {} FPS · avg {:.1} ms · peak {:.1} ms",
                     self.monitor.fps,
                     d.total / d.frames as f64,
                     d.peak
@@ -205,8 +211,9 @@ impl Desktop {
             .filter_map(|i| self.kernel.info(i))
             .map(|(_, n, _)| n)
             .sum();
-        format!(
+        tr_fmt!(
             "Wasm 선형 메모리  {} KiB\n앱 선형 메모리 합계  {} KiB",
+            "Wasm linear memory  {} KiB\nApp linear memory  {} KiB",
             monitor::memory_kib(),
             bytes / 1024
         )
@@ -222,73 +229,97 @@ impl Desktop {
         let running = cap > 0 && c.fps > 0.;
         let live = |s: String| if running { s } else { "—".into() };
         [
-            ("UI 렌더러", self.renderer().into()),
+            (tr!("UI 렌더러", "Renderer"), self.renderer().into()),
             (
-                "UI 갱신",
+                tr!("UI 갱신", "UI refresh"),
                 if self.monitor.fps == 0 {
-                    "대기 · 0 FPS".into()
+                    tr!("대기 · 0 FPS", "Idle · 0 FPS").into()
                 } else {
                     format!("{} FPS", self.monitor.fps)
                 },
             ),
             (
-                "서킷",
+                tr!("서킷", "Circuit"),
                 if cap == 0 {
-                    "정지".into()
+                    tr!("정지", "Paused").into()
                 } else if !running {
-                    "측정 대기".into()
+                    tr!("측정 대기", "Waiting").into()
                 } else {
                     format!("{:.1} FPS", c.fps)
                 },
             ),
-            ("주행 상한", format!("{cap} FPS")),
-            ("평균 간격", live(format!("{:.2} ms", 1000. / c.fps))),
-            ("주행 계산", live(format!("{:.3} ms", c.simulation))),
+            (tr!("주행 상한", "FPS cap"), format!("{cap} FPS")),
             (
-                "차량 GPU",
+                tr!("평균 간격", "Interval"),
+                live(format!("{:.2} ms", 1000. / c.fps)),
+            ),
+            (
+                tr!("주행 계산", "Simulation"),
+                live(format!("{:.3} ms", c.simulation)),
+            ),
+            (
+                tr!("차량 GPU", "Car GPU"),
                 live(if c.gpu == -2. {
-                    "측정 미지원".into()
+                    tr!("측정 미지원", "Unavailable").into()
                 } else if c.gpu < 0. {
-                    "측정 중".into()
+                    tr!("측정 중", "Measuring").into()
                 } else {
                     format!("{:.3} ms", c.gpu)
                 }),
             ),
             (
-                "트랙 캐시",
+                tr!("트랙 캐시", "Track cache"),
                 if state != 0 {
-                    "색상 · 깊이".into()
+                    tr!("색상 · 깊이", "Color + depth").into()
                 } else {
                     "—".into()
                 },
             ),
-            ("그리기 호출", live(format!("{} 회 / 프레임", c.calls))),
-            ("삼각형", live(format!("{} 개 / 프레임", c.triangles))),
+            (
+                tr!("그리기 호출", "Draw calls"),
+                live(tr_fmt!("{} 회 / 프레임", "{} / frame", c.calls)),
+            ),
+            (
+                tr!("삼각형", "Triangles"),
+                live(tr_fmt!("{} 개 / 프레임", "{} / frame", c.triangles)),
+            ),
         ]
     }
     fn properties(&self) -> [(&'static str, String); 10] {
         [
             (
-                "운영체제",
+                tr!("운영체제", "OS"),
                 format!("Galpi OS {}", env!("CARGO_PKG_VERSION")),
             ),
-            ("가동 시간", self.kernel.journal.uptime()),
-            ("커널", "Galpi · wasm32".into()),
-            ("앱 런타임", "wasmi".into()),
-            ("렌더러", self.renderer().into()),
+            (tr!("가동 시간", "Uptime"), self.kernel.journal.uptime()),
+            (tr!("커널", "Kernel"), "Galpi · wasm32".into()),
+            (tr!("앱 런타임", "Runtime"), "wasmi".into()),
+            (tr!("렌더러", "Renderer"), self.renderer().into()),
             (
                 "WebGPU API",
                 if self.diagnostics.webgpu {
-                    "사용 가능"
+                    tr!("사용 가능", "Available")
                 } else {
-                    "사용 불가"
+                    tr!("사용 불가", "Unavailable")
                 }
                 .into(),
             ),
-            ("캔버스", format!("{} × {} px", self.width(), self.height())),
-            ("픽셀 비율", format!("{:.2}×", self.diagnostics.dpr)),
-            ("가상 파일", format!("{}개", self.vfs.files.len())),
-            ("폴더 경로", format!("{}개", self.vfs.folders.len())),
+            (
+                tr!("캔버스", "Canvas"),
+                format!("{} × {} px", self.width(), self.height()),
+            ),
+            (
+                tr!("픽셀 비율", "Pixel ratio"),
+                format!("{:.2}×", self.diagnostics.dpr),
+            ),
+            (
+                tr!("가상 파일", "Files"),
+                tr_fmt!("{}개", "{}", self.vfs.files.len()),
+            ),
+            (
+                tr!("폴더 경로", "Path"),
+                tr_fmt!("{}개", "{}", self.vfs.folders.len()),
+            ),
         ]
     }
     pub(super) fn neofetch(&self) -> String {
@@ -323,8 +354,9 @@ impl Desktop {
             .map(|(k, v)| format!("{k}  {v}"))
             .collect::<Vec<_>>()
             .join("\n"),
-            2 => format!(
+            2 => tr_fmt!(
                 "개발자 콘솔 · {}\n{}",
+                "Console · {}\n{}",
                 self.diagnostics.query,
                 self.diagnostics
                     .logs(&self.kernel.journal)
@@ -390,9 +422,19 @@ impl Desktop {
         let w = (a.w.min(416.) - 18.) / 4.;
         let tab = self.diagnostics.tab;
         for (i, name) in (if a.w < 370. {
-            ["프로세스", "시스템", "콘솔", "성능"]
+            [
+                tr!("프로세스", "Processes"),
+                tr!("시스템", "System"),
+                tr!("콘솔", "Console"),
+                tr!("성능", "Performance"),
+            ]
         } else {
-            ["프로세스", "시스템 정보", "개발자 콘솔", "성능"]
+            [
+                tr!("프로세스", "Processes"),
+                tr!("시스템 정보", "System info"),
+                tr!("개발자 콘솔", "Dev console"),
+                tr!("성능", "Performance"),
+            ]
         })
         .into_iter()
         .enumerate()
@@ -437,7 +479,13 @@ impl Desktop {
             let x = a.right() - 154.;
             let y = a.bottom() - 32.;
             if p > 0 {
-                self.diag_button(r(x, y, 46., 32.), Page(p - 1), "이전", false, t);
+                self.diag_button(
+                    r(x, y, 46., 32.),
+                    Page(p - 1),
+                    tr!("이전", "Prev"),
+                    false,
+                    t,
+                );
             }
             self.canvas.center(
                 r(x + 46., y, 62., 32.),
@@ -447,7 +495,13 @@ impl Desktop {
                 true,
             );
             if p + 1 < pages {
-                self.diag_button(r(x + 108., y, 46., 32.), Page(p + 1), "다음", false, t);
+                self.diag_button(
+                    r(x + 108., y, 46., 32.),
+                    Page(p + 1),
+                    tr!("다음", "Next"),
+                    false,
+                    t,
+                );
             }
         }
         p
@@ -462,7 +516,7 @@ impl Desktop {
             self.canvas.title_line(
                 r(b.x + 65., b.y, b.w - 75., 68.),
                 if self.diagnostics.tab == 3 {
-                    "렌더링 성능"
+                    tr!("렌더링 성능", "Rendering performance")
                 } else {
                     "Galpi OS"
                 },
@@ -520,7 +574,7 @@ impl Desktop {
             self.diag_button(
                 r(a.x + i as f32 * w, a.y, w - 4., 32.),
                 Filter(k),
-                k.map_or("전체", Kind::label),
+                k.map_or(tr!("전체", "All"), Kind::label),
                 self.diagnostics.filter == k,
                 t,
             );
@@ -534,21 +588,32 @@ impl Desktop {
         let value = if d.editing {
             format!("{}▏", d.query)
         } else if d.query.is_empty() {
-            "로그 검색".into()
+            tr!("로그 검색", "Filter logs").into()
         } else {
             d.query.clone()
         };
         self.canvas.text(b.inset(6.), &value, 12., t.ink, false);
-        self.add(Some(MONITOR), b, Op::Diagnostic(Search), "로그 검색");
-        self.diag_button(r(a.right() - 38., y, 38., 32.), Clear, "지움", false, t);
+        self.add(
+            Some(MONITOR),
+            b,
+            Op::Diagnostic(Search),
+            tr!("로그 검색", "Filter logs"),
+        );
+        self.diag_button(
+            r(a.right() - 38., y, 38., 32.),
+            Clear,
+            tr!("지움", "Clear"),
+            false,
+            t,
+        );
         let paused = self.diagnostics.paused.is_some();
         self.diag_button(
             r(a.x, a.bottom() - 32., 80., 32.),
             Pause,
             if paused {
-                "실시간 복귀"
+                tr!("실시간 복귀", "Resume")
             } else {
-                "일시 정지"
+                tr!("일시 정지", "Pause")
             },
             paused,
             t,
@@ -569,15 +634,20 @@ impl Desktop {
         if a.w >= 320. {
             self.canvas.text(
                 r(a.x + 90., a.bottom() - 32., 72., 32.),
-                &format!("{n}건"),
+                &tr_fmt!("{n}건", "{n}"),
                 12.,
                 t.muted,
                 true,
             );
         }
         if n == 0 {
-            self.canvas
-                .center(list, "일치하는 로그가 없습니다", 13., t.muted, false);
+            self.canvas.center(
+                list,
+                tr!("일치하는 로그가 없습니다", "No matching logs"),
+                13.,
+                t.muted,
+                false,
+            );
         }
         let pages = n.div_ceil(per);
         let p = self.diagnostics.page.min(pages.saturating_sub(1));
@@ -680,6 +750,6 @@ mod tests {
         kernel.send(FILES, abi::OPEN, 1);
         kernel.stop(FILES);
         assert!(kernel.journal.dump("ipc").contains("OPEN #1"));
-        assert!(kernel.journal.dump("종료").contains(APPS[FILES]));
+        assert!(kernel.journal.dump("종료").contains(app_names()[FILES]));
     }
 }

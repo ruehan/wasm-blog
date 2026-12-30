@@ -1,15 +1,17 @@
 use crate::graphics::mix;
 
-pub const NAMES: [&str; 8] = [
-    "갈피 서킷",
-    "알프스",
-    "오팔",
-    "등대",
-    "물결",
-    "노을",
-    "솔빛",
-    "여울",
-];
+pub fn names() -> [&'static str; 8] {
+    [
+        tr!("갈피 서킷", "Galpi Circuit"),
+        tr!("알프스", "Alps"),
+        tr!("오팔", "Opal"),
+        tr!("등대", "Lighthouse"),
+        tr!("물결", "Waves"),
+        tr!("노을", "Sunset"),
+        tr!("솔빛", "Pine"),
+        tr!("여울", "Ripple"),
+    ]
+}
 
 // Column geometry is reused across all scanlines. Each fold has a lit edge,
 // a diffuse reflection and a darker underside.

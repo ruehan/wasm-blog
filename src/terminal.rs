@@ -133,10 +133,13 @@ impl Desktop {
                             .map(|(i, s)| format!("{}: {s}", i + 1))
                             .collect::<Vec<_>>()
                             .join("\n"),
-                        None => format!("grep: 경로를 찾을 수 없습니다  {path}"),
+                        None => tr_fmt!(
+                            "grep: 경로를 찾을 수 없습니다  {path}",
+                            "grep: Path not found  {path}"
+                        ),
                     }
                 } else {
-                    "사용법  grep 검색어 파일".into()
+                    tr!("사용법  grep 검색어 파일", "Usage  grep pattern file").into()
                 }
             }
             "uptime" => self.kernel.journal.uptime(),
@@ -179,12 +182,16 @@ impl Desktop {
                 return;
             }
             "tree" | "open" | "cat" | "ls" | "cd" => {
-                format!("{name}: 경로를 찾을 수 없습니다  {}", sh.arg)
+                tr_fmt!(
+                    "{name}: 경로를 찾을 수 없습니다  {}",
+                    "{name}: Path not found  {}",
+                    sh.arg
+                )
             }
             "ps" => (0..N)
                 .filter_map(|i| {
                     self.kernel.info(i).map(|(pid, bytes, _)| {
-                        format!("{pid}    {} KiB   {}", bytes / 1024, APPS[i])
+                        format!("{pid}    {} KiB   {}", bytes / 1024, app_names()[i])
                     })
                 })
                 .collect::<Vec<_>>()
@@ -200,7 +207,11 @@ impl Desktop {
             "uname" => "Galpi OS   wasm32".into(),
             "date" => format!("{}  {}", self.date, self.time),
             "echo" => sh.arg.clone(),
-            _ => "알 수 없는 명령입니다. help로 명령어를 확인하세요.".into(),
+            _ => tr!(
+                "알 수 없는 명령입니다. help로 명령어를 확인하세요.",
+                "Unknown command. Type help to list commands."
+            )
+            .into(),
         };
         let sh = &mut self.terminal;
         sh.lines.extend(result.lines().map(str::to_string));
@@ -212,7 +223,7 @@ impl Desktop {
         let mut stack = vec![(Op::Folder(dir), 0)];
         while let Some((op, depth)) = stack.pop() {
             if lines.len() >= 450 {
-                lines.push("… 출력 생략".into());
+                lines.push(tr!("… 출력 생략", "… Output truncated").into());
                 break;
             }
             if depth > 0 {

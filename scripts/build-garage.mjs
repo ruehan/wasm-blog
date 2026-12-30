@@ -1,3 +1,4 @@
+import { englishViewer } from "./viewer-en.mjs";
 import { build } from "esbuild";
 import sharp from "sharp";
 import {
@@ -107,6 +108,7 @@ for (const id of ids) {
   }
   if (scene) {
     await copyFile(dir + "viewer.html", target + "viewer.html");
+    await writeFile(target + "viewer.en.html", englishViewer(await readFile(dir + "viewer.html", "utf8")));
     await copyFile("web/rally.css", target + "rally.css");
     for (const entry of await readdir(dir + "web")) await asset("web/" + entry);
     if (!files.has(scene)) throw Error("Missing viewer model " + scene);

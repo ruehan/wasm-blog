@@ -848,11 +848,51 @@ impl Desktop {
     pub(super) fn circuit_targets(&mut self) {
         let [scale, cx, cy, portrait] = layout(self.wm.w, self.wm.h);
         for (x, y, z, w, h, id, label) in [
-            (405., 482., 36., 202., 150., READER, "작업실 · 개발 노트"),
-            (557., 468., 8., 69., 56., MUSIC, "턴테이블 · 음악"),
-            (943., 382., 18., 72., 72., GALLERY, "카메라 · 갤러리"),
-            (944., 615., 20., 205., 103., GARAGE, "피트 · 개러지"),
-            (807., 263., 37., 93., 136., PROFILE, "관제탑 · 프로필"),
+            (
+                405.,
+                482.,
+                36.,
+                202.,
+                150.,
+                READER,
+                tr!("작업실 · 개발 노트", "Workshop · Dev Notes"),
+            ),
+            (
+                557.,
+                468.,
+                8.,
+                69.,
+                56.,
+                MUSIC,
+                tr!("턴테이블 · 음악", "Turntable · Music"),
+            ),
+            (
+                943.,
+                382.,
+                18.,
+                72.,
+                72.,
+                GALLERY,
+                tr!("카메라 · 갤러리", "Camera · Gallery"),
+            ),
+            (
+                944.,
+                615.,
+                20.,
+                205.,
+                103.,
+                GARAGE,
+                tr!("피트 · 개러지", "Pit · Garage"),
+            ),
+            (
+                807.,
+                263.,
+                37.,
+                93.,
+                136.,
+                PROFILE,
+                tr!("관제탑 · 프로필", "Tower · Profile"),
+            ),
         ] {
             let (x, y, w, h) = if portrait > 0. {
                 (375. - y, x - 600., h, w)

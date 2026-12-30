@@ -65,7 +65,12 @@ impl Desktop {
         if self.focus_start.is_some() {
             c.circle(x + d * 0.38, y - d * 0.38, 3.5, t.accent);
         }
-        self.add(None, b, op, "빠른 설정 열기/닫기");
+        self.add(
+            None,
+            b,
+            op,
+            tr!("빠른 설정 열기/닫기", "Toggle quick settings"),
+        );
     }
 
     pub(super) fn quick_panel(&mut self, t: Theme) {
@@ -90,7 +95,7 @@ impl Desktop {
         let c = &mut self.canvas;
         c.text(
             r(x + 6., a.y + 7., width - 94., 44.),
-            "빠른 설정",
+            tr!("빠른 설정", "Quick settings"),
             18.,
             t.ink,
             true,
@@ -99,15 +104,28 @@ impl Desktop {
         let prefs = r(a.right() - 55., a.y + 6., 44., 44.);
         lock::padlock(c, lock.x + 22., lock.y + 22., t.ink);
         c.icon(PREFS, prefs.x + 22., prefs.y + 22., 28.);
-        self.add(None, lock, Op::Lock, "화면 잠금");
-        self.add(None, prefs, Op::Launch(PREFS), "시스템 설정");
+        let language = r(a.right() - 165., a.y + 6., 66., 44.);
+        let label = tr!("English", "한국어");
+        c.center(language, label, 14., t.ink, true);
+        self.add(None, language, Op::Language, label);
+        self.add(None, lock, Op::Lock, tr!("화면 잠금", "Lock screen"));
+        self.add(
+            None,
+            prefs,
+            Op::Launch(PREFS),
+            tr!("시스템 설정", "Settings"),
+        );
         let row = (height - 204.) / 2.;
         let col = (width + 8.) / 2.;
         for (i, (op, name, on)) in [
-            (Op::Dark, "다크 모드", self.dark),
-            (Op::Focus, "집중 타이머", self.focus_start.is_some()),
-            (Op::Motion, "애니메이션", self.wm.motion),
-            (Op::Tile, "자동 타일링", self.wm.tiled),
+            (Op::Dark, tr!("다크 모드", "Dark mode"), self.dark),
+            (
+                Op::Focus,
+                tr!("집중 타이머", "Focus timer"),
+                self.focus_start.is_some(),
+            ),
+            (Op::Motion, tr!("애니메이션", "Motion"), self.wm.motion),
+            (Op::Tile, tr!("자동 타일링", "Auto tile"), self.wm.tiled),
         ]
         .into_iter()
         .enumerate()
@@ -133,13 +151,19 @@ impl Desktop {
             }
             let status = if op == Op::Focus {
                 self.focus_start.map_or_else(
-                    || "25분".to_owned(),
-                    |s| format!("{}분 남음", 25 - (self.minutes + 1440 - s) % 1440),
+                    || tr!("25분", "25 min").to_owned(),
+                    |s| {
+                        tr_fmt!(
+                            "{}분 남음",
+                            "{} min left",
+                            25 - (self.minutes + 1440 - s) % 1440
+                        )
+                    },
                 )
             } else if on {
-                "켜짐".into()
+                tr!("켜짐", "On").into()
             } else {
-                "꺼짐".into()
+                tr!("꺼짐", "Off").into()
             };
             c.text(
                 r(b.x + 47., cy - 22., b.w - 49., 23.),
@@ -184,12 +208,12 @@ impl Desktop {
             t.ink,
             true,
         );
-        self.add(None, track, Op::Brightness, "화면 밝기");
+        self.add(None, track, Op::Brightness, tr!("화면 밝기", "Brightness"));
         for (i, (op, title)) in [
-            (Op::Wallpaper, "배경 변경"),
-            (Op::Calendar, "달력"),
-            (Op::Launch(MONITOR), "작업 관리자"),
-            (Op::Reboot, "다시 시작"),
+            (Op::Wallpaper, tr!("배경 변경", "Wallpaper")),
+            (Op::Calendar, tr!("달력", "Calendar")),
+            (Op::Launch(MONITOR), tr!("작업 관리자", "Task Manager")),
+            (Op::Reboot, tr!("다시 시작", "Restart")),
         ]
         .into_iter()
         .enumerate()

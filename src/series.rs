@@ -85,7 +85,7 @@ impl Library {
     }
     pub fn description(&self, view: View, posts: &[Post]) -> String {
         if self.books.is_empty() {
-            return "아직 시리즈가 없습니다".into();
+            return tr!("아직 시리즈가 없습니다", "No series yet").into();
         }
         match view {
             View::Detail(k) => self.books[k]
@@ -115,8 +115,11 @@ impl Desktop {
             self.empty_view(
                 a,
                 READER,
-                "아직 시리즈가 없습니다",
-                "연재 글을 순서대로 읽을 수 있는 곳입니다",
+                tr!("아직 시리즈가 없습니다", "No series yet"),
+                tr!(
+                    "연재 글을 순서대로 읽을 수 있는 곳입니다",
+                    "Read related posts in order here."
+                ),
                 t,
             );
             return;
@@ -128,15 +131,26 @@ impl Desktop {
             let book = &self.series.books[k];
             let resume = book.last.unwrap_or(book.ids[0]);
             let label = if book.last.is_some() {
-                "이어 읽기"
+                tr!("이어 읽기", "Continue")
             } else {
-                "첫 편 읽기"
+                tr!("첫 편 읽기", "Start reading")
             };
             let back = r(a.x, top, 84., 38.);
             let next = r(a.right() - 92., top, 92., 38.);
-            self.control_face(back, Op::SeriesBack, "‹  시리즈", Tone::Normal, t);
+            self.control_face(
+                back,
+                Op::SeriesBack,
+                tr!("‹  시리즈", "‹  Series"),
+                Tone::Normal,
+                t,
+            );
             self.control_face(next, Op::ResumeSeries(resume), label, Tone::Normal, t);
-            self.add(Some(READER), back, Op::SeriesBack, "시리즈 목록");
+            self.add(
+                Some(READER),
+                back,
+                Op::SeriesBack,
+                tr!("시리즈 목록", "All series"),
+            );
             self.add(Some(READER), next, Op::ResumeSeries(resume), label);
             top += 46.;
             if !compact {
@@ -185,9 +199,9 @@ impl Desktop {
                 self.canvas.center(
                     r(b.right() - 64., b.y, 60., b.h),
                     if done {
-                        "읽음"
+                        tr!("읽음", "Read")
                     } else if last {
-                        "읽는 중"
+                        tr!("읽는 중", "Reading")
                     } else {
                         "›"
                     },
@@ -195,7 +209,7 @@ impl Desktop {
                     t.muted,
                     false,
                 );
-                self.add(Some(READER), b, op, "시리즈");
+                self.add(Some(READER), b, op, tr!("시리즈", "Series"));
             } else {
                 self.book_card(n, r(b.x, b.y, b.w, b.h - 8.), true, t);
             }
@@ -212,9 +226,9 @@ impl Desktop {
             .filter(|&&i| self.series.records[&self.posts[i].url].done)
             .count();
         let status = if first.series_complete {
-            "완결"
+            tr!("완결", "Complete")
         } else {
-            "연재 중"
+            tr!("연재 중", "Ongoing")
         };
         let op = Op::Series(Some(k));
         let hot = link && self.hot(op);
@@ -238,7 +252,10 @@ impl Desktop {
         let w = b.right() - x - 12.;
         c.title_line(
             r(x, b.y + 7., w, 22.),
-            &format!("{status}  ·  {done}/{n}편 읽음"),
+            &tr_fmt!(
+                "{status}  ·  {done}/{n}편 읽음",
+                "{status}  ·  {done}/{n} read"
+            ),
             12.,
             t.accent,
             true,
@@ -267,7 +284,7 @@ impl Desktop {
             }
         }
         if link {
-            self.add(Some(READER), b, op, "시리즈 열기");
+            self.add(Some(READER), b, op, tr!("시리즈 열기", "Open series"));
         }
     }
 }

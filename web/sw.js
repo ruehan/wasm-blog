@@ -1,7 +1,7 @@
 // The gateway build fingerprint changes when the shell or Wasm changes.
 const version = "galpi-shell-__BUILD__";
 const store = "galpi-pages-v1";
-const core = ["/", "/host.js", "/scene.js", "/circuit.js", "/galpi.js", "/galpi_bg.wasm", "/manifest.webmanifest", "/galpi.svg"];
+const core = ["/", "/language.js", "/host.js", "/scene.js", "/circuit.js", "/galpi.js", "/galpi_bg.wasm", "/manifest.webmanifest", "/galpi.svg"];
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(version);
   await cache.addAll(core);

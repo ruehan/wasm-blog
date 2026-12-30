@@ -129,7 +129,7 @@ impl Volume {
         ] {
             v.push(
                 format!("{HOME}/System/{name}.app"),
-                APPS[id],
+                app_names()[id],
                 id,
                 Op::Launch(id),
             );
@@ -246,7 +246,7 @@ impl Desktop {
                 serde_json::to_string_pretty(&self.profile.projects()[i]).unwrap()
             }
             Op::Board(Bio) => self.profile.json(),
-            Op::Launch(id) => format!("Galpi OS · {}", APPS[id]),
+            Op::Launch(id) => format!("Galpi OS · {}", app_names()[id]),
             _ => unreachable!(),
         }
     }

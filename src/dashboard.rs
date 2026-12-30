@@ -3,14 +3,16 @@ use Action::*;
 use design::*;
 use serde::{Deserialize, Serialize};
 
-const NAMES: [&str; 6] = [
-    "갤러리",
-    "프로필",
-    "개발 노트",
-    "음악",
-    "프로젝트",
-    "시스템",
-];
+fn names() -> [&'static str; 6] {
+    [
+        tr!("갤러리", "Gallery"),
+        tr!("프로필", "Profile"),
+        tr!("개발 노트", "Dev Notes"),
+        tr!("음악", "Music"),
+        tr!("프로젝트", "Projects"),
+        tr!("시스템", "System"),
+    ]
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Edit,
@@ -135,15 +137,15 @@ impl Board {
     }
     pub fn label(&self, a: Action, name: &str) -> String {
         match a {
-            Page(i) => format!("위젯 {}쪽으로 이동", i + 1),
-            Select(i) => format!("{} 위치 선택", NAMES[i]),
+            Page(i) => tr_fmt!("위젯 {}쪽으로 이동", "Go to widget page {}", i + 1),
+            Select(i) => tr_fmt!("{} 위치 선택", "Choose position for {}", names()[i]),
             Size(i) => format!(
                 "{} {}",
-                NAMES[i],
+                names()[i],
                 if self.layout.large[i] {
-                    "축소"
+                    tr!("축소", "Zoom out")
                 } else {
-                    "확대"
+                    tr!("확대", "Zoom in")
                 }
             ),
             _ => name.into(),
@@ -266,14 +268,26 @@ impl Desktop {
     }
     fn dashboard_shortcuts(&mut self, bar: Rect, t: Theme) {
         let items = [
-            (Op::Search, "검색", "통합 검색"),
-            (Op::Launch(TIMELINE), "타임라인", "타임라인 열기"),
+            (
+                Op::Search,
+                tr!("검색", "Search"),
+                tr!("통합 검색", "Search all"),
+            ),
+            (
+                Op::Launch(TIMELINE),
+                tr!("타임라인", "Timeline"),
+                tr!("타임라인 열기", "Open timeline"),
+            ),
             (
                 Op::Overview(overview::Action::Toggle),
-                "작업 공간",
-                "작업 공간 한눈에 보기",
+                tr!("작업 공간", "Spaces"),
+                tr!("작업 공간 한눈에 보기", "Workspaces"),
             ),
-            (Op::Inbox, "알림", "알림 센터"),
+            (
+                Op::Inbox,
+                tr!("알림", "Alerts"),
+                tr!("알림 센터", "Notifications"),
+            ),
         ];
         self.canvas.alpha(bar, RADIUS, t.bg, 165);
         let width = bar.w / items.len() as f32;
@@ -372,11 +386,11 @@ impl Desktop {
         if pages == 1 {
             icons::ribbon(&mut self.canvas, x + 9., y + 17., 19., t.accent);
             let heading = if self.board.failed {
-                "저장 실패"
+                tr!("저장 실패", "Save failed")
             } else if editing {
-                "위젯 편집"
+                tr!("위젯 편집", "Edit widgets")
             } else {
-                "갈피"
+                tr!("갈피", "Galpi")
             };
             self.canvas
                 .text(r(x + 26., y, 104., 35.), heading, 17., t.ink, true);
@@ -415,14 +429,22 @@ impl Desktop {
             );
         }
         if editing {
-            self.widget_button(r(right - 140., y, 71., 35.), Reset, "초기화", t);
+            self.widget_button(
+                r(right - 140., y, 71., 35.),
+                Reset,
+                tr!("초기화", "Reset"),
+                t,
+            );
             if a.w > 590. {
                 self.canvas.center(
                     r(x + 110., y, content.w - 265., 35.),
                     if self.board.selected.is_some() {
-                        "맞바꿀 위젯을 선택하세요"
+                        tr!("맞바꿀 위젯을 선택하세요", "Select another widget")
                     } else {
-                        "두 위젯을 선택하거나 끌어서 위치를 바꾸세요"
+                        tr!(
+                            "두 위젯을 선택하거나 끌어서 위치를 바꾸세요",
+                            "Select two widgets or drag to swap."
+                        )
                     },
                     13.,
                     t.muted,
@@ -440,15 +462,19 @@ impl Desktop {
             let b = r(right - if editable { 133. } else { 76. }, y, 35., 35.);
             self.control_surface(b, Op::Lock, Tone::Normal, t);
             lock::padlock(&mut self.canvas, b.x + 17.5, y + 17., t.ink);
-            self.add(None, b, Op::Lock, "화면 잠금");
+            self.add(None, b, Op::Lock, tr!("화면 잠금", "Lock screen"));
             let close = r(right - 35., y, 35., 35.);
-            self.close_button(close, Op::None, "대시보드 닫기", t);
+            self.close_button(close, Op::None, tr!("대시보드 닫기", "Close dashboard"), t);
         }
         if editable || editing {
             self.widget_button(
                 r(right - if editing { 62. } else { 93. }, y, 51., 35.),
                 Edit,
-                if editing { "완료" } else { "편집" },
+                if editing {
+                    tr!("완료", "Done")
+                } else {
+                    tr!("편집", "Edit")
+                },
                 t,
             );
         }
@@ -487,25 +513,26 @@ impl Desktop {
                 );
                 self.canvas.center(
                     r(b.x, b.y + b.h / 2. - 31., b.w, 26.),
-                    NAMES[id],
+                    names()[id],
                     16.,
                     if chosen { t.on_accent() } else { WHITE },
                     true,
                 );
-                self.add(None, b, op, "위치 선택");
+                self.add(None, b, op, tr!("위치 선택", "Choose position"));
                 if swapping {
                     let pill = r(b.x + b.w / 2. - 52., b.y + b.h / 2. + 4., 104., 36.);
                     self.canvas.panel(pill, 12., t.selected);
-                    self.canvas.center(pill, "맞바꾸기", 13., t.ink, true);
+                    self.canvas
+                        .center(pill, tr!("맞바꾸기", "Swap"), 13., t.ink, true);
                     continue;
                 }
                 self.widget_button(
                     r(b.x + b.w / 2. - 40., b.y + b.h / 2. + 4., 80., 36.),
                     Size(id),
                     if self.board.layout.large[id] {
-                        "축소"
+                        tr!("축소", "Zoom out")
                     } else {
-                        "확대"
+                        tr!("확대", "Zoom in")
                     },
                     t,
                 );
@@ -523,8 +550,9 @@ impl Desktop {
             .flat_map(|(a, album)| album.photos.iter().enumerate().map(move |(i, p)| (a, i, p)))
             .nth(self.board.slide)
         else {
-            self.canvas.center(b, "갤러리", 16., t.ink, true);
-            self.add(None, b, Op::Launch(GALLERY), "갤러리");
+            self.canvas
+                .center(b, tr!("갤러리", "Gallery"), 16., t.ink, true);
+            self.add(None, b, Op::Launch(GALLERY), tr!("갤러리", "Gallery"));
             return;
         };
         self.canvas.enamel(b, 16., 0x568ba6, 0x18435b);
@@ -567,11 +595,19 @@ impl Desktop {
             WHITE,
             true,
         );
-        self.add(None, b, Op::Board(Photo(a, i)), "갤러리 사진 열기");
+        self.add(
+            None,
+            b,
+            Op::Board(Photo(a, i)),
+            tr!("갤러리 사진 열기", "Open gallery photo"),
+        );
         if self.slide_count() < 2 {
             return;
         }
-        for (d, label) in [(-1, "이전 사진"), (1, "다음 사진")] {
+        for (d, label) in [
+            (-1, tr!("이전 사진", "Previous photo")),
+            (1, tr!("다음 사진", "Next photo")),
+        ] {
             let x = bar.right() - if d < 0 { 53. } else { 18. };
             let y = bar.y + 18.;
             let dx = d as f32 * 2.5;
@@ -614,9 +650,9 @@ impl Desktop {
                 s,
                 Op::Board(Pause),
                 if self.board.paused {
-                    "슬라이드 재생"
+                    tr!("슬라이드 재생", "Play slideshow")
                 } else {
-                    "슬라이드 정지"
+                    tr!("슬라이드 정지", "Stop slideshow")
                 },
             );
         }
@@ -636,13 +672,28 @@ impl Desktop {
             .title_line(r(x + 58., y, b.w - 90., 46.), name, 18., t.ink, true);
         self.canvas
             .title_line(r(x, y + 50., b.w - 34., 25.), tag, 13., t.muted, false);
-        self.add(None, b, Op::Board(Bio), "프로필 소개 보기");
-        self.canvas
-            .text(r(x, y + 77., 87., 33.), "소개 보기  >", 13., t.accent, true);
+        self.add(
+            None,
+            b,
+            Op::Board(Bio),
+            tr!("프로필 소개 보기", "View profile"),
+        );
+        self.canvas.text(
+            r(x, y + 77., 87., 33.),
+            tr!("소개 보기  >", "About  >"),
+            13.,
+            t.accent,
+            true,
+        );
         if let Some((i, label)) = self.profile.social() {
             let link = r(x + 89., y + 77., b.w - 106., 33.);
             self.canvas.title_line(link, label, 13., t.ink, true);
-            self.add(None, link, Op::ProfileLink(false, i), "소셜 링크");
+            self.add(
+                None,
+                link,
+                Op::ProfileLink(false, i),
+                tr!("소셜 링크", "Social links"),
+            );
         }
     }
     pub(super) fn notes_tile(&mut self, b: Rect, t: Theme) {
@@ -656,7 +707,7 @@ impl Desktop {
         };
         self.canvas.text(
             r(a.x, a.y, a.w - 55., 25.),
-            "개발 노트  >",
+            tr!("개발 노트  >", "Dev Notes  >"),
             15.,
             t.ink,
             true,
@@ -666,10 +717,21 @@ impl Desktop {
             None,
             r(b.x, b.y, b.w - 68., 43.),
             Op::NoteSaved(false),
-            "개발 노트 목록 보기",
+            tr!("개발 노트 목록 보기", "View posts"),
         );
-        self.control_face(saved, Op::NoteSaved(true), "책갈피", Tone::Normal, t);
-        self.add(None, saved, Op::NoteSaved(true), "책갈피 열기");
+        self.control_face(
+            saved,
+            Op::NoteSaved(true),
+            tr!("책갈피", "Bookmarks"),
+            Tone::Normal,
+            t,
+        );
+        self.add(
+            None,
+            saved,
+            Op::NoteSaved(true),
+            tr!("책갈피 열기", "Open bookmarks"),
+        );
         let last = self.board.last;
         let ids = last
             .into_iter()
@@ -697,12 +759,12 @@ impl Desktop {
             let chapter = self.series.find(i).filter(|_| last == Some(i)).map(|k| {
                 let b = &self.series.books[k];
                 let pos = b.ids.iter().position(|&id| id == i).unwrap() + 1;
-                format!("{} · {pos}/{}편", b.name, b.ids.len())
+                tr_fmt!("{} · {pos}/{}편", "{} · {pos}/{}", b.name, b.ids.len())
             });
             let label = if last == Some(i) {
-                "이어 읽기"
+                tr!("이어 읽기", "Continue")
             } else if Some(i) == self.posts.iter().position(|p| p.dev) {
-                "최신"
+                tr!("최신", "Latest")
             } else {
                 " • "
             };
@@ -740,18 +802,19 @@ impl Desktop {
                 r(row.x, row.y, row.w - 36., h),
                 open,
                 if resume {
-                    "시리즈 이어 읽기"
+                    tr!("시리즈 이어 읽기", "Continue series")
                 } else {
-                    "글 열기"
+                    tr!("글 열기", "Open post")
                 },
             );
-            self.add(None, button, op, "책갈피 전환");
+            self.add(None, button, op, tr!("책갈피 전환", "Toggle bookmark"));
         }
     }
     pub(super) fn music_tile(&mut self, b: Rect, t: Theme) {
         let Some((i, title, count, song)) = self.music.featured() else {
-            self.canvas.center(b, "음악", 16., t.ink, true);
-            self.add(None, b, Op::Launch(MUSIC), "음악");
+            self.canvas
+                .center(b, tr!("음악", "Music"), 16., t.ink, true);
+            self.add(None, b, Op::Launch(MUSIC), tr!("음악", "Music"));
             return;
         };
         let d = (b.w * 0.33).min(b.h - 32.).min(136.);
@@ -760,14 +823,19 @@ impl Desktop {
         let line = |dy| r(b.x + d + 27., mid + dy, b.w - d - 40., 28.);
         self.canvas.title_line(
             line(-45.),
-            &format!("추천 음악 · {count}곡"),
+            &tr_fmt!("추천 음악 · {count}곡", "Featured music · {count} tracks"),
             12.,
             t.accent,
             true,
         );
         self.canvas.title_line(line(-14.), title, 16., t.ink, true);
         self.canvas.title_line(line(15.), song, 12., t.muted, false);
-        self.add(None, b, Op::Board(Mix(i)), "추천 큐레이션 열기");
+        self.add(
+            None,
+            b,
+            Op::Board(Mix(i)),
+            tr!("추천 큐레이션 열기", "Open featured mix"),
+        );
     }
     fn project_tile(&mut self, b: Rect, t: Theme) {
         let projects = self.profile.projects();
@@ -777,15 +845,16 @@ impl Desktop {
             .find(|(_, p)| p.status == "개발 중")
             .or_else(|| projects.iter().enumerate().next())
         else {
-            self.canvas.center(b, "프로젝트", 16., t.ink, true);
-            self.add(None, b, Op::Launch(PROJECTS), "프로젝트");
+            self.canvas
+                .center(b, tr!("프로젝트", "Projects"), 16., t.ink, true);
+            self.add(None, b, Op::Launch(PROJECTS), tr!("프로젝트", "Projects"));
             return;
         };
         let mid = b.y + b.h / 2.;
         let line = |dy| r(b.x + 17., mid + dy, b.w - 34., 26.);
         self.canvas.title_line(
             line(-55.),
-            &format!("프로젝트   /   {}", p.status),
+            &tr_fmt!("프로젝트   /   {}", "Projects   /   {}", p.status),
             12.,
             t.accent,
             true,
@@ -796,7 +865,12 @@ impl Desktop {
             .title_line(line(1.), &p.detail, 13., t.muted, false);
         self.canvas
             .title_line(line(31.), &p.stack.join("   ·   "), 12., t.ink, true);
-        self.add(None, b, Op::Board(Project(i)), "프로젝트 열기");
+        self.add(
+            None,
+            b,
+            Op::Board(Project(i)),
+            tr!("프로젝트 열기", "Open project"),
+        );
     }
     fn system_tile(&mut self, b: Rect, t: Theme) {
         let a = b.inset(14.);
@@ -805,8 +879,19 @@ impl Desktop {
         let clock = r(a.x, y - 55., a.w - if studio { 132. } else { 43. }, 65.);
         if self.studio_active && !studio {
             let button = r(a.x, y - 45., clock.w - 4., 40.);
-            self.control_face(button, Op::Studio, "스튜디오", Tone::Normal, t);
-            self.add(None, button, Op::Studio, "관리자 스튜디오 열기");
+            self.control_face(
+                button,
+                Op::Studio,
+                tr!("스튜디오", "Studio"),
+                Tone::Normal,
+                t,
+            );
+            self.add(
+                None,
+                button,
+                Op::Studio,
+                tr!("관리자 스튜디오 열기", "Open admin studio"),
+            );
         } else {
             self.canvas
                 .text(r(a.x, y - 55., clock.w, 34.), &self.time, 26., t.ink, true);
@@ -817,20 +902,35 @@ impl Desktop {
                 t.muted,
                 false,
             );
-            self.add(None, clock, Op::Calendar, "달력 보기");
+            self.add(None, clock, Op::Calendar, tr!("달력 보기", "View calendar"));
         }
         if studio {
             let button = r(a.right() - 129., y - 45., 82., 40.);
-            self.control_face(button, Op::Studio, "스튜디오", Tone::Normal, t);
-            self.add(None, button, Op::Studio, "관리자 스튜디오 열기");
+            self.control_face(
+                button,
+                Op::Studio,
+                tr!("스튜디오", "Studio"),
+                Tone::Normal,
+                t,
+            );
+            self.add(
+                None,
+                button,
+                Op::Studio,
+                tr!("관리자 스튜디오 열기", "Open admin studio"),
+            );
         }
         let prefs = r(a.right() - 42., y - 46., 42., 42.);
         self.canvas.icon(PREFS, prefs.x + 21., prefs.y + 21., 38.);
-        self.add(None, prefs, Op::Launch(PREFS), "설정");
+        self.add(None, prefs, Op::Launch(PREFS), tr!("설정", "Settings"));
         let w = (a.w - 12.) / 3.;
-        for (i, name) in ["작업 공간 1", "작업 공간 2", "작업 공간 3"]
-            .into_iter()
-            .enumerate()
+        for (i, name) in [
+            tr!("작업 공간 1", "Space 1"),
+            tr!("작업 공간 2", "Space 2"),
+            tr!("작업 공간 3", "Space 3"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let cell = r(a.x + (w + 6.) * i as f32, y + 14., w, 38.);
             let active = self.wm.space == i;

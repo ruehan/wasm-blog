@@ -151,7 +151,7 @@ impl Inbox {
                 e.kind,
                 e.title,
                 if e.state.unread {
-                    " · 읽지 않음"
+                    tr!(" · 읽지 않음", " · Unread")
                 } else {
                     ""
                 }
@@ -180,7 +180,11 @@ impl Desktop {
             inbox.push(
                 Source::new(&p.path, p.source.as_bytes()),
                 &p.title,
-                if p.dev { "개발 노트" } else { "글" },
+                if p.dev {
+                    tr!("개발 노트", "Dev Notes")
+                } else {
+                    tr!("글", "Posts")
+                },
                 &p.meta,
                 READER,
                 Op::Result(i),
@@ -190,8 +194,8 @@ impl Desktop {
             inbox.push(
                 a.source.clone(),
                 &a.title,
-                "앨범",
-                &format!("사진 {}장", a.photos.len()),
+                tr!("앨범", "Album"),
+                &tr_fmt!("사진 {}장", "{} photos", a.photos.len()),
                 GALLERY,
                 Op::Album(i),
             );
@@ -200,8 +204,8 @@ impl Desktop {
             inbox.push(
                 source.clone(),
                 self.music.published_title(i),
-                "음악",
-                "큐레이션",
+                tr!("음악", "Music"),
+                tr!("큐레이션", "Mixes"),
                 MUSIC,
                 Op::Board(dashboard::Action::Mix(i)),
             );
@@ -214,7 +218,7 @@ impl Desktop {
             inbox.push(
                 source,
                 &p.title,
-                "프로젝트",
+                tr!("프로젝트", "Projects"),
                 &p.status,
                 PROJECTS,
                 Op::Board(dashboard::Action::Project(i)),
@@ -235,7 +239,11 @@ impl Desktop {
         inbox.push(
             Source::new(&key, &[]),
             title,
-            if icon == MUSIC { "음악" } else { "시스템" },
+            if icon == MUSIC {
+                tr!("음악", "Music")
+            } else {
+                tr!("시스템", "System")
+            },
             &self.time,
             icon,
             op,
@@ -386,8 +394,13 @@ impl Desktop {
         let a = panel.inset(14.);
         let y = a.y;
         let n = self.inbox.unread();
-        self.canvas
-            .text(r(a.x + 6., y, 99., 34.), "알림 센터", 19., t.ink, true);
+        self.canvas.text(
+            r(a.x + 6., y, 99., 34.),
+            tr!("알림 센터", "Notifications"),
+            19.,
+            t.ink,
+            true,
+        );
         if n > 0 {
             let badge = r(a.x + 96., y + 5., 35., 24.);
             self.canvas.alpha(badge, 12., t.accent, 45);
@@ -399,7 +412,7 @@ impl Desktop {
         self.control_face(
             quiet,
             Op::Notice(Quiet),
-            "방해 금지",
+            tr!("방해 금지", "Do not disturb"),
             Tone::toggle(muted),
             t,
         );
@@ -408,18 +421,18 @@ impl Desktop {
             quiet,
             Op::Notice(Quiet),
             if muted {
-                "방해 금지 해제"
+                tr!("방해 금지 해제", "Disable Do not disturb")
             } else {
-                "방해 금지 켜기"
+                tr!("방해 금지 켜기", "Enable Do not disturb")
             },
         );
         let close = r(a.right() - 34., y, 34., 34.);
-        self.close_button(close, Op::Inbox, "알림 닫기", t);
+        self.close_button(close, Op::Inbox, tr!("알림 닫기", "Dismiss"), t);
         let tabs = r(a.x, y + 43., 151., 36.);
         self.canvas.alpha(tabs, 12., t.bg, 150);
         for (unread, label, x, width) in [
-            (false, "전체", tabs.x + 3., 55.),
-            (true, "읽지 않음", tabs.x + 59., 89.),
+            (false, tr!("전체", "All"), tabs.x + 3., 55.),
+            (true, tr!("읽지 않음", "Unread"), tabs.x + 59., 89.),
         ] {
             let b = r(x, tabs.y + 3., width, 30.);
             let selected = unread == self.inbox.only_unread;
@@ -439,13 +452,18 @@ impl Desktop {
         let read = r(a.right() - 92., tabs.y, 92., 36.);
         self.canvas.center(
             read,
-            "모두 읽음",
+            tr!("모두 읽음", "Mark all read"),
             13.,
             if n > 0 { t.accent } else { t.muted },
             true,
         );
         if n > 0 {
-            self.add(None, read, Op::Notice(ReadAll), "모두 읽음");
+            self.add(
+                None,
+                read,
+                Op::Notice(ReadAll),
+                tr!("모두 읽음", "Mark all read"),
+            );
         }
         let per = self.capacity();
         let selected = self.inbox.selected;
@@ -458,9 +476,9 @@ impl Desktop {
             self.canvas.center(
                 area,
                 if self.inbox.only_unread {
-                    "모든 알림을 읽었습니다"
+                    tr!("모든 알림을 읽었습니다", "You're all caught up")
                 } else {
-                    "등록된 소식이 없습니다"
+                    tr!("등록된 소식이 없습니다", "No updates yet")
                 },
                 14.,
                 t.muted,
@@ -496,8 +514,8 @@ impl Desktop {
             );
             let status = match entry.state.change {
                 Change::Existing => "",
-                Change::Updated => "수정  ·  ",
-                Change::New => "신규  ·  ",
+                Change::Updated => tr!("수정  ·  ", "Updated  ·  "),
+                Change::New => tr!("신규  ·  ", "New  ·  "),
             };
             let detail = if entry.detail.is_empty() {
                 String::new()
@@ -514,13 +532,19 @@ impl Desktop {
             if unread {
                 self.canvas.circle(b.right() - 16., mid, 4., t.accent);
             }
-            self.add(None, b, op, "알림 열기");
+            self.add(None, b, op, tr!("알림 열기", "Open notification"));
         }
         let foot = a.bottom() - 35.;
         let caption = if self.inbox.failed {
-            "읽음 상태 저장 실패".into()
+            tr!("읽음 상태 저장 실패", "Could not save read status").into()
         } else if pages > 0 {
-            format!("{} / {}    ·    {}개", page + 1, pages, ids.len())
+            tr_fmt!(
+                "{} / {}    ·    {}개",
+                "{} / {}    ·    {} items",
+                page + 1,
+                pages,
+                ids.len()
+            )
         } else {
             String::new()
         };
@@ -532,7 +556,10 @@ impl Desktop {
             false,
         );
         if pages > 1 {
-            for (d, label) in [(-1, "이전 알림 페이지"), (1, "다음 알림 페이지")] {
+            for (d, label) in [
+                (-1, tr!("이전 알림 페이지", "Previous notifications")),
+                (1, tr!("다음 알림 페이지", "Next notifications")),
+            ] {
                 let b = r(a.right() - if d < 0 { 83. } else { 39. }, foot, 39., 35.);
                 let enabled = if d < 0 { page > 0 } else { page + 1 < pages };
                 self.canvas

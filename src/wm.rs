@@ -13,20 +13,22 @@ pub const TIMELINE: usize = 9;
 pub const STUDIO: usize = 10;
 pub const GARAGE: usize = 11;
 pub const N: usize = GARAGE + 1;
-pub const APPS: [&str; N] = [
-    "파일",
-    "개발 노트",
-    "터미널",
-    "작업 관리자",
-    "시스템 설정",
-    "갤러리",
-    "음악 큐레이션",
-    "프로필",
-    "포트폴리오",
-    "타임라인",
-    "스튜디오",
-    "개러지",
-];
+pub fn app_names() -> [&'static str; N] {
+    [
+        tr!("파일", "Files"),
+        tr!("개발 노트", "Dev Notes"),
+        tr!("터미널", "Terminal"),
+        tr!("작업 관리자", "Task Manager"),
+        tr!("시스템 설정", "Settings"),
+        tr!("갤러리", "Gallery"),
+        tr!("음악 큐레이션", "Music"),
+        tr!("프로필", "Profile"),
+        tr!("포트폴리오", "Portfolio"),
+        tr!("타임라인", "Timeline"),
+        tr!("스튜디오", "Studio"),
+        tr!("개러지", "Garage"),
+    ]
+}
 pub const GAP: f32 = 14.;
 #[derive(Copy, Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Rect {
@@ -116,6 +118,7 @@ pub enum Op {
     StudioView(i32, i32),
     Lock,
     Unlock,
+    Language,
     Body,
     Move,
     Size(u8),

@@ -49,8 +49,13 @@ impl Desktop {
         let small = a.h < 375.;
         let top = if small { 36. } else { 78. };
         if !small {
-            self.canvas
-                .text(r(a.x, a.y + 42., a.w, 30.), "테마", 16., t.ink, true);
+            self.canvas.text(
+                r(a.x, a.y + 42., a.w, 30.),
+                tr!("테마", "Theme"),
+                16.,
+                t.ink,
+                true,
+            );
         }
         let toggles = !small || a.h >= top + rows as f32 * 40. + 100.;
         let reserved = if !small {
@@ -127,8 +132,13 @@ impl Desktop {
         let y = a.y + top + rows as f32 * dy + 6.;
         let step = (a.w / 5.).min(47.);
         if !small {
-            self.canvas
-                .text(r(a.x, y, a.w, 30.), "강조색", 15., t.ink, true);
+            self.canvas.text(
+                r(a.x, y, a.w, 30.),
+                tr!("강조색", "Accent"),
+                15.,
+                t.ink,
+                true,
+            );
         }
         let sy = y + if small { 0. } else { 34. };
         if sy + 32. > a.bottom() {
@@ -152,7 +162,13 @@ impl Desktop {
                 Some(PREFS),
                 b.inset(-3.),
                 Op::Accent(i),
-                ["빨강", "노랑", "초록", "하늘색", "보라"][i],
+                [
+                    tr!("빨강", "Red"),
+                    tr!("노랑", "Yellow"),
+                    tr!("초록", "Green"),
+                    tr!("하늘색", "Blue"),
+                    tr!("보라", "Purple"),
+                ][i],
             );
         }
         if !toggles {
@@ -160,8 +176,8 @@ impl Desktop {
         }
         let width = (a.w / 2.).min(290.);
         for (i, (name, op, on)) in [
-            ("동작 효과", Op::Motion, self.wm.motion),
-            ("자동 배치", Op::Tile, self.wm.tiled),
+            (tr!("동작 효과", "Motion"), Op::Motion, self.wm.motion),
+            (tr!("자동 배치", "Auto tile"), Op::Tile, self.wm.tiled),
         ]
         .into_iter()
         .enumerate()

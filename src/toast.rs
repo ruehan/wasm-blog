@@ -63,16 +63,28 @@ impl Desktop {
     }
     pub fn code_result(&mut self, ok: bool) {
         if ok {
-            self.notify(Kind::Success, "코드를 복사했습니다");
+            self.notify(Kind::Success, tr!("코드를 복사했습니다", "Code copied"));
         } else {
-            self.notify(Kind::Error, "코드를 자동으로 복사할 수 없습니다");
+            self.notify(
+                Kind::Error,
+                tr!(
+                    "코드를 자동으로 복사할 수 없습니다",
+                    "Could not copy code automatically"
+                ),
+            );
         }
     }
     pub fn export_result(&mut self, ok: bool) {
         if ok {
-            self.notify(Kind::Info, "큐레이션 다운로드를 요청했습니다");
+            self.notify(
+                Kind::Info,
+                tr!("큐레이션 다운로드를 요청했습니다", "Download requested"),
+            );
         } else {
-            self.notify(Kind::Error, "다운로드를 시작할 수 없습니다");
+            self.notify(
+                Kind::Error,
+                tr!("다운로드를 시작할 수 없습니다", "Could not start download"),
+            );
         }
     }
 }

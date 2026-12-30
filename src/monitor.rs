@@ -29,7 +29,7 @@ pub enum Action {
 impl Action {
     pub(super) fn label(self, name: &str) -> String {
         match self {
-            Start(i) | Ask(i, _) => format!("{} {name}", APPS[i]),
+            Start(i) | Ask(i, _) => format!("{} {name}", app_names()[i]),
             _ => name.to_owned(),
         }
     }
@@ -134,10 +134,11 @@ impl Desktop {
             self.monitor.fps,
             memory_kib() as f32 / 1024.
         );
-        for (id, name) in APPS.iter().enumerate() {
+        for (id, name) in app_names().iter().enumerate() {
             if let Some((pid, bytes, events)) = self.kernel.info(id) {
-                summary.push_str(&format!(
+                summary.push_str(&tr_fmt!(
                     "\n{name} PID {pid} · {} KiB · 이벤트 {events} · {}",
+                    "\n{name} PID {pid} · {} KiB · events {events} · {}",
                     bytes / 1024,
                     duration(self.kernel.uptime(id, now).unwrap())
                 ));
@@ -200,17 +201,17 @@ impl Desktop {
     fn graph(&mut self, b: Rect, index: usize, t: Theme) {
         let (name, value, color) = match index {
             0 => (
-                "Wasm 메모리",
+                tr!("Wasm 메모리", "Wasm memory"),
                 format!("{:.1} MiB", memory_kib() as f32 / 1024.),
                 t.accent,
             ),
             1 => (
-                "렌더링",
+                tr!("렌더링", "Render"),
                 format!("{} FPS", self.monitor.fps),
                 if self.dark { 0x5ceac6 } else { 0x008873 },
             ),
             _ => (
-                "앱 이벤트",
+                tr!("앱 이벤트", "App events"),
                 self.monitor
                     .history
                     .back()
@@ -263,7 +264,7 @@ impl Desktop {
         if b.w >= 210. && index == 1 && self.monitor.fps == 0 {
             c.text(
                 r(b.right() - 65., b.y + 7., 56., 20.),
-                "유휴 상태",
+                tr!("유휴 상태", "Idle"),
                 11.,
                 t.muted,
                 false,
@@ -327,7 +328,11 @@ impl Desktop {
         if a.w >= 640. && !self.monitor.history.is_empty() && a.h >= 300. {
             self.canvas.text(
                 r(a.x + 145., y, a.w - 300., 36.),
-                &format!("최근 {}초  ·  1초 간격", self.monitor.history.len()),
+                &tr_fmt!(
+                    "최근 {}초  ·  1초 간격",
+                    "Last {}s · 1s intervals",
+                    self.monitor.history.len()
+                ),
                 12.,
                 t.muted,
                 false,
@@ -337,12 +342,15 @@ impl Desktop {
         let filter_w = if tiny { 52. } else { 65. };
         self.canvas.text(
             r(a.x + 4., y, a.w - filter_w * 2. - 12., 36.),
-            &format!("프로세스  {count} / {N}"),
+            &tr_fmt!("프로세스  {count} / {N}", "Processes  {count} / {N}"),
             if tiny { 13. } else { 16. },
             t.ink,
             true,
         );
-        for (i, label) in ["전체", "실행 중"].into_iter().enumerate() {
+        for (i, label) in [tr!("전체", "All"), tr!("실행 중", "Running")]
+            .into_iter()
+            .enumerate()
+        {
             self.monitor_button(
                 r(
                     a.right() - (2 - i) as f32 * (filter_w + 4.),
@@ -365,9 +373,16 @@ impl Desktop {
         let actions = if narrow { 108. } else { 119. };
         let span = a.w - actions;
         if !narrow {
-            for (j, name) in ["앱", "상태", "PID", "메모리", "이벤트", "실행 시간"]
-                .into_iter()
-                .enumerate()
+            for (j, name) in [
+                tr!("앱", "App"),
+                tr!("상태", "Status"),
+                "PID",
+                tr!("메모리", "Memory"),
+                tr!("이벤트", "Events"),
+                tr!("실행 시간", "Uptime"),
+            ]
+            .into_iter()
+            .enumerate()
             {
                 if j == 1 && a.w < 700. {
                     continue;
@@ -406,10 +421,22 @@ impl Desktop {
                 true,
             );
             if page > 0 {
-                self.monitor_button(r(x - 83., y, 46., 34.), Page(page - 1), "이전", false, t);
+                self.monitor_button(
+                    r(x - 83., y, 46., 34.),
+                    Page(page - 1),
+                    tr!("이전", "Prev"),
+                    false,
+                    t,
+                );
             }
             if page + 1 < pages {
-                self.monitor_button(r(x + 37., y, 46., 34.), Page(page + 1), "다음", false, t);
+                self.monitor_button(
+                    r(x + 37., y, 46., 34.),
+                    Page(page + 1),
+                    tr!("다음", "Next"),
+                    false,
+                    t,
+                );
             }
         }
     }
@@ -427,7 +454,11 @@ impl Desktop {
             && info.is_some_and(|v| v.0 == pid)
         {
             self.canvas.alpha(b.inset(1.), 12., t.selected, 184);
-            let question = if restart { "재시작" } else { "종료" };
+            let question = if restart {
+                tr!("재시작", "Restart")
+            } else {
+                tr!("종료", "Exit")
+            };
             let draft = match id {
                 GALLERY => self.gallery.draft.is_some(),
                 MUSIC => self.music.editing(),
@@ -435,26 +466,26 @@ impl Desktop {
                 _ => false,
             };
             let label = if draft {
-                format!("입력 삭제 후 {question}?")
+                tr_fmt!("입력 삭제 후 {question}?", "Discard input and {question}?")
             } else {
-                format!("{} {question}?", APPS[id])
+                format!("{} {question}?", app_names()[id])
             };
             self.canvas
                 .title_line(r(x + 4., b.y, span - 14., b.h), &label, 14., t.ink, true);
-            self.monitor_button(button(106., 48.), Cancel, "취소", false, t);
-            self.monitor_button(button(54., 52.), Confirm, "확인", false, t);
+            self.monitor_button(button(106., 48.), Cancel, tr!("취소", "Cancel"), false, t);
+            self.monitor_button(button(54., 52.), Confirm, tr!("확인", "Confirm"), false, t);
             return;
         }
         let status = if self.kernel.failed[id] {
-            "오류"
+            tr!("오류", "Error")
         } else if info.is_none() {
-            "종료됨"
+            tr!("종료됨", "Stopped")
         } else if self.wm.windows[id].state == State::Hidden {
-            "최소화"
+            tr!("최소화", "Minimized")
         } else if self.wm.windows[id].space != self.wm.space {
-            "다른 공간"
+            tr!("다른 공간", "Other space")
         } else {
-            "실행 중"
+            tr!("실행 중", "Running")
         };
         let line = info.map(|(pid, bytes, events)| {
             [
@@ -468,8 +499,8 @@ impl Desktop {
         self.canvas.icon(id, left + 13., cy, 26.);
         if narrow {
             let label = match &line {
-                Some(v) if b.w >= 340. => format!("{}    PID {}", APPS[id], v[0]),
-                _ => APPS[id].into(),
+                Some(v) if b.w >= 340. => format!("{}    PID {}", app_names()[id], v[0]),
+                _ => app_names()[id].into(),
             };
             self.canvas.title_line(
                 r(left + 34., cy - 24., span - 42., 23.),
@@ -480,7 +511,13 @@ impl Desktop {
             );
             let detail = match line {
                 Some(v) if b.w < 340. => format!("#{}  {}  {}", v[0], v[1], v[3]),
-                Some(v) => format!("{}   ·   {}건   ·   {}", v[1], v[2], v[3]),
+                Some(v) => tr_fmt!(
+                    "{}   ·   {}건   ·   {}",
+                    "{}   ·   {}   ·   {}",
+                    v[1],
+                    v[2],
+                    v[3]
+                ),
                 None => status.into(),
             };
             self.canvas.title_line(
@@ -493,7 +530,7 @@ impl Desktop {
         } else {
             self.canvas.title_line(
                 r(left + 34., b.y, (cols[1] - cols[0]) * span - 35., b.h),
-                APPS[id],
+                app_names()[id],
                 13.,
                 t.ink,
                 true,
@@ -532,10 +569,22 @@ impl Desktop {
             }
         }
         if info.is_some() {
-            self.monitor_button(button(106., 57.), Ask(id, true), "재시작", false, t);
-            self.monitor_button(button(45., 44.), Ask(id, false), "종료", false, t);
+            self.monitor_button(
+                button(106., 57.),
+                Ask(id, true),
+                tr!("재시작", "Restart"),
+                false,
+                t,
+            );
+            self.monitor_button(
+                button(45., 44.),
+                Ask(id, false),
+                tr!("종료", "Exit"),
+                false,
+                t,
+            );
         } else {
-            self.monitor_button(button(58., 57.), Start(id), "실행", false, t);
+            self.monitor_button(button(58., 57.), Start(id), tr!("실행", "Run"), false, t);
         }
     }
 }

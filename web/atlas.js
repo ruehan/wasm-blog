@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import { el, button, css, baseMap } from "./cartography.js";
 import theme from "./atlas.css";
 
@@ -9,20 +10,20 @@ export function mount(host, data, image, act) {
   const mapBox = el(frame, "div", "basemap");
   const pins = el(frame, "div", "pins");
   const top = el(frame, "div", "top");
-  button(top, album === null ? "앨범 보기" : "‹ 사진 목록", () => act(-1));
+  button(top, album === null ? uiText("앨범 보기", "View album") : uiText("‹ 사진 목록", "‹ Photos"), () => act(-1));
   const info = el(top, "div", "info");
   const years = el(top, "select", "glass");
-  years.setAttribute("aria-label", "촬영 연도");
-  years.add(new Option("모든 연도", ""));
+  years.setAttribute("aria-label", uiText("촬영 연도", "Year taken"));
+  years.add(new Option(uiText("모든 연도", "All years"), ""));
   const year = (p) => (p.place.taken || p.date).slice(0, 4);
   for (const y of [...new Set(photos.map(year).filter(Boolean))]
     .sort()
     .reverse())
-    years.add(new Option(y + "년", y));
+    years.add(new Option(y + uiText("년", ""), y));
   years.hidden = years.length < 3;
   const locations = el(top, "select", "places");
-  locations.setAttribute("aria-label", "장소별 방문 기록");
-  const names = new Intl.DisplayNames(["ko"], { type: "region" });
+  locations.setAttribute("aria-label", uiText("장소별 방문 기록", "Visit history"));
+  const names = new Intl.DisplayNames([uiText("ko", "en")], { type: "region" });
   const locationKey = (p) =>
     JSON.stringify([p.place.country, p.place.label || p.title]);
   function visits(rows) {
@@ -33,12 +34,12 @@ export function mount(host, data, image, act) {
       groups.get(key).add(when(p).slice(0, 10) || "album" + p.a);
     }
     const prev = locations.value;
-    locations.replaceChildren(new Option("모든 장소", ""));
+    locations.replaceChildren(new Option(uiText("모든 장소", "All places"), ""));
     for (const [key, days] of groups) {
       const [code, name] = JSON.parse(key);
       locations.add(
         new Option(
-          [code && names.of(code), name, days.size + "회"]
+          [code && names.of(code), name, days.size + uiText("회", " visits")]
             .filter(Boolean)
             .join(" · "),
           key,
@@ -48,11 +49,11 @@ export function mount(host, data, image, act) {
     locations.hidden = groups.size < 2;
     if (groups.has(prev)) locations.value = prev;
   }
-  const fit = button(top, "전체", () => {
+  const fit = button(top, uiText("전체", "All"), () => {
     pause();
     overview();
   });
-  const toggle = button(top, "사진", () => {
+  const toggle = button(top, uiText("사진", "Photos"), () => {
     pause();
     grid = !grid;
     render();
@@ -61,8 +62,8 @@ export function mount(host, data, image, act) {
   const caption = el(panel, "div", "caption");
   const title = el(caption, "div", "title");
   const sub = el(caption, "div", "sub");
-  const replay = button(caption, "▶ 다시 보기", play);
-  button(caption, "크게 보기", () => act(selected.a, selected.p));
+  const replay = button(caption, uiText("▶ 다시 보기", "▶ Replay"), play);
+  button(caption, uiText("크게 보기", "Enlarge"), () => act(selected.a, selected.p));
   const rail = el(panel, "div", "rail");
   const empty = el(frame, "div", "empty");
   const cache = new Map();
@@ -138,7 +139,7 @@ export function mount(host, data, image, act) {
   function pause() {
     clearInterval(timer);
     timer = null;
-    replay.textContent = "▶ 다시 보기";
+    replay.textContent = uiText("▶ 다시 보기", "▶ Replay");
   }
   function play() {
     if (timer) {
@@ -146,7 +147,7 @@ export function mount(host, data, image, act) {
       return;
     }
     let i = 0;
-    replay.textContent = "Ⅱ 멈춤";
+    replay.textContent = uiText("Ⅱ 멈춤", "Ⅱ Pause");
     select(items[i++]);
     timer = setInterval(() => {
       if (i >= items.length) pause();
@@ -259,7 +260,7 @@ export function mount(host, data, image, act) {
       );
       pin.setAttribute(
         "aria-label",
-        (p.place.label || p.title) + " · " + list.length + "장",
+        (p.place.label || p.title) + " · " + list.length + uiText("장", " photos"),
       );
       pin.setAttribute("aria-pressed", active);
       const img = el(pin, "img", "");
@@ -272,7 +273,7 @@ export function mount(host, data, image, act) {
   }
   function render() {
     frame.classList.toggle("grid", grid);
-    toggle.textContent = grid ? "지도" : "사진";
+    toggle.textContent = grid ? uiText("지도", "Map") : uiText("사진", "Photos");
     fit.hidden = grid || !map;
     pins.hidden = grid;
     visible =
@@ -291,8 +292,8 @@ export function mount(host, data, image, act) {
     panel.hidden = !visible.length;
     empty.hidden = !!visible.length;
     empty.textContent = items.length
-      ? "이 지역에 공개된 사진이 없어요"
-      : "아직 공개된 촬영 장소가 없어요";
+      ? uiText("이 지역에 공개된 사진이 없어요", "No published photos in this area")
+      : uiText("아직 공개된 촬영 장소가 없어요", "No published locations yet");
     if (!photos.length) {
       toggle.hidden = fit.hidden = info.hidden = true;
     }
@@ -304,7 +305,7 @@ export function mount(host, data, image, act) {
     ].join(" · ");
     sub.textContent = [
       when(selected).replace("T", " "),
-      place.mode === "city" ? "도시 중심" : null,
+      place.mode === "city" ? uiText("도시 중심", "City center") : null,
       selected.caption || selected.album,
     ]
       .filter(Boolean)
@@ -344,9 +345,9 @@ export function mount(host, data, image, act) {
     info.textContent =
       album ||
       [
-        countries.size ? countries.size + "개국" : "",
-        places.size + "곳",
-        items.length + "장",
+        countries.size ? countries.size + uiText("개국", " countries") : "",
+        places.size + uiText("곳", " places"),
+        items.length + uiText("장", " photos"),
       ]
         .filter(Boolean)
         .join(" · ");

@@ -33,7 +33,7 @@ export function snapshot(index, root = new URL("./content/", import.meta.url)) {
       if (entry.isDirectory()) visit(new URL(file.href + "/"), path + "/");
       else if (
         entry.isFile() &&
-        (path === "profile.json" ||
+        (path === "profile.json" || path === "profile.en.json" ||
           /^music\/[^/]+\.json$/.test(path) ||
           /\.(md|png)$/.test(path) ||
           /^images\/.+\.jpe?g$/.test(path) ||

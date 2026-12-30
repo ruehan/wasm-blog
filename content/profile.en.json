@@ -1,0 +1,254 @@
+{
+  "name": "Hangyu",
+  "tagline": "Full Stack Developer · AI & DX Engineer",
+  "avatar": "images/ruehan.png",
+  "motto": "If the tool I need doesn’t exist, I build it.",
+  "bio": "Hi, I’m Hangyu. I started out studying how people walk using wearable sensors, then moved into web and app development. At MOISTEN, I build systems and AI agents for distribution, manufacturing and customer support.\n\nAway from the screen, I watch races, model my favorite cars in Blender and explore unfamiliar cities with a camera. I built this desktop to bring those interests together.",
+  "stack": [
+    "Python",
+    "JavaScript",
+    "TypeScript"
+  ],
+  "skills": [
+    {
+      "title": "Web and mobile",
+      "detail": "I like connecting everything from the interface to the server. I’ve built mobile web maps with live location tracking and dashboards for IoT devices.",
+      "stack": [
+        "React",
+        "Next.js",
+        "Vue.js",
+        "Tailwind CSS",
+        "React Native",
+        "Flutter",
+        "Electron",
+        "Three.js",
+        "WebGL"
+      ]
+    },
+    {
+      "title": "Backend and data",
+      "detail": "I design APIs and connect data across services. When a screen feels slow, I trace requests through the server and database.",
+      "stack": [
+        "FastAPI",
+        "Flask",
+        "Express",
+        "Rust",
+        "PostgreSQL",
+        "MySQL / MariaDB",
+        "SQLite",
+        "Redis",
+        "Firebase",
+        "Supabase",
+        "Vector DB",
+        "Elasticsearch",
+        "Object Storage"
+      ]
+    },
+    {
+      "title": "AI and automation",
+      "detail": "I’ve worked on object detection, speech processing and agents that search documents and call tools.",
+      "stack": [
+        "LLM API",
+        "RAG",
+        "AI Agent",
+        "Multi-Agent",
+        "Local LLM",
+        "Computer Vision",
+        "Speech recognition",
+        "Data analysis",
+        "Workflow automation"
+      ]
+    },
+    {
+      "title": "Development environment",
+      "detail": "I work mainly in the terminal on macOS and Linux. I use Codex and Docker and automate repetitive development tasks.",
+      "stack": [
+        "macOS",
+        "Linux",
+        "Terminal",
+        "Codex",
+        "Docker",
+        "Nginx",
+        "AWS",
+        "GCP",
+        "Azure",
+        "Home server / NAS"
+      ]
+    },
+    {
+      "title": "Sensors and hardware",
+      "detail": "I’ve worked across hardware and software, from sensor readings to transmitting and displaying the data.",
+      "stack": [
+        "Arduino",
+        "Raspberry Pi",
+        "ESP32 / MCU",
+        "Serial",
+        "MQTT",
+        "BLE"
+      ]
+    },
+    {
+      "title": "Design and production",
+      "detail": "I use Figma for interfaces, Blender for cars and Lightroom for color grading.",
+      "stack": [
+        "Figma",
+        "Blender",
+        "Lightroom"
+      ]
+    }
+  ],
+  "interests": [
+    {
+      "title": "When I can’t find a model, I make it",
+      "detail": "I got started because I couldn’t find 3D models of my favorite cars. Building the bodywork in Blender reveals details I missed in photos.",
+      "cover": "images/profile-gmr.png",
+      "status": "Genesis GMR-001",
+      "url": "/garage/"
+    },
+    {
+      "title": "From proportions to livery",
+      "detail": "I match the proportions of the real car first, then refine the body lines and decal placement. Finally, I look for the angle that captures its character. I’m also exploring AI in my workflow and how to drive the models in a simulator."
+    },
+    {
+      "title": "A plan and a long walk",
+      "detail": "I like planning trips abroad with friends or family. I explore local architecture and culture on foot, walking the same streets as the people who live there. I’m especially drawn to trips built around cars and racing.",
+      "stack": [
+        "Japan",
+        "Switzerland",
+        "Nordic countries"
+      ]
+    },
+    {
+      "title": "A camera in my pocket",
+      "detail": "I photograph landscapes, buildings and street scenes on my iPhone. At the track, I shoot cars and races. In Lightroom I experiment with film colors and cinematic moods.",
+      "url": "/gallery/"
+    },
+    {
+      "title": "On walks and while coding",
+      "detail": "I listen to music on my commute, on walks and when I travel. It helps me focus while coding. Before bed, I listen closely to the music itself.",
+      "url": "/music/",
+      "stack": [
+        "K-Pop",
+        "J-Pop",
+        "Rock",
+        "Alternative",
+        "Indie"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "title": "GitHub",
+      "detail": "@ruehan",
+      "url": "https://github.com/ruehan"
+    },
+    {
+      "title": "Field Notes",
+      "detail": "Projects and research",
+      "url": "https://hangyu-field-notes.vercel.app/"
+    }
+  ],
+  "timeline": [
+    {
+      "date": "Nov 2026 – Present",
+      "title": "MOISTEN · AI & DX Engineer",
+      "detail": "I plan and run our internal ERP and AI assistant.",
+      "body": "I identify repetitive work in distribution, manufacturing and customer support and connect the ERP to external services. I collect and analyze data for AI agents and design interfaces that make their results easy to review. I handle technical evaluation, planning, design, development, deployment, infrastructure and user training."
+    },
+    {
+      "date": "2025.04 ~ 2026.10",
+      "title": "Zero One · Software Development Lead",
+      "detail": "I developed AI for analyzing field photos and a monitoring system for IoT devices.",
+      "body": "I built web and mobile apps that estimate food waste volumes from photos for collection planning and show the live status of waste reduction machines. I designed the infrastructure, scheduled development and assigned work. I coordinated requirements across teams and discussed technical direction with leadership."
+    },
+    {
+      "date": "2023.03 ~ 2025.04",
+      "title": "From research to product development",
+      "detail": "I joined Programmers Devcourse while preparing to move into software development.",
+      "body": "I led the frontend team on a group project. I used smartphone GPS to map walkers and let them invite nearby people to join them."
+    },
+    {
+      "date": "2021.10 ~ 2023.03",
+      "title": "Korea Electronics Technology Institute (KETI) · Researcher",
+      "detail": "I studied biosignals and gait data collected with wearable sensors.",
+      "body": "At the Intelligent Convergence Software Research Center, I built experimental software and collected wearable sensor data. I processed biosignals, developed gait analysis algorithms and trained and validated models."
+    },
+    {
+      "date": "Education",
+      "title": "Associate degree in Computer Information"
+    }
+  ],
+  "projects": [],
+  "engineering": [
+    {
+      "title": "Start small",
+      "detail": "When I encounter a new technology, I build a small example. Then I solve the same problem with a familiar approach to see what gets easier in real work."
+    },
+    {
+      "title": "Connect the pieces, then refine",
+      "detail": "I like to take an idea from planning through deployment. Once it works, I simplify the design so it stays easy to change as features grow."
+    },
+    {
+      "title": "Tracking down a slow screen",
+      "detail": "I especially enjoy tracking bottlenecks between the UI and the backend. For this blog, I added GPU rendering to make moving windows smoother. Even small differences are easy to feel."
+    },
+    {
+      "title": "Make AI answers reviewable",
+      "detail": "I start by asking which sources informed the answer and where someone can correct a mistake. Reviewing generated code takes both computer science fundamentals and an understanding of the work it supports."
+    },
+    {
+      "title": "Time to focus and room to experiment",
+      "detail": "I like teams where people own their work and anyone can ask why we chose a technology. I value time for deep work and chances to share what I learn."
+    },
+    {
+      "title": "Research and development together",
+      "detail": "I dig into unfamiliar problems. I want to keep testing ideas through experiments and turn the results into tools people actually use."
+    }
+  ],
+  "motorsport": [
+    {
+      "title": "Race day",
+      "detail": "I watch broadcasts and visit circuits. I’m curious how the same car behaves on different tracks. I enjoy engines, drivetrains and electronics, but the engine sound always gets me first.",
+      "cover": "images/profile-rally.png",
+      "status": "Hyundai i20 N Rally1",
+      "stack": [
+        "F1",
+        "WRC",
+        "WEC / Le Mans",
+        "TCR",
+        "Korean motorsport",
+        "24 Hours of Nürburgring"
+      ]
+    },
+    {
+      "title": "Haas F1 Team",
+      "detail": "In F1, I cheer for Haas and Oliver Bearman.",
+      "color": "#e03c43"
+    },
+    {
+      "title": "Hyundai Motorsport · Hyundai N",
+      "detail": "My rally favorites are the i20 N Rally1 and i20 Coupe WRC. In touring cars, I like the Elantra N TCR and Veloster N TCR.",
+      "color": "#579eda"
+    },
+    {
+      "title": "Genesis Magma Racing",
+      "detail": "This is the team I support in endurance racing. I also built a 3D model of the GMR-001. Another favorite is the Aston Martin Valkyrie LMH.",
+      "color": "#fb601d",
+      "url": "/garage/"
+    },
+    {
+      "title": "Road cars that catch my eye",
+      "detail": "I like Hyundai N, Genesis, Toyota GR and Aston Martin. I also collect small die-cast models of my favorite cars."
+    },
+    {
+      "title": "When I want to drive",
+      "detail": "I enjoy sim racing as much as watching races.",
+      "stack": [
+        "Assetto Corsa Competizione",
+        "Assetto Corsa EVO",
+        "iRacing",
+        "Le Mans Ultimate"
+      ]
+    }
+  ]
+}

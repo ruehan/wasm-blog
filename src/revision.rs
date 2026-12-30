@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub fn revision_diff(before: &str, after: &str) -> String {
     if before == after {
-        return "원문이 같습니다.".into();
+        return tr!("원문이 같습니다.", "No changes.").into();
     }
     let left = before.split('\n').collect::<Vec<_>>();
     let right = after.split('\n').collect::<Vec<_>>();
@@ -34,13 +34,21 @@ pub fn revision_diff(before: &str, after: &str) -> String {
             line("del", "−", s)
         }
         if a.len() > 250 {
-            line("span", "…", "이전 원문 일부 생략")
+            line(
+                "span",
+                "…",
+                tr!("이전 원문 일부 생략", "Earlier text omitted"),
+            )
         }
         for s in b.iter().take(250) {
             line("ins", "+", s)
         }
         if b.len() > 250 {
-            line("span", "…", "최신 원문 일부 생략")
+            line(
+                "span",
+                "…",
+                tr!("최신 원문 일부 생략", "Latest text omitted"),
+            )
         }
     } else {
         let mut lengths = vec![0u16; (a.len() + 1) * cols];

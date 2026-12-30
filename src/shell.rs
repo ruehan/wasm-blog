@@ -61,15 +61,23 @@ impl Desktop {
         let (year, month, day, weekday) = self.calendar;
         self.canvas.center(
             r(a.x, a.y + 7., a.w, 43.),
-            &format!("{year}년 {month}월"),
+            &tr_fmt!("{year}년 {month}월", "{year} / {month}"),
             17.,
             t.ink,
             true,
         );
         let start = (weekday + 7 - (day as usize - 1) % 7) % 7;
-        for (i, name) in ["일", "월", "화", "수", "목", "금", "토"]
-            .iter()
-            .enumerate()
+        for (i, name) in [
+            tr!("일", "Su"),
+            tr!("월", "Mo"),
+            tr!("화", "Tu"),
+            tr!("수", "We"),
+            tr!("목", "Th"),
+            tr!("금", "Fr"),
+            tr!("토", "Sa"),
+        ]
+        .iter()
+        .enumerate()
         {
             self.canvas.center(
                 r(a.x + 17. + 36. * i as f32, a.y + 51., 36., 22.),
@@ -102,19 +110,25 @@ impl Desktop {
     fn paint_context(&mut self, panel: Rect, t: Theme) {
         let (x, y) = (panel.x, panel.y);
         let entries = [
-            (Op::Widget(desk::Action::Edit), "바탕화면 위젯 편집"),
+            (
+                Op::Widget(desk::Action::Edit),
+                tr!("바탕화면 위젯 편집", "Edit widgets"),
+            ),
             (
                 Op::Widget(desk::Action::Visibility),
                 self.desk.visibility_label(),
             ),
-            (Op::Documents, "문서 폴더 열기"),
-            (Op::Launch(TERM), "터미널 열기"),
-            (Op::Shortcuts, "바탕화면 아이콘 전환"),
-            (Op::Align, "아이콘 정렬"),
-            (Op::Reset, "창 정돈"),
-            (Op::Lock, "화면 잠금"),
-            (Op::Wallpaper, "배경화면 변경"),
-            (Op::Launch(PREFS), "시스템 설정"),
+            (Op::Documents, tr!("문서 폴더 열기", "Open Documents")),
+            (Op::Launch(TERM), tr!("터미널 열기", "Open Terminal")),
+            (
+                Op::Shortcuts,
+                tr!("바탕화면 아이콘 전환", "Toggle desktop icons"),
+            ),
+            (Op::Align, tr!("아이콘 정렬", "Sort icons")),
+            (Op::Reset, tr!("창 정돈", "Arrange windows")),
+            (Op::Lock, tr!("화면 잠금", "Lock screen")),
+            (Op::Wallpaper, tr!("배경화면 변경", "Change wallpaper")),
+            (Op::Launch(PREFS), tr!("시스템 설정", "Settings")),
         ];
         self.frosted(panel, CARD_RADIUS, t);
         for (idx, (op, title)) in entries.into_iter().enumerate() {

@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import { compose, serializeDraft } from "./compose.js";
 import * as wasm from "/galpi.js";
 const { draft_preview } = wasm;
@@ -6,10 +7,78 @@ const { draft_preview } = wasm;
 export async function mount(host, select, signOut) {
   const surface = host.attachShadow({ mode: "open" });
   const response = await fetch("/studio/surface");
-  if (!response.ok) throw Error("스튜디오를 열 수 없습니다.");
+  if (!response.ok) throw Error(uiText("스튜디오를 열 수 없습니다.", "Could not open Studio."));
   const blobs = response.headers.get("X-Galpi-Media") === "blob";
-  const storage = response.headers.get("X-Galpi-Storage") || "서버";
+  const storage = response.headers.get("X-Galpi-Storage") || uiText("서버", "Server");
   surface.innerHTML = await response.text();
+  // Translate only the empty template, before any draft or user data is mounted.
+  if (document.documentElement.lang === "en") {
+    const labels = {
+      "콘텐츠 관리": "Content",
+      "새로고침": "Refresh",
+      "닫기": "Close",
+      "모든 종류": "All types",
+      "개발 노트": "Dev Notes",
+      "사진 앨범": "Albums",
+      "음악": "Music",
+      "전체": "All",
+      "공개": "Public",
+      "비공개": "Private",
+      "작성 중": "Editing",
+      "발행 예약": "Scheduled",
+      "휴지통": "Trash",
+      "최근 수정순": "Newest first",
+      "오래된순": "Oldest first",
+      "제목순": "Title",
+      "편집기로 열기": "Open in editor",
+      "예약 취소": "Cancel schedule",
+      "휴지통으로": "Move to trash",
+      "비공개로 복구": "Restore as private",
+      "수정 이력": "Version history",
+      "이 버전으로 새 초안 만들기": "Create a draft from this version",
+      "발행 관리": "Publishing",
+      "예약 발행 · 기기의 현지 시각": "Schedule · Local time",
+      "예약": "Schedule",
+      "비공개 전환": "Make private",
+      "발행": "Publish",
+      "사진 보관함": "Photo library",
+      "기기에서 추가": "Add from device",
+      "선택한 사진 넣기": "Insert selected photos",
+      "＋ 새로 쓰기": "＋ New",
+      "원문": "Source",
+      "사진 추가": "Add photos",
+      "사진 위치": "Location",
+      "내보내기": "Export",
+      "로컬 발행": "Publish locally",
+      "저장된 초안": "Saved drafts",
+      "불러오기": "Load",
+      "편집기 준비 중…": "Preparing editor…",
+      "비공개 초안": "Private draft",
+      "제목 또는 파일 이름 검색": "Search title or filename",
+      "콘텐츠 검색": "Search content",
+      "종류": "Type",
+      "상태": "Status",
+      "정렬": "Sort",
+      "콘텐츠 목록": "Content list",
+      "비교할 버전": "Version to compare",
+      "원문 비교": "Compare source",
+      "파일 이름": "Filename",
+      "주소 자동 생성": "Automatic URL",
+      "주소에 사용할 이름 · 비워 두면 자동 생성": "Name for URL · Leave blank to generate",
+      "서버 초안": "Server drafts",
+      "원문 편집": "Edit source",
+      "미리보기": "Preview"
+    };
+    for (const el of surface.querySelectorAll("*")) {
+      for (const attr of ["aria-label", "title", "placeholder"]) {
+        const value = el.getAttribute(attr);
+        if (Object.hasOwn(labels, value)) el.setAttribute(attr, labels[value]);
+      }
+      for (const node of el.childNodes) {
+        if (node.nodeType === 3 && Object.hasOwn(labels, node.data.trim())) node.data = labels[node.data.trim()];
+      }
+    }
+  }
   const $ = (selector) => surface.querySelector(selector);
   const kinds = ["posts", "gallery", "music"];
   let kind = kinds[0];
@@ -73,7 +142,7 @@ export async function mount(host, select, signOut) {
       const tx = db.transaction("drafts", "readwrite");
       tx.objectStore("drafts").put(draft, key);
       tx.onabort = () => {
-        status.textContent = "자동 저장 실패 · 내보내기로 원문을 보관하세요.";
+        status.textContent = uiText("자동 저장 실패 · 내보내기로 원문을 보관하세요.", "Autosave failed · Export a copy of your source.");
       };
     }
   }
@@ -107,8 +176,8 @@ export async function mount(host, select, signOut) {
         draft.revision &&
         draft.savedSlug === draft.slug &&
         draft.savedText === draft.text
-          ? "발행 관리"
-          : "저장 후 발행 관리";
+          ? uiText("발행 관리", "Publishing")
+          : uiText("저장 후 발행 관리", "Save and publish options");
     try {
       const html = draft_preview(key, draft.slug || "draft", draft.text);
       const fragment = document.createElement("template");
@@ -122,14 +191,14 @@ export async function mount(host, select, signOut) {
       preview.replaceChildren(fragment.content);
       publish.disabled = !draft.slug || !window.showDirectoryPicker;
       status.textContent = !draft.slug
-        ? "입력하면 주소를 자동으로 만듭니다."
+        ? uiText("입력하면 주소를 자동으로 만듭니다.", "The URL is generated as you type.")
         : key +
           "/" +
           filename() +
           " · " +
-          (db ? "자동 저장" : "이 탭에서만 유지");
+          (db ? uiText("자동 저장", "Autosave") : uiText("이 탭에서만 유지", "This tab only"));
       if (!online && !window.showDirectoryPicker)
-        status.textContent += " · 이 브라우저에서는 내보내기를 사용하세요.";
+        status.textContent += uiText(" · 이 브라우저에서는 내보내기를 사용하세요.", " · Use Export in this browser.");
     } catch (error) {
       publish.disabled = true;
       preview.textContent =
@@ -139,21 +208,21 @@ export async function mount(host, select, signOut) {
           !panel.querySelector(".headline")?.value ||
           (key === "gallery" && !draft.text.includes("images/")))
           ? {
-              posts: "글 제목을 입력하면 여기에 미리보기가 표시됩니다.",
+              posts: uiText("글 제목을 입력하면 여기에 미리보기가 표시됩니다.", "Enter a title to preview the post."),
               gallery:
-                "앨범 제목과 사진을 추가하면 여기에 미리보기가 표시됩니다.",
+                uiText("앨범 제목과 사진을 추가하면 여기에 미리보기가 표시됩니다.", "Add a title and photos to preview the album."),
               music:
-                "제목과 곡 이름, YouTube 링크를 입력하면 여기에 미리보기가 표시됩니다.",
+                uiText("제목과 곡 이름, YouTube 링크를 입력하면 여기에 미리보기가 표시됩니다.", "Add a title, track name and YouTube link to preview."),
             }[key]
           : String(error);
       status.textContent = db
         ? source.hidden
-          ? "브라우저 초안 자동 저장"
-          : "초안 자동 저장 · 원문을 확인하세요."
-        : "자동 저장 불가";
+          ? uiText("브라우저 초안 자동 저장", "Draft autosaved in browser")
+          : uiText("초안 자동 저장 · 원문을 확인하세요.", "Draft autosaved · Check source.")
+        : uiText("자동 저장 불가", "Autosave unavailable");
     }
     download.disabled = !draft.text;
-    if (save && !busy) notice.textContent = "브라우저에서 편집 중";
+    if (save && !busy) notice.textContent = uiText("브라우저에서 편집 중", "Editing in browser");
     controls();
   }
   const panel = $("#compose"),
@@ -179,12 +248,12 @@ export async function mount(host, select, signOut) {
         });
       } catch {
         raw = true;
-        status.textContent = "원문 형식을 확인한 뒤 입력 양식으로 전환하세요.";
+        status.textContent = uiText("원문 형식을 확인한 뒤 입력 양식으로 전환하세요.", "Check the source format before switching to the form.");
       }
     }
     panel.hidden = raw;
     source.hidden = !raw;
-    format.textContent = raw ? "입력 양식" : "원문";
+    format.textContent = raw ? uiText("입력 양식", "Form") : uiText("원문", "Source");
     $("#places").hidden = kind !== "gallery" || !raw;
     $("#pick").hidden = kind === "music" || (kind === "gallery" && !raw);
   }
@@ -195,7 +264,7 @@ export async function mount(host, select, signOut) {
       draft.text !== templates[kind] &&
       (draft.savedText !== draft.text || draft.savedSlug !== draft.slug) &&
       !confirm(
-        "저장하지 않은 브라우저 편집본을 지우고 새로 작성할까요? 서버에 저장한 내용은 유지됩니다.",
+        uiText("저장하지 않은 브라우저 편집본을 지우고 새로 작성할까요? 서버에 저장한 내용은 유지됩니다.", "Discard unsaved browser edits and start over? Server copies will remain."),
       )
     )
       return;
@@ -214,11 +283,11 @@ export async function mount(host, select, signOut) {
       if (data && !album.places.has(file)) files.set(file, data);
     }
     if (!files.size) {
-      notice.textContent = "위치를 새로 지정할 사진이 없습니다.";
+      notice.textContent = uiText("위치를 새로 지정할 사진이 없습니다.", "No photos need a new location.");
       return;
     }
     return task(async () => {
-      notice.textContent = "이 기기에서 GPS를 확인하고 있어요…";
+      notice.textContent = uiText("이 기기에서 GPS를 확인하고 있어요…", "Checking GPS on this device…");
       const { citySuggestions } = await import("/atlas/places.js");
       const places = await citySuggestions(files);
       if (
@@ -228,12 +297,12 @@ export async function mount(host, select, signOut) {
         source.value !== original ||
         !source.hidden
       ) {
-        notice.textContent = "편집 내용이 바뀌었어요. 다시 시도하세요.";
+        notice.textContent = uiText("편집 내용이 바뀌었어요. 다시 시도하세요.", "Edits changed. Try again.");
         return;
       }
       if (!places.length) {
         notice.textContent =
-          "GPS가 있는 사진이 없습니다. 개별 위치 설정을 이용하세요.";
+          uiText("GPS가 있는 사진이 없습니다. 개별 위치 설정을 이용하세요.", "No photos with GPS data. Set locations individually.");
         return;
       }
       const names = [
@@ -242,12 +311,12 @@ export async function mount(host, select, signOut) {
       if (
         !confirm(
           places.length +
-            "장의 공개 위치를 가까운 도시 중심으로 설정할까요?\n" +
+            uiText("장의 공개 위치를 가까운 도시 중심으로 설정할까요?\n", " photos · Share the nearest city center?\n") +
             names.join(", ") +
-            "\n촬영 시각과 원래 좌표는 추가하지 않습니다. 발행 전 사진별로 바꿀 수 있어요.",
+            uiText("\n촬영 시각과 원래 좌표는 추가하지 않습니다. 발행 전 사진별로 바꿀 수 있어요.", "\nCapture times and original coordinates will be omitted. You can edit each photo before publishing."),
         )
       ) {
-        notice.textContent = "일괄 설정을 취소했습니다.";
+        notice.textContent = uiText("일괄 설정을 취소했습니다.", "Bulk update canceled.");
         return;
       }
       for (const place of places) album.places.set(place.file, place);
@@ -257,7 +326,7 @@ export async function mount(host, select, signOut) {
       renderFields();
       panel.scrollTop = scroll;
       notice.textContent =
-        places.length + "장에 지역을 적용했어요. 저장 후 발행해 주세요.";
+        places.length + uiText("장에 지역을 적용했어요. 저장 후 발행해 주세요.", " photos updated. Save before publishing.");
     });
   }
   let closePlaces;
@@ -299,8 +368,8 @@ export async function mount(host, select, signOut) {
     panel.scrollTop = 0;
     notice.textContent =
       draft.savedSlug === slug.value && draft.revision
-        ? (online ? "저장본 · 버전 " : "비공개 초안 · 버전 ") + draft.revision
-        : "비공개 초안";
+        ? (online ? uiText("저장본 · 버전 ", "Saved · v") : uiText("비공개 초안 · 버전 ", "Private draft · v")) + draft.revision
+        : uiText("비공개 초안", "Private draft");
   }
   source.disabled = false;
 
@@ -321,8 +390,8 @@ export async function mount(host, select, signOut) {
         file.size > (blobs ? 32 : 8) * 1048576
       ) {
         status.textContent = blobs
-          ? "32MiB 이하 JPEG 또는 PNG만 추가할 수 있습니다."
-          : "8MB 이하 PNG만 추가할 수 있습니다.";
+          ? uiText("32MiB 이하 JPEG 또는 PNG만 추가할 수 있습니다.", "Choose a JPEG or PNG up to 32 MiB.")
+          : uiText("8MB 이하 PNG만 추가할 수 있습니다.", "Choose a PNG up to 8 MB.");
         continue;
       }
       const id =
@@ -338,7 +407,7 @@ export async function mount(host, select, signOut) {
           .split("\n")
           .some((line) => line.split("|")[0].trim() === "images/" + id)
       ) {
-        status.textContent = "이미 앨범에 있는 사진입니다.";
+        status.textContent = uiText("이미 앨범에 있는 사진입니다.", "Already in this album.");
         continue;
       }
       draft.files[id] = file;
@@ -397,7 +466,7 @@ export async function mount(host, select, signOut) {
     );
     if (version !== generation || !media.open) return;
     if (!entries.length && !before)
-      display.textContent = "저장된 사진이 없습니다.";
+      display.textContent = uiText("저장된 사진이 없습니다.", "No saved photos.");
     for (const item of entries) {
       const button = document.createElement("button");
       button.textContent = item.label || item.name;
@@ -431,9 +500,9 @@ export async function mount(host, select, signOut) {
         };
         image.onerror = () => {
           if (selected === item)
-            display.textContent = "사진을 불러오지 못했습니다.";
+            display.textContent = uiText("사진을 불러오지 못했습니다.", "Could not load photo.");
         };
-        detail.textContent = "불러오는 중…";
+        detail.textContent = uiText("불러오는 중…", "Loading…");
         display.textContent = "";
         pendingPhoto = new AbortController();
         try {
@@ -457,7 +526,7 @@ export async function mount(host, select, signOut) {
     }
     if (entries.length === 24) {
       const more = document.createElement("button");
-      more.textContent = "더 보기";
+      more.textContent = uiText("더 보기", "More");
       more.onclick = () => {
         more.remove();
         listPhotos(entries.at(-1).cursor).catch(
@@ -472,8 +541,8 @@ export async function mount(host, select, signOut) {
     selected = null;
     insert.disabled = true;
     collection.replaceChildren();
-    display.textContent = "사진을 불러오는 중…";
-    detail.textContent = "JPEG · PNG / 최대 32MiB";
+    display.textContent = uiText("사진을 불러오는 중…", "Loading photos…");
+    detail.textContent = uiText("JPEG · PNG / 최대 32MiB", "JPEG · PNG / up to 32 MiB");
     media.showModal();
     listPhotos().catch((e) => (display.textContent = e.message));
   };
@@ -484,7 +553,7 @@ export async function mount(host, select, signOut) {
   };
   async function original(name, label = name, signal) {
     const res = await fetch("/studio/media/" + name, { signal });
-    if (!res.ok) throw Error("원본 사진을 불러오지 못했습니다.");
+    if (!res.ok) throw Error(uiText("원본 사진을 불러오지 못했습니다.", "Could not load original."));
     const blob = await res.blob();
     return new File([blob], label, { type: blob.type });
   }
@@ -506,7 +575,7 @@ export async function mount(host, select, signOut) {
       credentials: "omit",
       body: file,
     });
-    if (!put.ok) throw Error("사진 업로드 실패 · 다시 저장하세요.");
+    if (!put.ok) throw Error(uiText("사진 업로드 실패 · 다시 저장하세요.", "Upload failed · Save again."));
     await api("/finish", options, "media");
   }
   $("#pick input").onchange = (e) => {
@@ -537,7 +606,7 @@ export async function mount(host, select, signOut) {
   async function checkNew(dir, name) {
     try {
       await dir.getFileHandle(name);
-      throw Error("기존 파일을 보호하려면 새 이름을 선택하세요.");
+      throw Error(uiText("기존 파일을 보호하려면 새 이름을 선택하세요.", "Choose a new filename to protect existing files."));
     } catch (e) {
       if (e.name !== "NotFoundError") throw e;
     }
@@ -559,7 +628,7 @@ export async function mount(host, select, signOut) {
       draft_preview(key, slug.value, text);
       const root = await window.showDirectoryPicker({ mode: "readwrite" });
       if (root.name !== "content")
-        throw Error("갈피 프로젝트의 content 폴더를 선택하세요.");
+        throw Error(uiText("갈피 프로젝트의 content 폴더를 선택하세요.", "Select the Galpi project’s content folder."));
       const target = await root.getDirectoryHandle(key);
       await checkNew(target, name);
       if (
@@ -568,7 +637,7 @@ export async function mount(host, select, signOut) {
             key +
             "/" +
             name +
-            " 파일을 추가합니다. 로컬 사이트 방문자에게 공개됩니다.",
+            uiText(" 파일을 추가합니다. 로컬 사이트 방문자에게 공개됩니다.", " will be added and visible to local site visitors."),
         )
       )
         return;
@@ -578,14 +647,14 @@ export async function mount(host, select, signOut) {
         });
         for (const [id, file] of Object.entries(files)) {
           if (!/^[a-f0-9-]{36}\.(png|jpg)$/.test(id))
-            throw Error("사진 이름을 확인하세요.");
+            throw Error(uiText("사진 이름을 확인하세요.", "Check the photo name."));
           await writeNew(images, id, file);
         }
       }
       await writeNew(target, name, text);
-      status.textContent = name + " 발행 완료 · 데스크톱을 새로고침하세요.";
+      status.textContent = name + uiText(" 발행 완료 · 데스크톱을 새로고침하세요.", " published · Refresh the desktop.");
     } catch (e) {
-      status.textContent = e.name === "AbortError" ? "발행 취소" : e.message;
+      status.textContent = e.name === "AbortError" ? uiText("발행 취소", "Unpublish") : e.message;
     } finally {
       publish.disabled = false;
     }
@@ -595,26 +664,26 @@ export async function mount(host, select, signOut) {
     const response = await fetch("/studio/" + resource + path, options);
     if (response.status === 401) {
       signOut();
-      throw Error("다시 로그인하세요.");
+      throw Error(uiText("다시 로그인하세요.", "Sign in again."));
     }
     if (response.status === 409 && resource === "manage")
-      throw Error("상태가 변경됐습니다. 새로고침 후 다시 시도하세요.");
+      throw Error(uiText("상태가 변경됐습니다. 새로고침 후 다시 시도하세요.", "Status changed. Refresh and try again."));
     if (response.status === 409 && resource === "publication")
       throw Error(
-        "서버 버전 또는 공개 상태가 바뀌었거나 같은 주소의 파일이 있습니다. 최신 저장본을 확인하세요.",
+        uiText("서버 버전 또는 공개 상태가 바뀌었거나 같은 주소의 파일이 있습니다. 최신 저장본을 확인하세요.", "Server state changed or this URL is in use. Check the latest version."),
       );
     if (response.status === 409)
       throw Error(
-        "다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.",
+        uiText("다른 버전이 있습니다. 새 이름으로 저장하거나 다시 불러오세요.", "Another version exists. Save under a new name or reload."),
       );
     if (response.status === 422)
-      throw Error("발행할 수 없습니다. 제목과 형식, 첨부 사진을 확인하세요.");
+      throw Error(uiText("발행할 수 없습니다. 제목과 형식, 첨부 사진을 확인하세요.", "Cannot publish. Check the title, format and attached photos."));
     if (response.status === 413)
-      throw Error("원문 또는 첨부 용량이 너무 큽니다.");
+      throw Error(uiText("원문 또는 첨부 용량이 너무 큽니다.", "Source or attachments too large."));
     if (response.status === 503)
-      throw Error("저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.");
+      throw Error(uiText("저장소에 연결할 수 없습니다. 잠시 후 다시 시도하세요.", "Storage unavailable. Try again later."));
     if (!response.ok)
-      throw Error("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.");
+      throw Error(uiText("초안을 처리하지 못했습니다. 원문과 사진을 확인하세요.", "Cannot process draft. Check the source and photos."));
     return response.json();
   }
 
@@ -623,12 +692,12 @@ export async function mount(host, select, signOut) {
     const entries = await api();
     library.replaceChildren(
       new Option(
-        entries.length ? storage + " 초안 선택" : storage + " · 초안 없음",
+        entries.length ? storage + uiText(" 초안 선택", " · Select draft") : storage + uiText(" · 초안 없음", " · No drafts"),
         "",
       ),
     );
     for (const { kind: key, slug: name, revision, published } of entries) {
-      const label = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" }[
+      const label = { posts: uiText("개발 노트", "Dev Notes"), gallery: uiText("사진 앨범", "Photo albums"), music: uiText("음악", "Music") }[
         key
       ];
       library.add(
@@ -638,7 +707,7 @@ export async function mount(host, select, signOut) {
             name +
             " · v" +
             revision +
-            (online ? (published ? " · 공개 v" + published : " · 비공개") : ""),
+            (online ? (published ? uiText(" · 공개 v", " · Public v") + published : uiText(" · 비공개", " · Private")) : ""),
           key + "/" + name,
         ),
       );
@@ -664,7 +733,7 @@ export async function mount(host, select, signOut) {
         key = kind;
       const local = drafts.get(key);
       if (!name || local.savedSlug !== name || !local.revision)
-        throw Error("먼저 저장하거나 서버 초안을 불러오세요.");
+        throw Error(uiText("먼저 저장하거나 서버 초안을 불러오세요.", "Save or load a server draft first."));
       const path = key + "/" + name;
       const draft = await api("/" + path);
       if (!host.isConnected || kind !== key || name !== slug.value) return;
@@ -676,15 +745,15 @@ export async function mount(host, select, signOut) {
       if (published) address.href = address.textContent;
       else address.removeAttribute("href");
       $("#visibility").textContent = published
-        ? "공개 중 · v" + published
-        : "비공개";
+        ? uiText("공개 중 · v", "Public · v") + published
+        : uiText("비공개", "Private");
       $("#explain").textContent = !current
-        ? "편집본과 서버 버전이 다릅니다. 발행하려면 먼저 저장하거나 다시 불러오세요."
+        ? uiText("편집본과 서버 버전이 다릅니다. 발행하려면 먼저 저장하거나 다시 불러오세요.", "Edits differ from the server version. Save or reload before publishing.")
         : published === revision
-          ? "최신 저장본이 공개 중입니다. 비공개로 바꿔도 저장본은 남습니다."
-          : "저장한 v" +
+          ? uiText("최신 저장본이 공개 중입니다. 비공개로 바꿔도 저장본은 남습니다.", "Latest version is public. Making it private keeps the saved copy.")
+          : uiText("저장한 v", "Saved v") +
             revision +
-            "의 원문과 첨부 사진이 방문자에게 공개됩니다. 공개한 내용을 다른 사람이 저장할 수 있습니다.";
+            uiText("의 원문과 첨부 사진이 방문자에게 공개됩니다. 공개한 내용을 다른 사람이 저장할 수 있습니다.", " and attached photos will be public. Others can save a copy.");
       if (key === "gallery" && current) {
         const rows = draft.text
           .split("\n")
@@ -696,27 +765,27 @@ export async function mount(host, select, signOut) {
             /"mode"\s*:\s*"exact"/.test(row),
           ).length;
           $("#explain").textContent +=
-            " 위치 공개 " +
+            uiText(" 위치 공개 ", " Locations shared · ") +
             rows.length +
-            "장 중 정확한 좌표 " +
+            uiText("장 중 정확한 좌표 ", " photos, exact coordinates · ") +
             exact +
-            "장. 입력한 촬영 시각과 장소 이름도 공개됩니다.";
+            uiText("장. 입력한 촬영 시각과 장소 이름도 공개됩니다.", " photos. Capture times and place names will also be public.");
         }
       }
       if (scheduled) {
         $("#visibility").textContent +=
-          " · v" + scheduled + " 예약 " + new Date(due).toLocaleString("ko-KR");
+          " · v" + scheduled + uiText(" 예약 ", " scheduled for ") + new Date(due).toLocaleString(uiText("ko-KR", "en-US"));
         $("#explain").textContent +=
-          " 예약 변경 또는 즉시 발행 시 기존 예약은 취소됩니다.";
+          uiText(" 예약 변경 또는 즉시 발행 시 기존 예약은 취소됩니다.", " Rescheduling or publishing now cancels the existing schedule.");
       }
       $("#scheduleRow").hidden = !current || published === revision;
       $("#when").value = "";
       makePrivate.hidden = !published;
       makePublic.hidden = !current || published === revision;
-      makePublic.textContent = "v" + revision + " 발행";
+      makePublic.textContent = "v" + revision + uiText(" 발행", " publish");
       function change(visible, at = null) {
         if (at !== null && (!Number.isFinite(at) || at <= Date.now())) {
-          $("#explain").textContent = "현재보다 늦은 날짜와 시각을 선택하세요.";
+          $("#explain").textContent = uiText("현재보다 늦은 날짜와 시각을 선택하세요.", "Select a future date and time.");
           return;
         }
         return task(async () => {
@@ -726,8 +795,8 @@ export async function mount(host, select, signOut) {
             $("#done").disabled =
               true;
           $("#explain").textContent = visible
-            ? "공개본을 만드는 중…"
-            : "비공개로 전환 중…";
+            ? uiText("공개본을 만드는 중…", "Publishing…")
+            : uiText("비공개로 전환 중…", "Making private…");
           try {
             const result = await api(
               "",
@@ -749,15 +818,15 @@ export async function mount(host, select, signOut) {
             );
             release.close();
             const message = result.scheduled
-              ? "예약 완료 · " + new Date(at).toLocaleString("ko-KR")
+              ? uiText("예약 완료 · ", "Scheduled · ") + new Date(at).toLocaleString(uiText("ko-KR", "en-US"))
               : result.published
-                ? "발행 완료 · v" + result.published
-                : "비공개 전환 완료";
+                ? uiText("발행 완료 · v", "Published · v") + result.published
+                : uiText("비공개 전환 완료", "Now private");
             notice.textContent = message;
             try {
               await refresh(path);
             } catch {
-              notice.textContent = message + " · 목록 새로고침 필요";
+              notice.textContent = message + uiText(" · 목록 새로고침 필요", " · Refresh list");
             }
           } catch (error) {
             $("#explain").textContent = error.message;
@@ -806,8 +875,8 @@ export async function mount(host, select, signOut) {
         update();
       }
       if (!/^[a-z0-9-]{1,72}$/.test(slug.value))
-        throw Error("파일 이름을 영문 소문자, 숫자, 하이픈으로 입력하세요.");
-      if (!source.value.trim()) throw Error("원문을 입력하세요.");
+        throw Error(uiText("파일 이름을 영문 소문자, 숫자, 하이픈으로 입력하세요.", "Use lowercase letters, numbers and hyphens for the filename."));
+      if (!source.value.trim()) throw Error(uiText("원문을 입력하세요.", "Enter source text."));
       const key = kind,
         draft = drafts.get(key);
       const { slug: name, text, files } = structuredClone(draft);
@@ -817,13 +886,13 @@ export async function mount(host, select, signOut) {
         Object.values(files).reduce((sum, f) => sum + f.size, 0) >
           16 * 1024 * 1024
       )
-        throw Error("첨부 사진 합계는 16MB까지 저장할 수 있습니다.");
-      notice.textContent = "서버에 저장 중…";
+        throw Error(uiText("첨부 사진 합계는 16MB까지 저장할 수 있습니다.", "Attached photos must total 16 MB or less."));
+      notice.textContent = uiText("서버에 저장 중…", "Saving to server…");
       const images = {};
       for (const [id, file] of Object.entries(files)) {
         if (blobs) {
           notice.textContent =
-            "사진 저장 중 · " +
+            uiText("사진 저장 중 · ", "Saving photos · ") +
             (Object.keys(images).length + 1) +
             " / " +
             Object.keys(files).length;
@@ -840,7 +909,7 @@ export async function mount(host, select, signOut) {
       });
       if (storage === "Neon" && new Blob([body]).size > 4000000)
         throw Error(
-          "Neon 초안은 인코딩된 사진과 원문을 합쳐 4MB까지 저장할 수 있습니다.",
+          uiText("Neon 초안은 인코딩된 사진과 원문을 합쳐 4MB까지 저장할 수 있습니다.", "Neon drafts allow up to 4 MB including encoded photos and text."),
         );
       const saved = await api("", {
         method: "POST",
@@ -850,27 +919,27 @@ export async function mount(host, select, signOut) {
       if (!host.isConnected) return;
       draft.savedSlug = name;
       draft.savedText = text;
-      if (kind === key && draft.text === text) manage.textContent = "발행 관리";
+      if (kind === key && draft.text === text) manage.textContent = uiText("발행 관리", "Publishing");
       draft.revision = saved.revision;
       persist(key, draft);
-      const label = storage + " 비공개 저장 완료 · v" + saved.revision;
+      const label = storage + uiText(" 비공개 저장 완료 · v", " saved privately · v") + saved.revision;
       try {
         await refresh(key + "/" + name);
       } catch {
-        notice.textContent = label + " · 목록 새로고침 필요";
+        notice.textContent = label + uiText(" · 목록 새로고침 필요", " · Refresh list");
         return;
       }
       notice.textContent =
         draft.text === text && draft.slug === name
           ? label
-          : label + " · 이후 변경 있음";
+          : label + uiText(" · 이후 변경 있음", " · New changes");
     });
   }
 
   openDraft.onclick = () => openEntry(library.value);
   function openEntry(path) {
     return task(async () => {
-      notice.textContent = "불러오는 중…";
+      notice.textContent = uiText("불러오는 중…", "Loading…");
       const d = await api("/" + path);
       const files = {};
       for (const [name, data] of Object.entries(d.files)) {
@@ -884,10 +953,10 @@ export async function mount(host, select, signOut) {
       if (
         !host.isConnected ||
         !confirm(
-          "이 종류의 브라우저 작업본을 " + d.slug + " 초안으로 교체할까요?",
+          uiText("이 종류의 브라우저 작업본을 ", "Replace browser edits with the ") + d.slug + uiText(" 초안으로 교체할까요?", " draft?"),
         )
       ) {
-        notice.textContent = "불러오기 취소";
+        notice.textContent = uiText("불러오기 취소", "Load canceled");
         return;
       }
       for (const url of urls.values()) URL.revokeObjectURL(url);
@@ -916,7 +985,7 @@ export async function mount(host, select, signOut) {
       if (!result.ok) throw Error();
       signOut(true);
     } catch {
-      notice.textContent = "로그아웃 실패 · 연결을 확인하세요.";
+      notice.textContent = uiText("로그아웃 실패 · 연결을 확인하세요.", "Sign out failed · Check your connection.");
     }
   }
   return {
@@ -952,23 +1021,23 @@ function setupCatalog($, api, openEntry, editing, notice) {
     $("#entryStatus"),
     $("#entrySort"),
   ];
-  const labels = { posts: "개발 노트", gallery: "사진 앨범", music: "음악" };
+  const labels = { posts: uiText("개발 노트", "Dev Notes"), gallery: uiText("사진 앨범", "Photo albums"), music: uiText("음악", "Music") };
   const key = (row) => row.kind + "/" + row.slug;
   const date = (ms) =>
-    new Date(ms).toLocaleString("ko-KR", {
+    new Date(ms).toLocaleString(uiText("ko-KR", "en-US"), {
       dateStyle: "short",
       timeStyle: "short",
     });
   const state = (row) =>
     row.trashed
-      ? "휴지통"
+      ? uiText("휴지통", "Trash")
       : row.scheduled
-        ? "예약"
+        ? uiText("예약", "Scheduled")
         : row.published
           ? row.published === row.revision
-            ? "공개"
-            : "공개 · 수정 중"
-          : "비공개";
+            ? uiText("공개", "Public")
+            : uiText("공개 · 수정 중", "Public · Editing")
+          : uiText("비공개", "Private");
   const error = (e) => (status.textContent = e.message);
   let entries = [],
     active = null,
@@ -989,7 +1058,7 @@ function setupCatalog($, api, openEntry, editing, notice) {
       " · " +
       state(row) +
       (row.published ? " v" + row.published : "") +
-      (row.scheduled ? " · v" + row.scheduled + " 발행 " + date(row.due) : "");
+      (row.scheduled ? " · v" + row.scheduled + uiText(" 발행 ", " published ") + date(row.due) : "");
     $("#recover").hidden = !row.trashed;
     $("#editEntry").hidden = $("#trashEntry").hidden = row.trashed;
     $("#cancelSchedule").hidden = !row.scheduled;
@@ -997,13 +1066,13 @@ function setupCatalog($, api, openEntry, editing, notice) {
     restore.hidden = true;
     versions.disabled = true;
     versions.replaceChildren();
-    result.textContent = "수정 이력을 읽는 중…";
+    result.textContent = uiText("수정 이력을 읽는 중…", "Loading history…");
     $("#baseline").textContent = "";
     const path = "/" + key(row);
     const history = await api(path, undefined, "history");
     if (id !== epoch) return;
     if (history[0].revision !== row.revision)
-      throw Error("새 버전이 있습니다. 새로고침해 주세요.");
+      throw Error(uiText("새 버전이 있습니다. 새로고침해 주세요.", "New version available. Refresh."));
     for (const version of history)
       versions.add(
         new Option(
@@ -1011,7 +1080,7 @@ function setupCatalog($, api, openEntry, editing, notice) {
             version.revision +
             " · " +
             date(version.updated) +
-            " · 사진 " +
+            uiText(" · 사진 ", " · Photos ") +
             version.photos,
           version.revision,
         ),
@@ -1022,7 +1091,7 @@ function setupCatalog($, api, openEntry, editing, notice) {
     async function compare() {
       const previous = Number(versions.value);
       restore.hidden = true;
-      result.textContent = "비교 중…";
+      result.textContent = uiText("비교 중…", "Comparing…");
       const earlier =
         previous === row.revision
           ? current
@@ -1030,13 +1099,13 @@ function setupCatalog($, api, openEntry, editing, notice) {
       if (id !== epoch || Number(versions.value) !== previous) return;
       const same = previous === row.revision;
       $("#baseline").textContent = same
-        ? "최신 저장본 · v" + previous
-        : "v" + previous + " → v" + row.revision + " (최신)　− 삭제　+ 추가";
+        ? uiText("최신 저장본 · v", "Latest · v") + previous
+        : "v" + previous + " → v" + row.revision + uiText(" (최신)　− 삭제　+ 추가", " (latest)　− Removed　+ Added");
       if (same) result.textContent = current.text;
       else if (wasm.revision_diff)
         result.innerHTML = wasm.revision_diff(earlier.text, current.text);
       else
-        result.textContent = "비교 기능을 사용하려면 페이지를 새로고침하세요.";
+        result.textContent = uiText("비교 기능을 사용하려면 페이지를 새로고침하세요.", "Refresh to compare versions.");
       result.scrollTop = 0;
       restore.hidden = same || row.trashed;
     }
@@ -1070,17 +1139,17 @@ function setupCatalog($, api, openEntry, editing, notice) {
     items.replaceChildren();
     active = null;
     panel.hidden = true;
-    status.textContent = rows.length + "개 항목";
+    status.textContent = rows.length + uiText("개 항목", " items");
     if (!rows.length) {
       const message = document.createElement("p");
       message.className = "empty";
       message.textContent = entries.length
-        ? "조건에 맞는 항목이 없습니다."
-        : "저장된 콘텐츠가 없습니다.";
+        ? uiText("조건에 맞는 항목이 없습니다.", "No results.")
+        : uiText("저장된 콘텐츠가 없습니다.", "No saved content.");
       items.append(message);
       status.textContent = entries.length
-        ? "검색어나 필터를 변경해 보세요."
-        : "편집기에서 첫 초안을 저장하면 여기에 표시됩니다.";
+        ? uiText("검색어나 필터를 변경해 보세요.", "Try another search or filter.")
+        : uiText("편집기에서 첫 초안을 저장하면 여기에 표시됩니다.", "Save your first draft in the editor to see it here.");
       return;
     }
     for (const row of rows) {
@@ -1104,7 +1173,7 @@ function setupCatalog($, api, openEntry, editing, notice) {
   }
   async function reload(preferred, message) {
     const version = ++request;
-    status.textContent = "콘텐츠를 불러오는 중…";
+    status.textContent = uiText("콘텐츠를 불러오는 중…", "Loading content…");
     const rows = await api("", undefined, "catalog");
     if (version !== request || !modal.open) return;
     entries = rows;
@@ -1163,7 +1232,7 @@ function setupCatalog($, api, openEntry, editing, notice) {
       );
       if (action === "restoreVersion")
         message =
-          "v" + data.revision + "으로 복원했습니다. 편집기로 열어 확인하세요.";
+          "v" + data.revision + uiText("으로 복원했습니다. 편집기로 열어 확인하세요.", " restored. Open in the editor to review.");
       if (editing() === key(row)) notice.textContent = message;
       await reload(key(row), message);
     } catch (e) {
@@ -1175,22 +1244,22 @@ function setupCatalog($, api, openEntry, editing, notice) {
   $("#trashEntry").onclick = () =>
     change(
       "trash",
-      "공개와 예약을 해제하고 휴지통으로 옮길까요?",
-      "휴지통으로 옮겼습니다.",
+      uiText("공개와 예약을 해제하고 휴지통으로 옮길까요?", "Unpublish, cancel schedules and move to trash?"),
+      uiText("휴지통으로 옮겼습니다.", "Moved to trash."),
     );
   $("#recover").onclick = () =>
-    change("recover", "비공개 상태로 복구할까요?", "비공개로 복구했습니다.");
+    change("recover", uiText("비공개 상태로 복구할까요?", "Restore as private?"), uiText("비공개로 복구했습니다.", "Restored as private."));
   $("#cancelSchedule").onclick = () =>
     change(
       "cancel",
-      "예약을 취소할까요? 기존 공개본은 유지됩니다.",
-      "발행 예약을 취소했습니다.",
+      uiText("예약을 취소할까요? 기존 공개본은 유지됩니다.", "Cancel schedule? Published content will remain."),
+      uiText("발행 예약을 취소했습니다.", "Schedule canceled."),
     );
   $("#restoreVersion").onclick = () =>
     change(
       "restoreVersion",
       "v" +
         versions.value +
-        "의 원문과 사진을 새 버전으로 복원할까요? 기존 공개본과 예약은 유지됩니다.",
+        uiText("의 원문과 사진을 새 버전으로 복원할까요? 기존 공개본과 예약은 유지됩니다.", " · Restore source and photos as a new version? Published content and schedules will remain."),
     );
 }

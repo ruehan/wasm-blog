@@ -70,6 +70,11 @@ impl Desktop {
             return;
         }
         self.lock.pending = match op {
+            Op::Language => {
+                self.language_change = true;
+                self.invalidate();
+                return;
+            }
             Op::Unlock => None,
             Op::Notice(Open(i)) => Some(i),
             _ => return,
@@ -200,9 +205,12 @@ impl Desktop {
         c.center(
             r(0., bottom + 21., w, 26.),
             if w < 600. {
-                "탭하거나 위로 쓸어 올려 시작"
+                tr!("탭하거나 위로 쓸어 올려 시작", "Tap or swipe up to start")
             } else {
-                "클릭하거나 Enter를 눌러 시작"
+                tr!(
+                    "클릭하거나 Enter를 눌러 시작",
+                    "Click or press Enter to start"
+                )
             },
             14.,
             WHITE,
@@ -212,8 +220,15 @@ impl Desktop {
             None,
             r(cx - 115., bottom - 30., 230., 78.),
             Op::Unlock,
-            "잠금 해제",
+            tr!("잠금 해제", "Unlock"),
         );
+        let language = r(w - 108., 20., 88., 40.);
+        let label = tr!("English", "한국어");
+        let hot = self.hot(Op::Language);
+        self.canvas
+            .alpha(language, 20., WHITE, if hot { 88 } else { 42 });
+        self.canvas.center(language, label, 15., WHITE, true);
+        self.add(None, language, Op::Language, label);
     }
     pub(super) fn draw_lock(&mut self) {
         let (w, h) = (self.wm.w, self.wm.h);
@@ -260,15 +275,21 @@ impl Desktop {
             2.,
             ink,
         );
-        c.center(r(cx - 34., bottom, 96., 46.), "잠금 해제", 15., ink, true);
+        c.center(
+            r(cx - 34., bottom, 96., 46.),
+            tr!("잠금 해제", "Unlock"),
+            15.,
+            ink,
+            true,
+        );
         c.center(
             r(0., bottom + 49., w, 25.),
-            "위로 쓸어 올리거나 Enter",
+            tr!("위로 쓸어 올리거나 Enter", "Swipe up or press Enter"),
             12.,
             WHITE,
             false,
         );
-        self.add(None, button, Op::Unlock, "잠금 해제");
+        self.add(None, button, Op::Unlock, tr!("잠금 해제", "Unlock"));
 
         let width = (w - 32.).min(424.);
         let left = cx - width / 2.;
@@ -293,7 +314,7 @@ impl Desktop {
             if i == 0 {
                 c.text(
                     r(left + 9., y - 32., width, 28.),
-                    "최근 업데이트",
+                    tr!("최근 업데이트", "Latest updates"),
                     13.,
                     WHITE,
                     true,
@@ -318,7 +339,7 @@ impl Desktop {
             if unread {
                 c.circle(a.right() - 17., y + 30., 4., 0x0078ec);
             }
-            self.add(None, a, op, "최근 업데이트 열기");
+            self.add(None, a, op, tr!("최근 업데이트 열기", "Open update"));
         }
     }
 }
@@ -336,8 +357,14 @@ mod tests {
             os.home_cover(false);
             os.circuit_ready(true);
             os.frame(1.);
-            assert_eq!(os.count(), 1);
+            assert_eq!(os.count(), 2);
             assert_eq!(os.label(0), "잠금 해제");
+            assert_eq!(os.label(1), "English");
+            os.touch(0, 1210., 40.);
+            os.touch(2, 1210., 40.);
+            assert!(os.take_language_change());
+            assert!(!os.take_language_change());
+            assert!(os.lock.active && !os.lock.leaving);
             assert_eq!(os.circuit_state() >> 2, if reduced { 0 } else { 30 });
             os.touch(0, 70., 350.);
             os.touch(2, 70., 350.);

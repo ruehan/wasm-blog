@@ -87,12 +87,12 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
             img.apply_orientation(o);
         }
         for (label, tag) in [
-            ("촬영일", Tag::DateTimeOriginal),
-            ("카메라", Tag::Model),
-            ("렌즈", Tag::LensModel),
-            ("초점 거리", Tag::FocalLength),
-            ("조리개", Tag::FNumber),
-            ("셔터 속도", Tag::ExposureTime),
+            (tr!("촬영일", "Taken"), Tag::DateTimeOriginal),
+            (tr!("카메라", "Camera"), Tag::Model),
+            (tr!("렌즈", "Lens"), Tag::LensModel),
+            (tr!("초점 거리", "Focal length"), Tag::FocalLength),
+            (tr!("조리개", "Aperture"), Tag::FNumber),
+            (tr!("셔터 속도", "Shutter"), Tag::ExposureTime),
             ("ISO", Tag::PhotographicSensitivity),
         ] {
             if let Some(f) = field(tag) {
@@ -102,7 +102,7 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
         }
     }
     if details.is_empty() {
-        details.push("EXIF 촬영 정보 없음".into());
+        details.push(tr!("EXIF 촬영 정보 없음", "No EXIF information").into());
     }
     details.insert(0, format!("{} × {} px", img.width(), img.height()));
     if w.max(h) > 1920 {
@@ -343,9 +343,9 @@ impl Desktop {
             self.canvas.text(
                 r(x, y, w, 30.),
                 if self.gallery.photo.is_some() {
-                    "사진 설명"
+                    tr!("사진 설명", "Photo caption")
                 } else {
-                    "앨범 설명"
+                    tr!("앨범 설명", "Album description")
                 },
                 19.,
                 t.ink,
@@ -361,9 +361,12 @@ impl Desktop {
             self.canvas.text(
                 r(x, y + 106., w, 26.),
                 if self.gallery.failed {
-                    "저장 실패 · 브라우저 저장소를 확인하세요"
+                    tr!(
+                        "저장 실패 · 브라우저 저장소를 확인하세요",
+                        "Save failed · Check browser storage"
+                    )
                 } else {
-                    "이 브라우저에만 저장됩니다"
+                    tr!("이 브라우저에만 저장됩니다", "Saved in this browser only")
                 },
                 12.,
                 t.muted,
@@ -372,13 +375,13 @@ impl Desktop {
             self.gallery_button(
                 r(x + w - 158., y + 136., 74., 38.),
                 Op::CaptionCancel,
-                "취소",
+                tr!("취소", "Cancel"),
                 t,
             );
             self.gallery_button(
                 r(x + w - 74., y + 136., 74., 38.),
                 Op::CaptionSave,
-                "저장",
+                tr!("저장", "Save"),
                 t,
             );
             return;
@@ -395,15 +398,20 @@ impl Desktop {
         self.gallery_button(
             r(b.right() - map_w, b.y, map_w, 38.),
             Op::GalleryMap,
-            "지도",
+            tr!("지도", "Map"),
             t,
         );
         if !root {
-            self.gallery_button(r(b.x, b.y, 66., 38.), Op::GalleryBack, "앨범 목록", t);
+            self.gallery_button(
+                r(b.x, b.y, 66., 38.),
+                Op::GalleryBack,
+                tr!("앨범 목록", "Albums"),
+                t,
+            );
             self.gallery_button(
                 r(b.right() - 138., b.y, 78., 38.),
                 Op::Caption,
-                "설명 편집",
+                tr!("설명 편집", "Edit caption"),
                 t,
             );
         }
@@ -413,11 +421,16 @@ impl Desktop {
             self.gallery.album().photos.len()
         };
         if root {
-            self.canvas
-                .text(r(b.x, b.y, b.w - 130., 38.), "앨범", 25., t.ink, true);
+            self.canvas.text(
+                r(b.x, b.y, b.w - 130., 38.),
+                tr!("앨범", "Album"),
+                25.,
+                t.ink,
+                true,
+            );
             self.canvas.center(
                 r(b.right() - 122., b.y, 65., 38.),
-                &format!("{n}개"),
+                &tr_fmt!("{n}개", "{n}"),
                 14.,
                 t.muted,
                 false,
@@ -444,13 +457,19 @@ impl Desktop {
         if n == 0 {
             let (title, hint) = if root {
                 (
-                    "아직 앨범이 없습니다",
-                    "사진이 올라오면 앨범별로 볼 수 있어요",
+                    tr!("아직 앨범이 없습니다", "No albums yet"),
+                    tr!(
+                        "사진이 올라오면 앨범별로 볼 수 있어요",
+                        "Photos will appear here by album."
+                    ),
                 )
             } else {
                 (
-                    "아직 사진이 없습니다",
-                    "이 앨범에 사진을 추가하면 표시됩니다",
+                    tr!("아직 사진이 없습니다", "No photos yet"),
+                    tr!(
+                        "이 앨범에 사진을 추가하면 표시됩니다",
+                        "Photos added to this album will appear here."
+                    ),
                 )
             };
             self.empty_view(r(b.x, y, b.w, height), GALLERY, title, hint, t);
@@ -499,9 +518,9 @@ impl Desktop {
                 c.center(
                     cover,
                     if photo.is_none() {
-                        "빈 앨범"
+                        tr!("빈 앨범", "Empty album")
                     } else {
-                        "미리보기 없음"
+                        tr!("미리보기 없음", "No preview")
                     },
                     13.,
                     t.muted,
@@ -512,7 +531,13 @@ impl Desktop {
                 let amount = self.gallery.albums[idx].photos.len();
                 let badge = r(cover.right() - 64., y + 10., 54., 27.);
                 c.alpha(badge, 12., 0x101925, 164);
-                c.center(badge, &format!("{amount}장"), 12., WHITE, true);
+                c.center(
+                    badge,
+                    &tr_fmt!("{amount}장", "{amount} photos"),
+                    12.,
+                    WHITE,
+                    true,
+                );
             }
             c.title_line(
                 r(
@@ -535,7 +560,7 @@ impl Desktop {
                     false,
                 );
             }
-            self.add(Some(GALLERY), cell, op, "열기");
+            self.add(Some(GALLERY), cell, op, tr!("열기", "Open"));
         }
         if pages > 1 {
             let y = b.bottom() - 37.;
@@ -550,7 +575,7 @@ impl Desktop {
                 self.gallery_button(
                     r(b.x, y, 72., 36.),
                     Op::GalleryPage(page - 1),
-                    "이전 목록",
+                    tr!("이전 목록", "Previous page"),
                     t,
                 );
             }
@@ -558,7 +583,7 @@ impl Desktop {
                 self.gallery_button(
                     r(b.right() - 72., y, 72., 36.),
                     Op::GalleryPage(page + 1),
-                    "다음 목록",
+                    tr!("다음 목록", "Next page"),
                     t,
                 );
             }

@@ -48,7 +48,7 @@ export function exportSite(output, origin, content, live = false) {
     return data;
   }
   for (const path of [
-    "/host.js",
+    "/language.js", "/host.js",
     "/scene.js",
     "/circuit.js",
     "/galpi.js",

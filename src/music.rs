@@ -142,19 +142,29 @@ impl Music {
     pub fn label(&self, a: Action, fallback: &str) -> String {
         match a {
             Open(i) => self.mixes[i].title.clone(),
-            Track(i) => format!(
+            Track(i) => tr_fmt!(
                 "YouTube에서 열기 {}",
+                "Open on YouTube {}",
                 self.mixes[self.selected.unwrap()].blocks[i].text
             ),
-            Change(i) => format!("항목 {} 편집", i + 1),
-            Move(i, d) => format!("항목 {} {}", i + 1, if d < 0 { "위로" } else { "아래로" }),
-            Remove(i) => format!("항목 {} 삭제", i + 1),
+            Change(i) => tr_fmt!("항목 {} 편집", "Edit item {}", i + 1),
+            Move(i, d) => tr_fmt!(
+                "항목 {} {}",
+                "Item {} {}",
+                i + 1,
+                if d < 0 {
+                    tr!("위로", "Up")
+                } else {
+                    tr!("아래로", "Down")
+                }
+            ),
+            Remove(i) => tr_fmt!("항목 {} 삭제", "Delete item {}", i + 1),
             _ => fallback.to_owned(),
         }
     }
     pub fn description(&self) -> String {
         if let Some(d) = &self.draft {
-            return format!("큐레이션 편집 · {}", d.title);
+            return tr_fmt!("큐레이션 편집 · {}", "Edit mix · {}", d.title);
         }
         if let Some(i) = self.selected {
             let m = &self.mixes[i];
@@ -164,7 +174,7 @@ impl Music {
                 .join("\n");
         }
         if self.mixes.is_empty() {
-            return "아직 큐레이션이 없습니다".into();
+            return tr!("아직 큐레이션이 없습니다", "No mixes yet").into();
         }
         self.mixes
             .iter()
@@ -175,12 +185,12 @@ impl Music {
     fn apply(&mut self) {
         let f = self.form.as_mut().unwrap();
         if f.entry.text.trim().is_empty() {
-            self.error = "내용을 입력하세요";
+            self.error = tr!("내용을 입력하세요", "Enter some text");
             return;
         }
         if let Some(url) = &mut f.entry.youtube {
             let Some(link) = video(url) else {
-                self.error = "유튜브 영상 주소를 확인하세요";
+                self.error = tr!("유튜브 영상 주소를 확인하세요", "Check the YouTube link");
                 return;
             };
             *url = link;
@@ -201,7 +211,10 @@ impl Music {
     fn save(&mut self) {
         let draft = self.draft.as_ref().unwrap();
         if !draft.valid() {
-            self.error = "제목과 곡을 하나 이상 추가하세요";
+            self.error = tr!(
+                "제목과 곡을 하나 이상 추가하세요",
+                "Add a title and at least one track"
+            );
             return;
         }
         let id = self
@@ -216,7 +229,7 @@ impl Music {
         }
         #[cfg(target_arch = "wasm32")]
         if storage::save(KEY, &serde_json::to_string(&local).unwrap()).is_err() {
-            self.error = "브라우저 저장소를 확인하세요";
+            self.error = tr!("브라우저 저장소를 확인하세요", "Check browser storage");
             return;
         }
         self.mixes.truncate(self.published);
@@ -480,8 +493,8 @@ impl Desktop {
             self.canvas
                 .center(b, &format!("{} / {}", page + 1, pages), 13., t.muted, true);
             for (p, x, name) in [
-                (page.wrapping_sub(1), b.x, "이전"),
-                (page + 1, b.right() - 56., "다음"),
+                (page.wrapping_sub(1), b.x, tr!("이전", "Prev")),
+                (page + 1, b.right() - 56., tr!("다음", "Next")),
             ] {
                 if p < pages {
                     self.mix_button(r(x, b.y, 56., b.h), Page(p), name, t);
@@ -494,9 +507,9 @@ impl Desktop {
         self.canvas.text(
             r(b.x, b.y, b.w - 185., 40.),
             if b.w < 360. {
-                "음악"
+                tr!("음악", "Music")
             } else {
-                "음악 큐레이션"
+                tr!("음악 큐레이션", "Music")
             },
             if b.w < 420. { 19. } else { 25. },
             t.ink,
@@ -506,17 +519,25 @@ impl Desktop {
             Some(MUSIC),
             r(b.right() - 181., b.y, 77., 38.),
             player::Action::Queue,
-            "재생목록",
+            tr!("재생목록", "Playlist"),
             t,
         );
-        self.mix_button(r(b.right() - 98., b.y, 98., 38.), New, "+ 새로 쓰기", t);
+        self.mix_button(
+            r(b.right() - 98., b.y, 98., 38.),
+            New,
+            tr!("+ 새로 쓰기", "+ New"),
+            t,
+        );
         let n = self.music.mixes.len();
         if n == 0 {
             return self.empty_view(
                 r(b.x, b.y + 44., b.w, b.h - 44.),
                 MUSIC,
-                "아직 큐레이션이 없습니다",
-                "새로 쓰기로 음악과 이야기를 담아 보세요",
+                tr!("아직 큐레이션이 없습니다", "No mixes yet"),
+                tr!(
+                    "새로 쓰기로 음악과 이야기를 담아 보세요",
+                    "Create a mix of music and stories."
+                ),
                 t,
             );
         }
@@ -564,41 +585,56 @@ impl Desktop {
                 t.ink,
                 true,
             );
-            let sub = format!(
+            let sub = tr_fmt!(
                 "{}곡    ·    {}",
+                "{} tracks    ·    {}",
                 m.songs(),
                 if i < self.music.published {
-                    "공개"
+                    tr!("공개", "Public")
                 } else {
-                    "이 브라우저"
+                    tr!("이 브라우저", "Local")
                 }
             );
             self.canvas
                 .text(r(x, y + 30., a.right() - x, 23.), &sub, 13., t.muted, false);
-            self.add(Some(MUSIC), a, op, "큐레이션 열기");
+            self.add(Some(MUSIC), a, op, tr!("큐레이션 열기", "Open mix"));
         }
         if n == 0 {
-            self.canvas
-                .center(b, "첫 큐레이션을 만들어보세요", 14., t.muted, false);
+            self.canvas.center(
+                b,
+                tr!("첫 큐레이션을 만들어보세요", "Create your first mix"),
+                14.,
+                t.muted,
+                false,
+            );
         }
     }
     fn music_read(&mut self, b: Rect, i: usize, t: Theme) {
-        self.mix_button(r(b.x, b.y, 55., 36.), Back, "목록", t);
+        self.mix_button(r(b.x, b.y, 55., 36.), Back, tr!("목록", "List"), t);
         self.player_button(
             Some(MUSIC),
             r(b.x + 59., b.y, (b.w - 224.).min(76.), 36.),
             player::Action::Queue,
-            if b.w < 300. { "♫" } else { "재생목록" },
+            if b.w < 300. {
+                "♫"
+            } else {
+                tr!("재생목록", "Playlist")
+            },
             t,
         );
-        self.mix_button(r(b.right() - 161., b.y, 86., 36.), Export, "내보내기", t);
+        self.mix_button(
+            r(b.right() - 161., b.y, 86., 36.),
+            Export,
+            tr!("내보내기", "Export"),
+            t,
+        );
         self.mix_button(
             r(b.right() - 69., b.y, 69., 36.),
             Edit,
             if i < self.music.published {
-                "복사 편집"
+                tr!("복사 편집", "Edit a copy")
             } else {
-                "편집"
+                tr!("편집", "Edit")
             },
             t,
         );
@@ -612,7 +648,7 @@ impl Desktop {
         };
         let c = &mut self.canvas;
         sleeve(c, cover, i);
-        let meta = format!("YouTube   ·   {}곡", m.songs());
+        let meta = tr_fmt!("YouTube   ·   {}곡", "YouTube   ·   {} tracks", m.songs());
         if wide {
             c.title_line(
                 r(b.x, cover.bottom() + 13., side, 34.),
@@ -727,8 +763,13 @@ impl Desktop {
     }
     fn music_editor(&mut self, b: Rect, t: Theme) {
         let h = if b.h < 300. { 31. } else { 38. };
-        self.mix_button(r(b.x, b.y, 48., h), Cancel, "취소", t);
-        self.mix_button(r(b.right() - 51., b.y, 51., h), Save, "저장", t);
+        self.mix_button(r(b.x, b.y, 48., h), Cancel, tr!("취소", "Cancel"), t);
+        self.mix_button(
+            r(b.right() - 51., b.y, 51., h),
+            Save,
+            tr!("저장", "Save"),
+            t,
+        );
         let title = r(b.x + 54., b.y, b.w - 111., h);
         let d = self.music.draft.as_ref().unwrap();
         let n = d.blocks.len();
@@ -736,7 +777,7 @@ impl Desktop {
         self.canvas.title_line(
             title.inset(5.),
             if d.title.is_empty() {
-                "제목 입력"
+                tr!("제목 입력", "Enter title")
             } else {
                 &d.title
             },
@@ -744,14 +785,24 @@ impl Desktop {
             t.ink,
             true,
         );
-        self.add(Some(MUSIC), title, Op::Mix(Title), "제목 편집");
+        self.add(
+            Some(MUSIC),
+            title,
+            Op::Mix(Title),
+            tr!("제목 편집", "Edit title"),
+        );
         let bar = b.bottom() - h;
         let mid = b.x + b.w * 0.5;
-        self.mix_button(r(b.x, bar, b.w * 0.5 - 4., h), Add(false), "+ 글 추가", t);
+        self.mix_button(
+            r(b.x, bar, b.w * 0.5 - 4., h),
+            Add(false),
+            tr!("+ 글 추가", "+ Add text"),
+            t,
+        );
         self.mix_button(
             r(mid + 4., bar, b.w * 0.5 - 4., h),
             Add(true),
-            "+ 곡 추가",
+            tr!("+ 곡 추가", "+ Add track"),
             t,
         );
         let top = b.y + h + 7.;
@@ -761,7 +812,10 @@ impl Desktop {
         if n == 0 {
             self.canvas.center(
                 r(b.x, top, b.w, room - 30.),
-                "글과 곡을 원하는 순서로 추가하세요",
+                tr!(
+                    "글과 곡을 원하는 순서로 추가하세요",
+                    "Add tracks and text in any order."
+                ),
                 13.,
                 t.muted,
                 false,
@@ -778,7 +832,11 @@ impl Desktop {
             }
             self.canvas.center(
                 r(b.x, y, 30., cell.h),
-                if e.youtube.is_some() { "곡" } else { "글" },
+                if e.youtube.is_some() {
+                    tr!("곡", "Track")
+                } else {
+                    tr!("글", "Posts")
+                },
                 13.,
                 t.accent,
                 true,
@@ -790,15 +848,30 @@ impl Desktop {
                 t.ink,
                 false,
             );
-            self.add(Some(MUSIC), cell, op, "편집");
+            self.add(Some(MUSIC), cell, op, tr!("편집", "Edit"));
             let y = y + (cell.h - 34.) / 2.;
             if i > 0 {
-                self.mix_button(r(b.right() - 116., y, 36., 34.), Move(i, -1), "위", t);
+                self.mix_button(
+                    r(b.right() - 116., y, 36., 34.),
+                    Move(i, -1),
+                    tr!("위", "Up"),
+                    t,
+                );
             }
             if i + 1 < n {
-                self.mix_button(r(b.right() - 76., y, 36., 34.), Move(i, 1), "아래", t);
+                self.mix_button(
+                    r(b.right() - 76., y, 36., 34.),
+                    Move(i, 1),
+                    tr!("아래", "Down"),
+                    t,
+                );
             }
-            self.mix_button(r(b.right() - 36., y, 36., 34.), Remove(i), "삭제", t);
+            self.mix_button(
+                r(b.right() - 36., y, 36., 34.),
+                Remove(i),
+                tr!("삭제", "Delete"),
+                t,
+            );
         }
         if !self.music.error.is_empty() {
             let msg = r(b.x, bar - 40., b.w, 32.);
@@ -810,11 +883,11 @@ impl Desktop {
         let f = self.music.form.as_ref().unwrap();
         let song = f.entry.youtube.is_some();
         let heading = if f.index.is_none() {
-            "큐레이션 제목"
+            tr!("큐레이션 제목", "Mix title")
         } else if song {
-            "YouTube 곡"
+            tr!("YouTube 곡", "YouTube track")
         } else {
-            "글 쓰기"
+            tr!("글 쓰기", "Write")
         };
         let w = b.w.min(580.);
         let h = b.h.min(if song {
@@ -844,11 +917,11 @@ impl Desktop {
                 &f.entry.text
             };
             let label = if url {
-                "유튜브 주소"
+                tr!("유튜브 주소", "YouTube URL")
             } else if song {
-                "아티스트와 곡명"
+                tr!("아티스트와 곡명", "Artist and track")
             } else {
-                "내용 입력"
+                tr!("내용 입력", "Enter text")
             };
             let area = r(x, y + 36. + if url { ht + 8. } else { 0. }, w, ht);
             let active = f.url == url;
@@ -885,9 +958,24 @@ impl Desktop {
             t.ink,
             true,
         );
-        self.mix_button(r(x, bottom - 38., 64., 38.), Clear, "지우기", t);
-        self.mix_button(r(x + w - 140., bottom - 38., 64., 38.), Discard, "취소", t);
-        self.mix_button(r(x + w - 70., bottom - 38., 70., 38.), Apply, "완료", t);
+        self.mix_button(
+            r(x, bottom - 38., 64., 38.),
+            Clear,
+            tr!("지우기", "Clear"),
+            t,
+        );
+        self.mix_button(
+            r(x + w - 140., bottom - 38., 64., 38.),
+            Discard,
+            tr!("취소", "Cancel"),
+            t,
+        );
+        self.mix_button(
+            r(x + w - 70., bottom - 38., 70., 38.),
+            Apply,
+            tr!("완료", "Done"),
+            t,
+        );
     }
 }
 

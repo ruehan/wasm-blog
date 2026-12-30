@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 // Build the gallery from public previews. Full-size renders and geometry
 // are only requested after the visitor enters an exhibit.
 function element(parent, tag, cls, text) {
@@ -16,7 +17,7 @@ export function collection(container, cars, open) {
     const prints = element(entry, "div", "prints");
 
     const background = element(prints, "button", "art");
-    background.setAttribute("aria-label", car.name + " 열기");
+    background.setAttribute("aria-label", car.name + uiText(" 열기", " · Open"));
     background.onclick = () => open(index, car.viewer ? 0 : -1);
     const image = element(background, "img", "");
     const cover = car.cover || car.photos[0]?.src;
@@ -31,7 +32,7 @@ export function collection(container, cars, open) {
         const shot = element(angles, "button", "");
         shot.setAttribute(
           "aria-label",
-          car.name + " · " + (car.views?.[i] || "사진 " + (i + 1)),
+          car.name + " · " + (car.views?.[i] || uiText("사진 ", "Photo ") + (i + 1)),
         );
         const img = element(shot, "img", "");
         img.loading = "lazy";
@@ -51,13 +52,13 @@ export function collection(container, cars, open) {
         controls,
         "button",
         "enter",
-        car.viewer ? "4K" : "사진",
+        car.viewer ? "4K" : uiText("사진", "Photos"),
       );
-      still.setAttribute("aria-label", "렌더 사진 보기");
+      still.setAttribute("aria-label", uiText("렌더 사진 보기", "View renders"));
       still.onclick = () => open(index, 0);
     }
     const turn = element(controls, "button", "turn", "360°");
-    turn.setAttribute("aria-label", "360도 회전 보기");
+    turn.setAttribute("aria-label", uiText("360도 회전 보기", "360° view"));
     turn.onclick = () => open(index, -1);
   }
 }
@@ -70,10 +71,10 @@ function immersiveControls(doc) {
   const hud = element(screen, "div", "hud");
   const nav = doc.querySelector("nav");
   get("still").textContent = "4K";
-  get("still").setAttribute("aria-label", "4K 렌더 사진");
+  get("still").setAttribute("aria-label", uiText("4K 렌더 사진", "4K renders"));
   get("live").textContent = "360°";
-  get("live").setAttribute("aria-label", "360도 회전 보기");
-  get("spin").setAttribute("aria-label", "자동 회전");
+  get("live").setAttribute("aria-label", uiText("360도 회전 보기", "360° view"));
+  get("spin").setAttribute("aria-label", uiText("자동 회전", "Auto rotate"));
   hud.append(get("collection"), nav, get("big"));
   const livery = doc.querySelector(".livery");
   if (livery) hud.append(livery);
@@ -109,7 +110,7 @@ function immersiveControls(doc) {
 // their own document. Only expose the reviewed local viewer, never user HTML.
 export function sceneViewer(root, car, frame, send) {
   const iframe = document.createElement("iframe");
-  iframe.title = car.name + " · 4K 사진과 실시간 360°";
+  iframe.title = car.name + uiText(" · 4K 사진과 실시간 360°", " · 4K renders and live 360°");
   iframe.allowFullscreen = true;
   if (
     ![
@@ -118,7 +119,7 @@ export function sceneViewer(root, car, frame, send) {
     ].includes(car.viewer)
   )
     throw Error("Unknown garage viewer");
-  iframe.src = car.viewer;
+  iframe.src = uiText(car.viewer, car.viewer.replace("viewer.html", "viewer.en.html"));
   let observer, doc;
   iframe.onload = () => {
     doc = iframe.contentDocument;
@@ -126,7 +127,7 @@ export function sceneViewer(root, car, frame, send) {
     if (!get("shots")?.children.length) {
       const back = document.createElement("button");
       back.className = "failure";
-      back.textContent = "뷰어를 불러오지 못했습니다. 차량 목록으로 돌아가기";
+      back.textContent = uiText("뷰어를 불러오지 못했습니다. 차량 목록으로 돌아가기", "Viewer unavailable. Back to cars");
       back.onclick = () => send(true, -1);
       iframe.replaceWith(back);
       return;

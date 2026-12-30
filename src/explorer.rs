@@ -108,11 +108,11 @@ enum Destination {
 impl Destination {
     fn label(self) -> &'static str {
         match self {
-            Self::Terminal => "터미널에 경로 입력",
-            Self::Wallpaper => "배경화면으로 지정",
-            Self::Open => "앱에서 열기",
-            Self::Shortcut => "바탕화면 바로가기",
-            Self::Reject => "여기에 놓을 수 없음",
+            Self::Terminal => tr!("터미널에 경로 입력", "Enter path in Terminal"),
+            Self::Wallpaper => tr!("배경화면으로 지정", "Set as wallpaper"),
+            Self::Open => tr!("앱에서 열기", "Open in app"),
+            Self::Shortcut => tr!("바탕화면 바로가기", "Desktop shortcut"),
+            Self::Reject => tr!("여기에 놓을 수 없음", "Cannot drop here"),
         }
     }
 }
@@ -487,7 +487,7 @@ impl Desktop {
                 area: b,
                 win: None,
                 op: Op::File(0, Open(i)),
-                name: "바로가기",
+                name: tr!("바로가기", "Shortcut"),
             });
         }
     }
@@ -531,10 +531,10 @@ impl Desktop {
                 .alpha(r(a.x + side, a.y + 54., 1., a.h - 72.), 0., t.ink, 30);
             let pos = self.explorer.panes[0].now.place;
             for (i, (place, name, icon)) in [
-                (Place::Dir(home), "홈 폴더", FILES),
-                (Place::All, "모든 파일", READER),
-                (Place::Recent, "최근 항목", 9),
-                (Place::Stars, "즐겨찾기", 18),
+                (Place::Dir(home), tr!("홈 폴더", "Home folder"), FILES),
+                (Place::All, tr!("모든 파일", "All files"), READER),
+                (Place::Recent, tr!("최근 항목", "Recents"), 9),
+                (Place::Stars, tr!("즐겨찾기", "Favorites"), 18),
             ]
             .into_iter()
             .enumerate()
@@ -573,7 +573,7 @@ impl Desktop {
                 self.canvas.icon(FILES, b.x + 20., b.y + 18., 20.);
                 self.canvas
                     .text(r(b.x + 38., b.y, b.w - 40., b.h), sub, 13., t.ink, false);
-                self.add(Some(FILES), b, op, "폴더 바로가기");
+                self.add(Some(FILES), b, op, tr!("폴더 바로가기", "Folder shortcut"));
             }
         }
         let width = (a.w - side) / if split { 2. } else { 1. };
@@ -608,7 +608,7 @@ impl Desktop {
         let title = match place {
             Place::Dir(d) => {
                 if d == self.vfs.home() {
-                    "홈".into()
+                    tr!("홈", "Home").into()
                 } else if d == 0 {
                     "/".into()
                 } else {
@@ -618,14 +618,14 @@ impl Desktop {
                         .replace('/', "  /  ")
                 }
             }
-            Place::Stars => "즐겨찾기".into(),
-            Place::Recent => "최근 항목".into(),
-            Place::All => "모든 파일".into(),
+            Place::Stars => tr!("즐겨찾기", "Favorites").into(),
+            Place::Recent => tr!("최근 항목", "Recents").into(),
+            Place::All => tr!("모든 파일", "All files").into(),
         };
         for (i, (action, text, label)) in [
-            (Back, "‹", "뒤로"),
-            (Forward, "›", "앞으로"),
-            (Up, "↑", "상위 폴더"),
+            (Back, "‹", tr!("뒤로", "Back")),
+            (Forward, "›", tr!("앞으로", "Forward")),
+            (Up, "↑", tr!("상위 폴더", "Up")),
         ]
         .into_iter()
         .enumerate()
@@ -648,7 +648,7 @@ impl Desktop {
             if !search {
                 &title
             } else if query.is_empty() {
-                "검색…"
+                tr!("검색…", "Search…")
             } else {
                 &query
             },
@@ -656,16 +656,29 @@ impl Desktop {
             if search { t.accent } else { t.ink },
             true,
         );
-        self.add(Some(FILES), field, Op::File(p, Search), "파일 검색");
+        self.add(
+            Some(FILES),
+            field,
+            Op::File(p, Search),
+            tr!("파일 검색", "Search files"),
+        );
         if search {
-            self.file_button(p, r(end, y, 36., 34.), Clear, "×", "검색 지우기", false, t);
+            self.file_button(
+                p,
+                r(end, y, 36., 34.),
+                Clear,
+                "×",
+                tr!("검색 지우기", "Clear search"),
+                false,
+                t,
+            );
         } else {
             self.magnifier(end + 18., y + 17., t.ink);
             self.add(
                 Some(FILES),
                 r(end, y, 36., 34.),
                 Op::File(p, Search),
-                "검색 시작",
+                tr!("검색 시작", "Start search"),
             );
         }
         if can_split {
@@ -677,17 +690,34 @@ impl Desktop {
                 self.canvas
                     .alpha(r(b.x + dx, y + 10., 8., 14.), 2., t.ink, 190);
             }
-            self.add(Some(FILES), b, Op::File(p, Split), "분할 보기");
+            self.add(
+                Some(FILES),
+                b,
+                Op::File(p, Split),
+                tr!("분할 보기", "Split view"),
+            );
         }
         let y = y + 40.;
         let short = a.w < 380.;
         let mut cursor = x;
         if compact {
             for (loc, name, short_name) in [
-                (Place::Dir(self.vfs.home()), "홈", "홈"),
-                (Place::All, "전체", "전체"),
-                (Place::Recent, "최근 항목", "최근"),
-                (Place::Stars, "즐겨찾기", "별표"),
+                (
+                    Place::Dir(self.vfs.home()),
+                    tr!("홈", "Home"),
+                    tr!("홈", "Home"),
+                ),
+                (Place::All, tr!("전체", "All"), tr!("전체", "All")),
+                (
+                    Place::Recent,
+                    tr!("최근 항목", "Recents"),
+                    tr!("최근", "Recent"),
+                ),
+                (
+                    Place::Stars,
+                    tr!("즐겨찾기", "Favorites"),
+                    tr!("별표", "Starred"),
+                ),
             ] {
                 let w = if short {
                     ((a.w - 126.) / 4.).min(39.)
@@ -711,11 +741,15 @@ impl Desktop {
             p,
             r(right - 54., y, 54., 32.),
             View(!list),
-            if list { "아이콘" } else { "목록" },
             if list {
-                "아이콘 보기"
+                tr!("아이콘", "Icons")
             } else {
-                "목록 보기"
+                tr!("목록", "List")
+            },
+            if list {
+                tr!("아이콘 보기", "Icon view")
+            } else {
+                tr!("목록 보기", "List view")
             },
             false,
             t,
@@ -725,8 +759,13 @@ impl Desktop {
             p,
             r(right - 55. - w, y, w, 32.),
             Sort,
-            ["기본순", "이름 ↑", "이름 ↓", "종류순"][sort],
-            "정렬 변경",
+            [
+                tr!("기본순", "Default"),
+                tr!("이름 ↑", "Name ↑"),
+                tr!("이름 ↓", "Name ↓"),
+                tr!("종류순", "By type"),
+            ][sort],
+            tr!("정렬 변경", "Change sort order"),
             false,
             t,
         );
@@ -748,9 +787,9 @@ impl Desktop {
             self.canvas.center(
                 grid,
                 if search {
-                    "검색 결과 없음"
+                    tr!("검색 결과 없음", "No results")
                 } else {
-                    "항목 없음"
+                    tr!("항목 없음", "No items")
                 },
                 14.,
                 t.muted,
@@ -781,7 +820,7 @@ impl Desktop {
                 _ => continue,
             };
             let target = Op::File(p, action);
-            self.add(Some(FILES), cell, target, "항목");
+            self.add(Some(FILES), cell, target, tr!("항목", "Item"));
             let hover = self.hover_strength(target, cell);
             let down = self.pressed_at(target, cell);
             let selected = matches!(op,Op::Pick(id) if self.vfs.files[id].target==Op::Result(self.selected) && self.wm.open(READER));
@@ -809,7 +848,9 @@ impl Desktop {
                     let label = self
                         .vfs
                         .find(&format!("{path}album.txt"))
-                        .map_or("폴더", |idx| self.vfs.files[idx].title.as_str());
+                        .map_or(tr!("폴더", "Folder"), |idx| {
+                            self.vfs.files[idx].title.as_str()
+                        });
                     (FILES, label)
                 }
                 Op::Pick(idx) => {
@@ -897,7 +938,12 @@ impl Desktop {
                 for dx in [10., 15., 20.] {
                     self.canvas.circle(dot.x + dx, dot.y + 15., 1.45, t.muted);
                 }
-                self.add(Some(FILES), dot, Op::File(p, Info(i)), "속성");
+                self.add(
+                    Some(FILES),
+                    dot,
+                    Op::File(p, Info(i)),
+                    tr!("속성", "Properties"),
+                );
                 if self.starred(i) {
                     self.canvas.circle(cell.x + 9., cell.y + 10., 4., t.accent);
                 }
@@ -908,9 +954,9 @@ impl Desktop {
         self.canvas.text(
             r(x + 8., y, grid.w - 128., 34.),
             &if self.explorer.failed {
-                "저장 실패".into()
+                tr!("저장 실패", "Save failed").into()
             } else {
-                format!("{}개 항목", entries.len())
+                tr_fmt!("{}개 항목", "{} items", entries.len())
             },
             12.,
             t.muted,
@@ -930,7 +976,7 @@ impl Desktop {
                     r(right - 118., y, 34., 34.),
                     Page(-1),
                     "‹",
-                    "이전 목록",
+                    tr!("이전 목록", "Previous page"),
                     false,
                     t,
                 );
@@ -941,7 +987,7 @@ impl Desktop {
                     r(right - 34., y, 34., 34.),
                     Page(1),
                     "›",
-                    "다음 목록",
+                    tr!("다음 목록", "Next page"),
                     false,
                     t,
                 );
@@ -970,7 +1016,7 @@ impl Desktop {
                     .unwrap()
                     .to_uppercase(),
                 len,
-                APPS[f.icon]
+                app_names()[f.icon]
             ),
         ];
         if let Op::Result(index) = f.target {
@@ -1005,7 +1051,7 @@ impl Desktop {
             r(a.right() - 53., a.y + 16., 40., 40.),
             Close,
             "×",
-            "속성 닫기",
+            tr!("속성 닫기", "Close properties"),
             false,
             t,
         );
@@ -1024,21 +1070,21 @@ impl Desktop {
             (
                 Star(i),
                 if self.starred(i) {
-                    "즐겨찾기 해제"
+                    tr!("즐겨찾기 해제", "Unstar")
                 } else {
-                    "즐겨찾기 추가"
+                    tr!("즐겨찾기 추가", "Star")
                 },
             ),
             (
                 Link(i),
                 if linked {
-                    "바로가기 삭제"
+                    tr!("바로가기 삭제", "Delete shortcut")
                 } else {
-                    "바로가기 만들기"
+                    tr!("바로가기 만들기", "Create shortcut")
                 },
             ),
-            (Open(i), "열기"),
-            (Wallpaper(i), "배경화면 지정"),
+            (Open(i), tr!("열기", "Open")),
+            (Wallpaper(i), tr!("배경화면 지정", "Set wallpaper")),
         ]
         .into_iter()
         .enumerate()

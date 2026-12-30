@@ -34,18 +34,18 @@ pub(super) fn clean(s: &str) -> String {
 impl Overview {
     pub fn name(&self, i: usize) -> String {
         if self.names[i].is_empty() {
-            format!("작업 공간 {}", i + 1)
+            tr_fmt!("작업 공간 {}", "Space {}", i + 1)
         } else {
             self.names[i].clone()
         }
     }
     pub fn label(&self, a: Action, fallback: &str) -> String {
         match a {
-            Visit(i) => format!("{} 전환", self.name(i)),
-            Rename(i) if self.editing == Some(i) => "이름 저장".into(),
-            Rename(i) => format!("{} 이름 변경", self.name(i)),
-            Select(i) => format!("{} 이동 선택", APPS[i]),
-            Focus(i) => format!("{} 창으로 이동", APPS[i]),
+            Visit(i) => tr_fmt!("{} 전환", "Switch to {}", self.name(i)),
+            Rename(i) if self.editing == Some(i) => tr!("이름 저장", "Save name").into(),
+            Rename(i) => tr_fmt!("{} 이름 변경", "Rename {}", self.name(i)),
+            Select(i) => tr_fmt!("{} 이동 선택", "Choose where to move {}", app_names()[i]),
+            Focus(i) => tr_fmt!("{} 창으로 이동", "Go to {}", app_names()[i]),
             _ => fallback.into(),
         }
     }
@@ -266,17 +266,29 @@ impl Desktop {
         self.canvas.alpha(r(0., 0., w, h), 0., 0x0d203c, 97);
         let moving = self.overview.moving();
         let message = if self.overview.editing.is_some() {
-            "이름을 입력하고 저장하세요".into()
+            tr!("이름을 입력하고 저장하세요", "Enter a name and save.").into()
         } else if let Some(id) = moving {
-            format!("{} · 옮길 공간 선택", APPS[id])
+            tr_fmt!(
+                "{} · 옮길 공간 선택",
+                "{} · Choose a destination",
+                app_names()[id]
+            )
         } else if layout.wide {
-            "창을 끌어 옮기거나 앱을 선택한 뒤 목적지를 누르세요".into()
+            tr!(
+                "창을 끌어 옮기거나 앱을 선택한 뒤 목적지를 누르세요",
+                "Drag a window or select an app and its destination."
+            )
+            .into()
         } else {
-            "앱 선택 후 옮길 공간을 누르세요".into()
+            tr!(
+                "앱 선택 후 옮길 공간을 누르세요",
+                "Select an app and its destination."
+            )
+            .into()
         };
         self.canvas.text(
             r(a.x + 5., a.y, a.w - 66., 40.),
-            "작업 공간",
+            tr!("작업 공간", "Spaces"),
             23.,
             WHITE,
             true,
@@ -292,8 +304,14 @@ impl Desktop {
         }
         let close = r(a.right() - 60., a.y + 3., 60., 36.);
         self.canvas.alpha(close, 13., WHITE, 49);
-        self.canvas.center(close, "닫기", 13., WHITE, true);
-        self.add(None, close, Op::Overview(Close), "작업 공간 닫기");
+        self.canvas
+            .center(close, tr!("닫기", "Close"), 13., WHITE, true);
+        self.add(
+            None,
+            close,
+            Op::Overview(Close),
+            tr!("작업 공간 닫기", "Close workspaces"),
+        );
         let pointer = self.motion.pointer;
         let hovered = pointer.and_then(|(x, y)| layout.at(x, y));
         for (space, b) in layout.cards.into_iter().enumerate() {
@@ -312,7 +330,12 @@ impl Desktop {
             let small = b.h < 135.;
             let top = if small { 36. } else { 52. };
             let header = r(b.x + 9., b.y, b.w - 60., top);
-            self.add(None, header, Op::Overview(Visit(space)), "전환");
+            self.add(
+                None,
+                header,
+                Op::Overview(Visit(space)),
+                tr!("전환", "Switch"),
+            );
             let cx = b.x + 27.;
             let cy = b.y + top / 2.;
             self.canvas
@@ -338,7 +361,8 @@ impl Desktop {
             let edit = r(b.right() - 47., cy - 16., 39., 32.);
             self.canvas.alpha(edit, 10., t.bg, 160);
             if editing {
-                self.canvas.center(edit, "저장", 12., t.accent, true);
+                self.canvas
+                    .center(edit, tr!("저장", "Save"), 12., t.accent, true);
             } else {
                 let x = edit.x + 19.;
                 self.canvas.line(
@@ -354,7 +378,12 @@ impl Desktop {
                     t.ink,
                 );
             }
-            self.add(None, edit, Op::Overview(Rename(space)), "이름 변경");
+            self.add(
+                None,
+                edit,
+                Op::Overview(Rename(space)),
+                tr!("이름 변경", "Rename"),
+            );
             let content = r(b.x + 10., b.y + top, b.w - 20., b.h - top - 9.);
             let apps: Vec<_> = self
                 .wm
@@ -439,16 +468,16 @@ impl Desktop {
                 let op = Op::Overview(Focus(id));
                 self.mini_window(tile, id, t);
                 if self.overview.moving().is_none() {
-                    self.add(None, tile, op, "창으로 이동");
+                    self.add(None, tile, op, tr!("창으로 이동", "Go to window"));
                 }
             }
             if !apps.iter().any(|&id| wm.visible(id)) {
                 self.canvas.center(
                     preview,
                     if apps.is_empty() {
-                        "빈 작업 공간"
+                        tr!("빈 작업 공간", "Empty workspace")
                     } else {
-                        "모두 최소화됨"
+                        tr!("모두 최소화됨", "All windows minimized")
                     },
                     13.,
                     WHITE,
@@ -458,11 +487,11 @@ impl Desktop {
         }
         if apps.is_empty() {
             let label = if self.overview.moving().is_some() {
-                "여기로 이동"
+                tr!("여기로 이동", "Move here")
             } else if draw_preview {
-                "공간 열기"
+                tr!("공간 열기", "Open workspace")
             } else {
-                "빈 작업 공간"
+                tr!("빈 작업 공간", "Empty workspace")
             };
             self.canvas.alpha(grid, 13., t.bg, 96);
             self.canvas.center(grid, label, 13., t.muted, false);
@@ -498,7 +527,7 @@ impl Desktop {
                     .icon(id, cell.x + 26., cell.y + cell.h / 2., 32.);
                 self.canvas.title_line(
                     r(cell.x + 50., cell.y, cell.w - 58., cell.h),
-                    APPS[id],
+                    app_names()[id],
                     13.,
                     t.ink,
                     true,
@@ -507,7 +536,7 @@ impl Desktop {
                     self.canvas
                         .circle(cell.right() - 12., cell.y + cell.h / 2., 3., t.muted);
                 }
-                self.add(None, cell, op, "창 선택");
+                self.add(None, cell, op, tr!("창 선택", "Select window"));
                 continue;
             }
             let caption = cell.h >= 49. && cell.w >= 52.;
@@ -531,13 +560,13 @@ impl Desktop {
             if caption {
                 self.canvas.centered_title(
                     r(cell.x + 2., cell.bottom() - 21., cell.w - 4., 18.),
-                    APPS[id],
+                    app_names()[id],
                     11.,
                     if hidden { t.muted } else { t.ink },
                     false,
                 );
             }
-            self.add(None, cell, op, "창 선택");
+            self.add(None, cell, op, tr!("창 선택", "Select window"));
         }
     }
 }
@@ -573,7 +602,7 @@ impl Desktop {
             PROFILE => Some(self.profile.summary().0),
             _ => None,
         }
-        .unwrap_or(APPS[id]);
+        .unwrap_or(app_names()[id]);
         c.icon(id, b.x + 13., b.y + 13., 15.);
         c.title_line(
             r(b.x + 25., b.y + 2., b.w - 31., 22.),
@@ -651,7 +680,7 @@ impl Desktop {
             }
         } else if id == MONITOR && a.h >= 18. {
             let mut y = a.y;
-            for (i, name) in APPS.iter().enumerate() {
+            for (i, name) in app_names().iter().enumerate() {
                 if let Some((_, bytes, _)) = self.kernel.info(i) {
                     c.title_line(
                         r(a.x, y, a.w, 17.),

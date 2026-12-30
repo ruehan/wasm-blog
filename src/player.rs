@@ -29,17 +29,18 @@ pub(super) struct Player {
 impl Player {
     pub(super) fn summary(&self) -> String {
         let Some(name) = self.names.get(self.index) else {
-            return "빈 재생목록".into();
+            return tr!("빈 재생목록", "Empty playlist").into();
         };
         let state = if self.error {
-            "재생 오류"
+            tr!("재생 오류", "Playback error")
         } else if self.playing {
-            "재생 중"
+            tr!("재생 중", "Playing")
         } else {
-            "일시 정지"
+            tr!("일시 정지", "Pause")
         };
-        format!(
+        tr_fmt!(
             "재생목록 {} / {} · {} · {}",
+            "Playlist {} / {} · {} · {}",
             self.index + 1,
             self.names.len(),
             name,
@@ -90,14 +91,14 @@ impl Desktop {
             self.session_notice(
                 toast::Kind::Info,
                 MUSIC,
-                "재생목록이 끝났습니다",
+                tr!("재생목록이 끝났습니다", "End of playlist"),
                 Op::Launch(MUSIC),
             );
         } else if state < 0 && !before.3 {
             self.session_notice(
                 toast::Kind::Error,
                 MUSIC,
-                "오디오를 재생할 수 없습니다",
+                tr!("오디오를 재생할 수 없습니다", "Unable to play audio"),
                 Op::Launch(MUSIC),
             );
         } else if state == 2 && index + 1 < p.names.len() {
@@ -197,10 +198,10 @@ impl Desktop {
                 area,
                 op,
                 match i {
-                    0 => "이전 곡",
-                    2 => "다음 곡",
-                    _ if pause => "일시 정지",
-                    _ => "재생",
+                    0 => tr!("이전 곡", "Previous track"),
+                    2 => tr!("다음 곡", "Next track"),
+                    _ if pause => tr!("일시 정지", "Pause"),
+                    _ => tr!("재생", "Play"),
                 },
             );
         }
@@ -231,11 +232,11 @@ impl Desktop {
             &format!(
                 "{} · {}/{}",
                 if p.error {
-                    "재생 오류"
+                    tr!("재생 오류", "Playback error")
                 } else if p.playing {
-                    "재생 중"
+                    tr!("재생 중", "Playing")
                 } else {
-                    "일시 정지"
+                    tr!("일시 정지", "Pause")
                 },
                 p.index + 1,
                 p.names.len()
@@ -260,7 +261,12 @@ impl Desktop {
                 t.accent,
             );
         }
-        self.add(None, b, Op::Player(Queue), "재생목록 열기");
+        self.add(
+            None,
+            b,
+            Op::Player(Queue),
+            tr!("재생목록 열기", "Open playlist"),
+        );
         let width = (b.w - 20.).min(196.);
         self.transport(
             None,
@@ -279,39 +285,56 @@ impl Desktop {
                 t.ink,
                 true,
             );
-            self.add(None, text, Op::Player(Queue), "재생목록 열기");
+            self.add(
+                None,
+                text,
+                Op::Player(Queue),
+                tr!("재생목록 열기", "Open playlist"),
+            );
         }
         self.transport(None, r(b.right() - w, b.y, w, b.h), t);
     }
     pub(super) fn player_window(&mut self, b: Rect, t: Theme) {
         let id = Some(MUSIC);
-        self.player_button(id, r(b.x, b.y, 60., 35.), Back, "돌아가기", t);
+        self.player_button(id, r(b.x, b.y, 60., 35.), Back, tr!("돌아가기", "Back"), t);
         self.player_button(
             id,
             r(b.right() - 94., b.y, 94., 35.),
             Import,
-            "음원 추가",
+            tr!("음원 추가", "Add audio"),
             t,
         );
         let n = self.player.names.len();
         if n == 0 {
             self.canvas.center(
                 r(b.x, b.y + 46., b.w, b.h - 72.),
-                "이 기기에서 오디오 파일을 선택하세요",
+                tr!(
+                    "이 기기에서 오디오 파일을 선택하세요",
+                    "Choose audio files on this device."
+                ),
                 14.,
                 t.ink,
                 true,
             );
             self.canvas.center(
                 r(b.x, b.bottom() - 40., b.w, 36.),
-                "음악 앱을 닫으면 재생목록이 비워집니다",
+                tr!(
+                    "음악 앱을 닫으면 재생목록이 비워집니다",
+                    "Closing Music clears the playlist."
+                ),
                 12.,
                 t.muted,
                 false,
             );
             return;
         }
-        self.player_button(id, r(b.right() - 166., b.y, 68., 35.), Clear, "비우기", t);
+        self.player_button(
+            id,
+            r(b.right() - 166., b.y, 68., 35.),
+            Clear,
+            tr!("비우기", "Clear"),
+            t,
+        );
         let short = b.h < 255.;
         let y = b.y + 43.;
         let now = r(b.x, y, b.w, if short { 44. } else { 89. });
@@ -332,7 +355,7 @@ impl Desktop {
         self.canvas.title_line(
             r(x, y + if short { 3. } else { 12. }, w, 35.),
             if p.error {
-                "재생 실패"
+                tr!("재생 실패", "Playback failed")
             } else {
                 &p.names[p.index]
             },
@@ -392,12 +415,12 @@ impl Desktop {
                 t.ink,
                 i == self.player.index,
             );
-            self.add(id, a, op, "곡 선택");
+            self.add(id, a, op, tr!("곡 선택", "Choose track"));
         }
         let y = b.bottom() - 32.;
         self.canvas.text(
             r(b.x, y, b.w - 121., 32.),
-            &format!("재생목록  ·  {n}곡"),
+            &tr_fmt!("재생목록  ·  {n}곡", "Playlist · {n} tracks"),
             13.,
             t.muted,
             true,
@@ -407,7 +430,7 @@ impl Desktop {
                 id,
                 r(b.right() - 116., y, 55., 32.),
                 Page(page - 1),
-                "이전",
+                tr!("이전", "Prev"),
                 t,
             );
         }
@@ -416,7 +439,7 @@ impl Desktop {
                 id,
                 r(b.right() - 55., y, 55., 32.),
                 Page(page + 1),
-                "다음",
+                tr!("다음", "Next"),
                 t,
             );
         }

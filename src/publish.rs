@@ -364,7 +364,10 @@ mod tests {
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("https://example.org/preview/posts/a/card.png"));
         let plain = String::from_utf8(load("/read/posts/a/")).unwrap();
-        assert!(plain.contains("<h1>A &amp; B</h1>") && !plain.contains("<script"));
+        assert!(plain.contains("<h1>A &amp; B</h1>"));
+        assert!(plain.contains("&lt;script&gt;"));
+        let reader = plain.replacen(r#"<script defer src="/language.js"></script>"#, "", 1);
+        assert!(!reader.contains("<script"));
         let map = String::from_utf8(load("/sitemap.xml")).unwrap();
         assert!(map.contains("<loc>https://example.org/posts/a/</loc>"));
         assert!(map.matches("<loc>https://example.org/posts/a/").count() == 1);

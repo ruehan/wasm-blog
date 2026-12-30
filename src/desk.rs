@@ -6,16 +6,18 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const EDIT: u8 = 9;
 const KEY: &str = "galpi:desktop-widgets:v1";
-const NAMES: [&str; 8] = [
-    "시계",
-    "달력",
-    "사진",
-    "개발 노트",
-    "음악",
-    "시스템 모니터",
-    "집중 타이머",
-    "최신 활동",
-];
+fn names() -> [&'static str; 8] {
+    [
+        tr!("시계", "Clock"),
+        tr!("달력", "Calendar"),
+        tr!("사진", "Photos"),
+        tr!("개발 노트", "Dev Notes"),
+        tr!("음악", "Music"),
+        tr!("시스템 모니터", "System monitor"),
+        tr!("집중 타이머", "Focus timer"),
+        tr!("최신 활동", "Latest activity"),
+    ]
+}
 const ICONS: [usize; 8] = [17, 12, GALLERY, READER, MUSIC, MONITOR, 17, TIMELINE];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,7 +77,7 @@ impl Layout {
         let value: Self = serde_json::from_str(s).ok()?;
         let mut used = [false; 8];
         for item in &value.items {
-            if item.kind >= NAMES.len()
+            if item.kind >= names().len()
                 || used[item.kind]
                 || item.x > 100
                 || item.y > 100
@@ -209,9 +211,9 @@ impl Desk {
     }
     pub fn visibility_label(&self) -> &'static str {
         if self.layout.hidden {
-            "위젯 표시"
+            tr!("위젯 표시", "Show widgets")
         } else {
-            "위젯 숨기기"
+            tr!("위젯 숨기기", "Hide widgets")
         }
     }
     pub fn tick(&mut self, dt: f32, motion: bool) -> bool {
@@ -505,7 +507,7 @@ impl Desktop {
                                 self.canvas
                                     .line(&[(x - dx, y - dy), (x + dx, y + dy)], 1.6, WHITE);
                             }
-                            self.add(None, b, op, "빈 칸으로 이동");
+                            self.add(None, b, op, tr!("빈 칸으로 이동", "Move to empty space"));
                         }
                     }
                 }
@@ -645,7 +647,12 @@ impl Desktop {
                             false,
                         );
                     }
-                    self.add(None, b, Op::Widget(Clock), "시계 형식 전환");
+                    self.add(
+                        None,
+                        b,
+                        Op::Widget(Clock),
+                        tr!("시계 형식 전환", "Change clock format"),
+                    );
                 }
                 1 => self.month_widget(b, t),
                 2 => {
@@ -672,7 +679,12 @@ impl Desktop {
                                 2.,
                                 WHITE,
                             );
-                            self.add(None, a, Op::Widget(Play), "YouTube에서 첫 곡 재생");
+                            self.add(
+                                None,
+                                a,
+                                Op::Widget(Play),
+                                tr!("YouTube에서 첫 곡 재생", "Play first track on YouTube"),
+                            );
                         }
                     }
                 }
@@ -681,14 +693,14 @@ impl Desktop {
                     let kb = monitor::memory_kib();
                     self.canvas.text(
                         r(b.x + 16., cy - 60., b.w - 30., 28.),
-                        "시스템 모니터",
+                        tr!("시스템 모니터", "System monitor"),
                         15.,
                         t.ink,
                         true,
                     );
                     for (i, (name, value)) in [
                         ("Wasm", format!("{:.1} MiB", kb as f32 / 1024.)),
-                        ("렌더링", format!("{} FPS", self.monitor.fps)),
+                        (tr!("렌더링", "Render"), format!("{} FPS", self.monitor.fps)),
                     ]
                     .into_iter()
                     .enumerate()
@@ -704,7 +716,12 @@ impl Desktop {
                             true,
                         );
                     }
-                    self.add(None, b, Op::Launch(MONITOR), "작업 관리자 열기");
+                    self.add(
+                        None,
+                        b,
+                        Op::Launch(MONITOR),
+                        tr!("작업 관리자 열기", "Open Task Manager"),
+                    );
                 }
                 7 => self.latest_widget(b, t),
                 _ => {
@@ -713,22 +730,22 @@ impl Desktop {
                         .map(|s| 25 - (self.minutes + 1440 - s) % 1440);
                     self.canvas.center(
                         r(b.x, cy - 61., b.w, 26.),
-                        "집중 타이머",
+                        tr!("집중 타이머", "Focus timer"),
                         14.,
                         t.muted,
                         true,
                     );
                     self.canvas.center(
                         r(b.x, cy - 34., b.w, 57.),
-                        &format!("{}분", remaining.unwrap_or(25)),
+                        &tr_fmt!("{}분", "{} min", remaining.unwrap_or(25)),
                         36.,
                         t.ink,
                         true,
                     );
                     let label = if remaining.is_some() {
-                        "집중 중지"
+                        tr!("집중 중지", "End focus")
                     } else {
-                        "집중 시작"
+                        tr!("집중 시작", "Start focus")
                     };
                     let pill = r(cx - 60., cy + 28., 120., 36.);
                     self.canvas.panel(pill, 18., t.selected);
@@ -741,7 +758,7 @@ impl Desktop {
             }
             if editing {
                 self.hits.truncate(start);
-                self.add(None, b, Op::Widget(Select(k)), NAMES[k]);
+                self.add(None, b, Op::Widget(Select(k)), names()[k]);
             }
         }
         if !editing {
@@ -754,7 +771,7 @@ impl Desktop {
             let target = grid.place(&[item])[0].1;
             self.canvas.alpha(target, WINDOW_RADIUS, t.accent, 226);
             self.canvas
-                .center(target, NAMES[item.kind], 16., t.on_accent(), true);
+                .center(target, names()[item.kind], 16., t.on_accent(), true);
         }
         let width = (w - 20.).min(392.);
         let bar = r((w - width) / 2., h - 70., width, 60.);
@@ -762,16 +779,16 @@ impl Desktop {
         let selected = self.desk.selected.is_some();
         let actions = if selected {
             vec![
-                (Choose, "＋ 추가"),
-                (Size, "크기"),
-                (Remove, "삭제"),
-                (Done, "완료"),
+                (Choose, tr!("＋ 추가", "＋ Add")),
+                (Size, tr!("크기", "Size")),
+                (Remove, tr!("삭제", "Delete")),
+                (Done, tr!("완료", "Done")),
             ]
         } else {
             vec![
-                (Choose, "＋ 위젯 추가"),
+                (Choose, tr!("＋ 위젯 추가", "＋ Add widget")),
                 (Visibility, self.desk.visibility_label()),
-                (Done, "완료"),
+                (Done, tr!("완료", "Done")),
             ]
         };
         let step = (width - 10.) / actions.len() as f32;
@@ -785,8 +802,13 @@ impl Desktop {
             );
         }
         if self.desk.failed {
-            self.canvas
-                .center(r(0., h - 99., w, 24.), "배치 저장 실패", 13., WHITE, true);
+            self.canvas.center(
+                r(0., h - 99., w, 24.),
+                tr!("배치 저장 실패", "Layout not saved"),
+                13.,
+                WHITE,
+                true,
+            );
         }
         if self.desk.picker {
             self.hits.clear();
@@ -797,7 +819,7 @@ impl Desktop {
             self.frosted(panel, WINDOW_RADIUS, t);
             self.canvas.text(
                 r(panel.x + 20., panel.y + 7., width - 80., 51.),
-                "위젯 추가",
+                tr!("위젯 추가", "Add widget"),
                 18.,
                 t.ink,
                 true,
@@ -810,7 +832,7 @@ impl Desktop {
                 t,
             );
             let col = (width - 22.) / 2.;
-            for (k, name) in NAMES.into_iter().enumerate() {
+            for (k, name) in names().into_iter().enumerate() {
                 let a = r(
                     panel.x + 14. + (k % 2) as f32 * col,
                     panel.y + 62. + (k / 2) as f32 * 68.,
@@ -843,15 +865,23 @@ impl Desktop {
         let size = (rh * 0.72).clamp(10., 14.);
         self.canvas.center(
             r(b.x, b.y + 2., b.w, 26.),
-            &format!("{year}년 {month}월"),
+            &tr_fmt!("{year}년 {month}월", "{year} / {month}"),
             14.,
             t.ink,
             true,
         );
-        self.add(None, b, Op::Calendar, "달력 열기");
-        for (i, name) in ["일", "월", "화", "수", "목", "금", "토"]
-            .into_iter()
-            .enumerate()
+        self.add(None, b, Op::Calendar, tr!("달력 열기", "Open calendar"));
+        for (i, name) in [
+            tr!("일", "Su"),
+            tr!("월", "Mo"),
+            tr!("화", "Tu"),
+            tr!("수", "We"),
+            tr!("목", "Th"),
+            tr!("금", "Fr"),
+            tr!("토", "Sa"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             self.canvas.center(
                 r(b.x + 8. + i as f32 * cw, b.y + 27., cw, rh),
@@ -883,7 +913,12 @@ impl Desktop {
             let post = self.posts.iter().position(|p| p.date == date);
             if let Some(i) = post {
                 self.canvas.circle(cx, cell.bottom() - 0.5, 1.8, t.accent);
-                self.add(None, cell, Op::Result(i), "작성한 글 열기");
+                self.add(
+                    None,
+                    cell,
+                    Op::Result(i),
+                    tr!("작성한 글 열기", "Open posts"),
+                );
             }
             self.canvas.center(
                 cell,
@@ -944,7 +979,7 @@ mod tests {
         ] {
             for icons in [true, false] {
                 for size in 0..4 {
-                    let items = (0..NAMES.len())
+                    let items = (0..names().len())
                         .map(|kind| Item {
                             size,
                             ..Item::new(kind)
@@ -995,7 +1030,7 @@ mod tests {
         let mut layout = Layout::default();
         for bad in [
             Item::new(0),
-            Item::new(NAMES.len()),
+            Item::new(names().len()),
             Item {
                 x: 101,
                 ..Item::new(2)

@@ -3,11 +3,28 @@ use super::*;
 use design::Theme;
 
 const KEY: &str = "galpi:welcome:v1";
-const APPS_TO_TRY: [(usize, &str); 3] = [
-    (READER, "시작 안내에서 개발 노트 열기"),
-    (GALLERY, "시작 안내에서 갤러리 열기"),
-    (MUSIC, "시작 안내에서 음악 큐레이션 열기"),
-];
+fn apps_to_try() -> [(usize, &'static str); 3] {
+    [
+        (
+            READER,
+            tr!(
+                "시작 안내에서 개발 노트 열기",
+                "Open Dev Notes from welcome"
+            ),
+        ),
+        (
+            GALLERY,
+            tr!("시작 안내에서 갤러리 열기", "Open Gallery from welcome"),
+        ),
+        (
+            MUSIC,
+            tr!(
+                "시작 안내에서 음악 큐레이션 열기",
+                "Open Music from welcome"
+            ),
+        ),
+    ]
+}
 
 impl Desktop {
     pub(super) fn first_home(&mut self) {
@@ -49,7 +66,7 @@ impl Desktop {
         let width = b.right() - x - 45.;
         self.canvas.title_line(
             r(x, b.y + 9., width, 25.),
-            "갈피 OS에 오신 걸 환영해요",
+            tr!("갈피 OS에 오신 걸 환영해요", "Welcome to Galpi OS"),
             if narrow { 14. } else { 16. },
             t.ink,
             true,
@@ -57,9 +74,15 @@ impl Desktop {
         self.canvas.title_line(
             r(x, b.y + 33., width, 22.),
             if narrow {
-                "아래 독에서 앱을 열 수 있어요"
+                tr!(
+                    "아래 독에서 앱을 열 수 있어요",
+                    "Open apps from the dock below."
+                )
             } else {
-                "아래 독에서 언제든 앱을 열 수 있어요"
+                tr!(
+                    "아래 독에서 언제든 앱을 열 수 있어요",
+                    "Open your apps from the dock below."
+                )
             },
             if narrow { 11. } else { 13. },
             t.muted,
@@ -72,12 +95,12 @@ impl Desktop {
         }
         self.canvas
             .close_mark(close.x + 22., close.y + 22., t.muted);
-        self.add(None, close, op, "시작 안내 닫기");
+        self.add(None, close, op, tr!("시작 안내 닫기", "Dismiss welcome"));
         if compact {
             return;
         }
         let step = (b.w - 20.) / 3.;
-        for (i, (id, name)) in APPS_TO_TRY.into_iter().enumerate() {
+        for (i, (id, name)) in apps_to_try().into_iter().enumerate() {
             let area = r(b.x + 10. + step * i as f32, b.y + 64., step, 46.);
             let op = Op::Welcome(Some(id));
             let down = self.pressed_at(op, area);
@@ -89,9 +112,9 @@ impl Desktop {
                 if down { 255 } else { (165. + hot * 90.) as u8 },
             );
             let label = match id {
-                READER => "개발 노트",
-                GALLERY => "갤러리",
-                _ => "음악",
+                READER => tr!("개발 노트", "Dev Notes"),
+                GALLERY => tr!("갤러리", "Gallery"),
+                _ => tr!("음악", "Music"),
             };
             let icon = if narrow { 18. } else { 22. };
             let size = if narrow { 11. } else { 13. };
@@ -136,7 +159,7 @@ mod tests {
 
     #[test]
     fn first_tap_opens_dock_app_or_shortcut() {
-        for (id, _) in APPS_TO_TRY {
+        for (id, _) in apps_to_try() {
             for op in [Op::Dock(id), Op::Welcome(Some(id))] {
                 let mut os = fresh();
                 tap(&mut os, op);

@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import maplibregl from "maplibre-gl";
 import styles from "maplibre-gl/dist/maplibre-gl.css";
 import world from "world-atlas/countries-110m.json";
@@ -74,7 +75,7 @@ export function baseMap(container, detail = false) {
       detailed = true;
       map.setStyle(style, { diff: false });
     } catch {
-      if (!request.signal.aborted) container.dataset.offline = "기본 지도";
+      if (!request.signal.aborted) container.dataset.offline = uiText("기본 지도", "Base map");
     }
   }
   map.on("error", (e) => {
@@ -85,7 +86,7 @@ export function baseMap(container, detail = false) {
     ) {
       detailed = false;
       map.setStyle(local, { diff: false });
-      container.dataset.offline = "기본 지도";
+      container.dataset.offline = uiText("기본 지도", "Base map");
     }
   });
   if (detail) streets();

@@ -5,7 +5,13 @@ use design::*;
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "galpi:themes:v1";
-const SLOTS: [&str; 3] = ["테마 1", "테마 2", "테마 3"];
+fn slots() -> [&'static str; 3] {
+    [
+        tr!("테마 1", "Theme 1"),
+        tr!("테마 2", "Theme 2"),
+        tr!("테마 3", "Theme 3"),
+    ]
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Finish {
     #[serde(deserialize_with = "dock_order")]
@@ -54,7 +60,7 @@ impl Preset {
         self.finish.valid()
             && self.palette < PALETTES.len()
             && self.accent < ACCENTS.len()
-            && self.wallpaper < wallpaper::NAMES.len()
+            && self.wallpaper < wallpaper::names().len()
     }
 }
 #[derive(Default)]
@@ -163,9 +169,9 @@ impl Desktop {
                 });
                 if storage::write(KEY, &serde_json::to_string(&slots).unwrap()) {
                     p.slots = slots;
-                    p.message = "저장됨";
+                    p.message = tr!("저장됨", "Saved");
                 } else {
-                    p.message = "저장 실패";
+                    p.message = tr!("저장 실패", "Save failed");
                 }
             }
             Apply => {
@@ -179,7 +185,7 @@ impl Desktop {
                     if let Some(i) = s.photo.and_then(|path| self.vfs.find(&path)) {
                         self.photo_wallpaper(i);
                     }
-                    self.personal.message = "적용됨";
+                    self.personal.message = tr!("적용됨", "Applied");
                 }
             }
         }
@@ -208,11 +214,16 @@ impl Desktop {
         self.add(Some(PREFS), b, op, name);
     }
     pub(super) fn personal_view(&mut self, a: Rect, side: Option<Rect>, t: Theme) -> bool {
-        let labels = ["모양", "배경화면", "유리와 독", "내 테마"];
+        let labels = [
+            tr!("모양", "Appearance"),
+            tr!("배경화면", "Wallpaper"),
+            tr!("유리와 독", "Glass & dock"),
+            tr!("내 테마", "My themes"),
+        ];
         if let Some(side) = side {
             self.canvas.text(
                 r(side.x + 12., side.y + 6., side.w - 16., 34.),
-                "개인 설정",
+                tr!("개인 설정", "Personalize"),
                 16.,
                 t.ink,
                 true,
@@ -287,8 +298,8 @@ impl Desktop {
         }
         let cols = if a.w > 470. || a.h < 275. { 4 } else { 3 };
         let dx = a.w / cols as f32;
-        let dy = (a.h / (wallpaper::NAMES.len().div_ceil(cols)) as f32).min(dx * 0.85 + 24.);
-        for (i, label) in wallpaper::NAMES.into_iter().enumerate() {
+        let dy = (a.h / (wallpaper::names().len().div_ceil(cols)) as f32).min(dx * 0.85 + 24.);
+        for (i, label) in wallpaper::names().into_iter().enumerate() {
             let b = r(
                 a.x + (i % cols) as f32 * dx + 3.,
                 a.y + (i / cols) as f32 * dy + 3.,
@@ -354,7 +365,7 @@ impl Desktop {
                 .icon(PREFS, pane.x + 33., pane.y + pane.h / 2., 38.);
             self.canvas.text(
                 r(pane.x + 62., pane.y, pane.w - 68., pane.h),
-                "시스템 설정",
+                tr!("시스템 설정", "Settings"),
                 15.,
                 t.ink,
                 true,
@@ -368,8 +379,22 @@ impl Desktop {
         let pad = if a.w < 405. { 56. } else { 96. };
         let dx = (a.w - pad) / 3.;
         for (j, (title, options)) in [
-            ("투명도", ["높게", "기본", "낮게"]),
-            ("흐림", ["약하게", "보통", "강하게"]),
+            (
+                tr!("투명도", "Opacity"),
+                [
+                    tr!("높게", "High"),
+                    tr!("기본", "Default"),
+                    tr!("낮게", "Low"),
+                ],
+            ),
+            (
+                tr!("흐림", "Blur"),
+                [
+                    tr!("약하게", "Light"),
+                    tr!("보통", "Medium"),
+                    tr!("강하게", "Strong"),
+                ],
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -396,7 +421,7 @@ impl Desktop {
         let head = if compact { 24. } else { 42. };
         self.canvas.text(
             r(a.x, y, a.w - 88., head),
-            "독에서 바꿀 앱 두 개 선택",
+            tr!("독에서 바꿀 앱 두 개 선택", "Select two apps to swap"),
             if a.w < 330. { 11. } else { 14. },
             t.ink,
             true,
@@ -404,7 +429,7 @@ impl Desktop {
         self.personal_button(
             r(a.right() - 84., y, 80., head - 3.),
             Reset,
-            "기본값",
+            tr!("기본값", "Reset"),
             false,
             t,
         );
@@ -439,25 +464,25 @@ impl Desktop {
                 self.canvas.center(
                     r(b.x, b.bottom() - 24., b.w, 21.),
                     [
-                        "파일",
-                        "노트",
-                        "터미널",
-                        "모니터",
-                        "설정",
-                        "갤러리",
-                        "음악",
-                        "프로필",
-                        "프로젝트",
-                        "타임라인",
-                        "스튜디오",
-                        "개러지",
+                        tr!("파일", "Files"),
+                        tr!("노트", "Notes"),
+                        tr!("터미널", "Terminal"),
+                        tr!("모니터", "Monitor"),
+                        tr!("설정", "Settings"),
+                        tr!("갤러리", "Gallery"),
+                        tr!("음악", "Music"),
+                        tr!("프로필", "Profile"),
+                        tr!("프로젝트", "Projects"),
+                        tr!("타임라인", "Timeline"),
+                        tr!("스튜디오", "Studio"),
+                        tr!("개러지", "Garage"),
                     ][id],
                     11.,
                     t.ink,
                     true,
                 );
             }
-            self.add(Some(PREFS), b, op, APPS[id]);
+            self.add(Some(PREFS), b, op, app_names()[id]);
         }
     }
     fn presets(&mut self, a: Rect, t: Theme) {
@@ -466,7 +491,10 @@ impl Desktop {
         if !compact {
             self.canvas.text(
                 r(a.x, a.y, a.w, 30.),
-                "색상 · 배경 · 유리 효과 · 독 · 동작 효과",
+                tr!(
+                    "색상 · 배경 · 유리 효과 · 독 · 동작 효과",
+                    "Colors · wallpaper · glass · dock · motion"
+                ),
                 if a.w < 360. { 12. } else { 14. },
                 t.muted,
                 false,
@@ -474,7 +502,7 @@ impl Desktop {
         }
         let dx = a.w / 3.;
         let h = (a.h - top - 49.).min(162.);
-        for (i, label) in SLOTS.into_iter().enumerate() {
+        for (i, label) in slots().into_iter().enumerate() {
             let b = r(a.x + dx * i as f32 + 2., a.y + top, dx - 8., h);
             let op = Op::Personal(Slot(i));
             let active = i == self.personal.slot;
@@ -495,7 +523,7 @@ impl Desktop {
             } else {
                 self.canvas.center(
                     r(b.x, b.y, b.w, b.h - 24.),
-                    "비어 있음",
+                    tr!("비어 있음", "Empty"),
                     12.,
                     t.muted,
                     false,
@@ -511,15 +539,21 @@ impl Desktop {
             r(a.x, y, 94., 35.),
             Save,
             if used {
-                "덮어쓰기"
+                tr!("덮어쓰기", "Replace")
             } else {
-                "현재 설정 저장"
+                tr!("현재 설정 저장", "Save current theme")
             },
             false,
             t,
         );
         if used {
-            self.personal_button(r(a.x + 100., y, 70., 35.), Apply, "적용", true, t);
+            self.personal_button(
+                r(a.x + 100., y, 70., 35.),
+                Apply,
+                tr!("적용", "Apply"),
+                true,
+                t,
+            );
         }
         self.canvas.text(
             r(a.x + 179., y, a.w - 179., 35.),

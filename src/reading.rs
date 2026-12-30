@@ -117,20 +117,20 @@ impl Desktop {
         self.add(Some(READER), b, Op::None, "");
         for (i, (name, value, minus, plus, lower, higher)) in [
             (
-                "글자 크기",
+                tr!("글자 크기", "Text size"),
                 format!("{:+}", self.reading.size),
                 Size(-1),
                 Size(1),
-                "글자 작게",
-                "글자 크게",
+                tr!("글자 작게", "Smaller text"),
+                tr!("글자 크게", "Larger text"),
             ),
             (
-                "줄 간격",
+                tr!("줄 간격", "Line height"),
                 format!("{:.2}", self.reading.spacing()),
                 Spacing(-1),
                 Spacing(1),
-                "줄 간격 줄이기",
-                "줄 간격 늘리기",
+                tr!("줄 간격 줄이기", "Reduce spacing"),
+                tr!("줄 간격 늘리기", "Increase spacing"),
             ),
         ]
         .into_iter()
@@ -153,7 +153,7 @@ impl Desktop {
         self.control_face(
             link,
             Op::PlainArticle,
-            "일반 읽기 페이지 ↗",
+            tr!("일반 읽기 페이지 ↗", "Reader page ↗"),
             Tone::Normal,
             t,
         );
@@ -161,7 +161,7 @@ impl Desktop {
             Some(READER),
             link,
             Op::PlainArticle,
-            "일반 읽기 페이지 열기",
+            tr!("일반 읽기 페이지 열기", "Open reader page"),
         );
     }
 }

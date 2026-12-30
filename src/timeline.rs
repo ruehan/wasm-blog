@@ -3,7 +3,15 @@ use Action::*;
 use dashboard::Action::{Mix, Photo, Project};
 use design::*;
 
-const KINDS: [&str; 5] = ["전체", "글", "사진", "음악", "프로젝트"];
+fn kinds() -> [&'static str; 5] {
+    [
+        tr!("전체", "All"),
+        tr!("글", "Posts"),
+        tr!("사진", "Photos"),
+        tr!("음악", "Music"),
+        tr!("프로젝트", "Projects"),
+    ]
+}
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
     Kind(usize),
@@ -32,10 +40,10 @@ impl Timeline {
         self.kind = k;
         self.page = 0;
         self.month = 0;
-        self.months = vec!["모든 날짜".into()];
+        self.months = vec![tr!("모든 날짜", "All dates").into()];
         for e in &self.items {
             if k == 0 || e.kind == k {
-                let month = e.date.get(..7).unwrap_or("날짜 미지정");
+                let month = e.date.get(..7).unwrap_or(tr!("날짜 미지정", "No date"));
                 if self.months.last().unwrap() != month {
                     self.months.push(month.into());
                 }
@@ -49,18 +57,19 @@ impl Timeline {
             .filter(|(_, e)| {
                 (self.kind == 0 || e.kind == self.kind)
                     && (self.month == 0
-                        || self.months[self.month] == e.date.get(..7).unwrap_or("날짜 미지정"))
+                        || self.months[self.month]
+                            == e.date.get(..7).unwrap_or(tr!("날짜 미지정", "No date")))
             })
             .map(|(i, _)| i)
     }
     pub fn summary(&self) -> String {
         if self.items.is_empty() {
-            return "아직 활동이 없습니다".into();
+            return tr!("아직 활동이 없습니다", "No activity yet").into();
         }
         self.visible()
             .map(|i| {
                 let e = &self.items[i];
-                format!("{} {} {}", e.date, KINDS[e.kind], e.title)
+                format!("{} {} {}", e.date, kinds()[e.kind], e.title)
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -96,7 +105,7 @@ impl Desktop {
                 date,
                 kind: 3,
                 op: Op::Board(Mix(i)),
-                detail: "큐레이션".into(),
+                detail: tr!("큐레이션", "Mixes").into(),
             });
         }
         for (i, p) in self.profile.projects().iter().enumerate() {
@@ -142,8 +151,11 @@ impl Desktop {
             return self.empty_view(
                 a,
                 TIMELINE,
-                "아직 활동이 없습니다",
-                "새 글과 사진, 음악을 시간순으로 보여줍니다",
+                tr!("아직 활동이 없습니다", "No activity yet"),
+                tr!(
+                    "새 글과 사진, 음악을 시간순으로 보여줍니다",
+                    "New posts, photos and music will appear here."
+                ),
                 t,
             );
         }
@@ -156,8 +168,12 @@ impl Desktop {
         } else {
             (w + 5.) / 5.
         };
-        for (i, k) in KINDS.iter().enumerate() {
-            let label = if i == 4 && step < 51. { "작업" } else { k };
+        for (i, k) in kinds().iter().enumerate() {
+            let label = if i == 4 && step < 51. {
+                tr!("작업", "Work")
+            } else {
+                k
+            };
             self.timeline_button(
                 r(a.x + i as f32 * step, a.y, step - 4., 35.),
                 Kind(i),
@@ -188,7 +204,7 @@ impl Desktop {
         if ids.is_empty() {
             self.canvas.center(
                 r(a.x, top, a.w, height),
-                "표시할 활동이 없습니다",
+                tr!("표시할 활동이 없습니다", "No matching activity"),
                 14.,
                 t.muted,
                 false,
@@ -199,7 +215,7 @@ impl Desktop {
             let e = &self.timeline.items[i];
             let wide = a.w >= 490.;
             let date = if e.date.is_empty() {
-                "날짜 미지정"
+                tr!("날짜 미지정", "No date")
             } else {
                 &e.date
             };
@@ -251,9 +267,9 @@ impl Desktop {
             let cy = y + b.h / 2.;
             let detail = if wide { &e.detail } else { date };
             let meta = if detail.is_empty() {
-                KINDS[e.kind].into()
+                kinds()[e.kind].into()
             } else {
-                format!("{}   ·   {detail}", KINDS[e.kind])
+                format!("{}   ·   {detail}", kinds()[e.kind])
             };
             self.canvas
                 .text(r(x, cy - 21., w, 19.), &meta, 11., t.accent, true);
@@ -266,12 +282,17 @@ impl Desktop {
             );
             self.canvas
                 .center(r(b.right() - 32., y, 28., b.h), "›", 20., t.muted, false);
-            self.add(Some(TIMELINE), b, op, "활동 열기");
+            self.add(Some(TIMELINE), b, op, tr!("활동 열기", "Open activity"));
         }
         let y = a.bottom() - 34.;
         self.canvas.text(
             r(a.x, y, a.w - 128., 34.),
-            &format!("활동 {}개    ·    {} / {pages}", ids.len(), page + 1),
+            &tr_fmt!(
+                "활동 {}개    ·    {} / {pages}",
+                "{} items    ·    {} / {pages}",
+                ids.len(),
+                page + 1
+            ),
             12.,
             t.muted,
             true,
@@ -283,7 +304,7 @@ impl Desktop {
             self.timeline_button(
                 r(a.right() - 120., y, 56., 34.),
                 Page(page - 1),
-                "이전",
+                tr!("이전", "Prev"),
                 false,
                 t,
             );
@@ -292,7 +313,7 @@ impl Desktop {
             self.timeline_button(
                 r(a.right() - 56., y, 56., 34.),
                 Page(page + 1),
-                "다음",
+                tr!("다음", "Next"),
                 false,
                 t,
             );
@@ -302,7 +323,7 @@ impl Desktop {
         self.canvas.icon(TIMELINE, b.x + 26., b.y + 26., 25.);
         self.canvas.text(
             r(b.x + 46., b.y + 10., b.w - 60., 32.),
-            "최신 활동",
+            tr!("최신 활동", "Latest activity"),
             15.,
             t.ink,
             true,
@@ -311,7 +332,7 @@ impl Desktop {
             None,
             r(b.x, b.y, b.w, 44.),
             Op::Launch(TIMELINE),
-            "타임라인 보기",
+            tr!("타임라인 보기", "View timeline"),
         );
         for i in 0..self.timeline.items.len().min(((b.h - 54.) / 36.) as usize) {
             let e = &self.timeline.items[i];
@@ -322,7 +343,7 @@ impl Desktop {
             }
             self.canvas.text(
                 r(row.x + 4., row.y, 48., 35.),
-                KINDS[e.kind],
+                kinds()[e.kind],
                 11.,
                 t.accent,
                 true,
@@ -334,7 +355,7 @@ impl Desktop {
                 t.ink,
                 true,
             );
-            self.add(None, row, op, "활동 열기");
+            self.add(None, row, op, tr!("활동 열기", "Open activity"));
         }
     }
 }

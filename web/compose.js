@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 // The existing draft source is the single saved representation. Unsupported
 // documents stay in source mode until they can be edited without losing data.
 export function parseDraft(kind, source) {
@@ -144,29 +145,29 @@ export function compose(
   root.replaceChildren();
   const title = field(
     root,
-    { posts: "글 제목", gallery: "앨범 제목", music: "큐레이션 제목" }[kind],
+    { posts: uiText("글 제목", "Post title"), gallery: uiText("앨범 제목", "Album title"), music: uiText("큐레이션 제목", "Curation title") }[kind],
     d,
     "title",
-    "제목을 입력하세요",
+    uiText("제목을 입력하세요", "Enter a title"),
   );
   title.className = "headline";
   const meta = node(root, "div", "metaFields");
   field(
     meta,
-    "날짜",
+    uiText("날짜", "Date"),
     d,
     "date",
     "",
     d.date && !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? "text" : "date",
   );
   if (kind === "posts") {
-    field(meta, "분류", d, "tag", "예시 · Rust");
+    field(meta, uiText("분류", "Category"), d, "tag", uiText("예시 · Rust", "Example · Rust"));
     const body = field(
       root,
-      "본문",
+      uiText("본문", "Body"),
       d,
       "body",
-      "Markdown으로 작성하세요",
+      uiText("Markdown으로 작성하세요", "Write in Markdown"),
       "area",
     );
     body.id = "bodyText";
@@ -176,10 +177,10 @@ export function compose(
   if (gallery)
     field(
       root,
-      "앨범 소개",
+      uiText("앨범 소개", "Album description"),
       d,
       "description",
-      "여행이나 일상을 한 줄로 소개하세요",
+      uiText("여행이나 일상을 한 줄로 소개하세요", "Describe the trip or moment"),
     );
   const tools = node(root, "div", "composeTools");
   const rows = node(root, "div", "entries");
@@ -187,16 +188,16 @@ export function compose(
   function draw(focus) {
     rows.replaceChildren();
     tools.replaceChildren();
-    node(tools, "b", "", gallery ? "사진 " + items.length + "장" : "곡과 글");
+    node(tools, "b", "", gallery ? uiText("사진 ", "Photo ") + items.length + uiText("장", " photos") : uiText("곡과 글", "Tracks and text"));
     if (gallery) {
-      if (items.length > 1) button(tools, "지역 일괄 설정", () => batch(d));
-      button(tools, "＋ 사진 추가", pick);
+      if (items.length > 1) button(tools, uiText("지역 일괄 설정", "Set locations"), () => batch(d));
+      button(tools, uiText("＋ 사진 추가", "＋ Add photos"), pick);
       if (!items.length)
         node(
           rows,
           "div",
           "dropNote",
-          "사진을 여러 장 선택하거나 여기로 끌어오세요.",
+          uiText("사진을 여러 장 선택하거나 여기로 끌어오세요.", "Select multiple photos or drop them here."),
         );
     } else {
       const add = (item) => {
@@ -204,8 +205,8 @@ export function compose(
         commit();
         draw(items.length - 1);
       };
-      button(tools, "＋ 곡", () => add({ text: "", youtube: "" }));
-      button(tools, "＋ 글", () => add({ text: "" }));
+      button(tools, uiText("＋ 곡", "＋ Track"), () => add({ text: "", youtube: "" }));
+      button(tools, uiText("＋ 글", "＋ Text"), () => add({ text: "" }));
     }
     items.forEach((item, i) => {
       const row = node(rows, "div", "entry");
@@ -217,19 +218,19 @@ export function compose(
         "",
         gallery
           ? i === 0
-            ? "표지"
-            : "사진 " + (i + 1)
-          : (song ? "곡 " : "글 ") + (i + 1),
+            ? uiText("표지", "Cover")
+            : uiText("사진 ", "Photo ") + (i + 1)
+          : (song ? uiText("곡 ", "Track ") : uiText("글 ", "Text ")) + (i + 1),
       );
       if (gallery) {
         const saved = d.places.get(item.file);
         const place = button(
           bar,
           saved?.mode === "city"
-            ? "지역 공개"
+            ? uiText("지역 공개", "City shared")
             : saved
-              ? "위치 공개"
-              : "위치 설정",
+              ? uiText("위치 공개", "Location shared")
+              : uiText("위치 설정", "Location"),
           () => locate(item.file),
         );
         place.disabled = !photo(item.file);
@@ -239,11 +240,11 @@ export function compose(
         commit();
         draw(to);
       }
-      button(bar, "↑", () => move(i - 1), "위로 이동").disabled = i === 0;
-      button(bar, "↓", () => move(i + 1), "아래로 이동").disabled =
+      button(bar, "↑", () => move(i - 1), uiText("위로 이동", "Move up")).disabled = i === 0;
+      button(bar, "↓", () => move(i + 1), uiText("아래로 이동", "Move down")).disabled =
         i === items.length - 1;
-      button(bar, "삭제", () => {
-        if (!confirm("이 항목을 편집본에서 뺄까요?")) return;
+      button(bar, uiText("삭제", "Delete"), () => {
+        if (!confirm(uiText("이 항목을 편집본에서 뺄까요?", "Remove this item from your draft?"))) return;
         items.splice(i, 1);
         if (gallery && !items.some((p) => p.file === item.file))
           d.places.delete(item.file);
@@ -260,19 +261,19 @@ export function compose(
           image.loading = "lazy";
         }
         const group = node(content, "div", "photoCopy");
-        field(group, "사진 제목", item, "name", "제목");
-        field(group, "사진 설명", item, "caption", "설명 추가");
+        field(group, uiText("사진 제목", "Photo title"), item, "name", uiText("제목", "Title"));
+        field(group, uiText("사진 설명", "Photo description"), item, "caption", uiText("설명 추가", "Add a description"));
       } else if (song) {
-        field(row, "곡 이름", item, "text", "아티스트와 곡 이름");
+        field(row, uiText("곡 이름", "Track name"), item, "text", uiText("아티스트와 곡 이름", "Artist and track name"));
         field(
           row,
-          "YouTube 링크",
+          uiText("YouTube 링크", "YouTube link"),
           item,
           "youtube",
           "https://youtu.be/…",
           "url",
         );
-      } else field(row, "글", item, "text", "선곡 이야기를 적어보세요", "area");
+      } else field(row, uiText("글", "Text"), item, "text", uiText("선곡 이야기를 적어보세요", "Tell the story behind your picks"), "area");
       if (i === focus) row.querySelector("input,textarea")?.focus();
     });
   }

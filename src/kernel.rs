@@ -7,7 +7,7 @@ use crate::wm::{
 };
 use crate::{
     diagnostics::{Journal, Kind},
-    wm::APPS,
+    wm::app_names,
 };
 use abi::*;
 use std::collections::VecDeque;
@@ -169,8 +169,15 @@ impl Kernel {
     }
     pub fn stop(&mut self, id: usize) {
         if let Some(p) = self.processes[id].take() {
-            self.journal
-                .record(Kind::Process, format!("{} 종료 · PID {}", APPS[id], p.pid));
+            self.journal.record(
+                Kind::Process,
+                tr_fmt!(
+                    "{} 종료 · PID {}",
+                    "{} stopped · PID {}",
+                    app_names()[id],
+                    p.pid
+                ),
+            );
         }
         self.queue.retain(|(target, _, _)| *target != id);
         self.failed[id] = false;
@@ -211,8 +218,14 @@ impl Kernel {
         let entry = instance.get_typed_func(&store, "event")?;
         let pid = self.next;
         self.next += 1;
-        self.journal
-            .record(Kind::Process, format!("{} 시작 · PID {pid}", APPS[id]));
+        self.journal.record(
+            Kind::Process,
+            tr_fmt!(
+                "{} 시작 · PID {pid}",
+                "{} started · PID {pid}",
+                app_names()[id]
+            ),
+        );
         self.processes[id] = Some(Process {
             pid,
             started: now_ms(),
@@ -246,8 +259,8 @@ impl Kernel {
                     Kind::Ipc,
                     format!(
                         "{} → {} · {}",
-                        APPS[id],
-                        APPS[*app],
+                        app_names()[id],
+                        app_names()[*app],
                         if matches!(effect, Effect::Restart(_)) {
                             "RESTART"
                         } else {
@@ -255,9 +268,10 @@ impl Kernel {
                         }
                     ),
                 ),
-                Effect::Configure(_) => {
-                    self.journal.record(Kind::Kernel, "시스템 설정 적용".into())
-                }
+                Effect::Configure(_) => self.journal.record(
+                    Kind::Kernel,
+                    tr!("시스템 설정 적용", "Settings applied").into(),
+                ),
                 _ => {}
             }
         }
@@ -282,8 +296,14 @@ impl Kernel {
             if self.deliver(target, cmd, value, &mut effects).is_err() {
                 self.stop(target);
                 self.failed[target] = true;
-                self.journal
-                    .record(Kind::Kernel, format!("{} · Wasm 실행 오류", APPS[target]));
+                self.journal.record(
+                    Kind::Kernel,
+                    tr_fmt!(
+                        "{} · Wasm 실행 오류",
+                        "{} · Wasm error",
+                        app_names()[target]
+                    ),
+                );
             }
         }
         effects

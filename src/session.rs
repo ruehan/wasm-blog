@@ -112,7 +112,7 @@ impl Session {
         self.wm.valid_session()
             && self.palette < design::PALETTES.len()
             && self.accent < design::ACCENTS.len()
-            && self.wallpaper < wallpaper::NAMES.len()
+            && self.wallpaper < wallpaper::names().len()
             && self.tab < abi::PROFILE_TABS as usize
             && self
                 .icons

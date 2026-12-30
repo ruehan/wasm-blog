@@ -88,7 +88,13 @@ impl Desktop {
             let c = &mut self.canvas;
             c.panel(r(0., 0., w, h), 0., 0x408fba);
             c.icon(14, w / 2., h / 2. - 19., 62.);
-            c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
+            c.center(
+                r(0., h / 2. + 29., w, 32.),
+                tr!("갈피 OS", "Galpi OS"),
+                21.,
+                WHITE,
+                true,
+            );
             return;
         }
         if self.camera.active() && !self.camera_available() {
@@ -251,7 +257,7 @@ impl Desktop {
             c.icon(target, x + 72., y, 30.);
             c.center(
                 r(x - 53., y - 20., 106., 40.),
-                "위치 맞바꾸기",
+                tr!("위치 맞바꾸기", "Swap positions"),
                 13.,
                 WHITE,
                 true,
@@ -312,9 +318,9 @@ impl Desktop {
             self.posts
                 .get(self.selected)
                 .and_then(|p| p.path.rsplit('/').next())
-                .unwrap_or(APPS[i])
+                .unwrap_or(app_names()[i])
         } else {
-            APPS[i]
+            app_names()[i]
         };
         c.text(
             r(
@@ -335,8 +341,10 @@ impl Desktop {
                 let count = (0..N).filter(|&id| self.wm.open(id)).count();
                 let index = (0..i).filter(|&id| self.wm.open(id)).count() + 1;
                 self.canvas.alpha(b, 18., 0x102a42, 144);
-                for (forward, symbol, label) in [(false, "‹", "이전 창"), (true, "›", "다음 창")]
-                {
+                for (forward, symbol, label) in [
+                    (false, "‹", tr!("이전 창", "Previous window")),
+                    (true, "›", tr!("다음 창", "Next window")),
+                ] {
                     let arrow = r(if forward { b.right() - 38. } else { left }, b.y, 38., 36.);
                     let op = Op::CycleWindow(forward);
                     if self.hot(op) {
@@ -346,9 +354,19 @@ impl Desktop {
                     self.add(Some(i), arrow, op, label);
                 }
                 let mid = r(left + 38., b.y, b.w - 76., 36.);
-                self.canvas
-                    .center(mid, &format!("분할  {index}/{count}"), 12., WHITE, true);
-                self.add(Some(i), mid, Op::Monocle, "모노클 종료");
+                self.canvas.center(
+                    mid,
+                    &tr_fmt!("분할  {index}/{count}", "Split  {index}/{count}"),
+                    12.,
+                    WHITE,
+                    true,
+                );
+                self.add(
+                    Some(i),
+                    mid,
+                    Op::Monocle,
+                    tr!("모노클 종료", "Exit monocle"),
+                );
             } else {
                 if self.hot(Op::Monocle) {
                     self.canvas.alpha(b, 11., WHITE, 64);
@@ -365,7 +383,7 @@ impl Desktop {
                     );
                 }
                 self.canvas.circle(cx, cy, 2.6, WHITE);
-                self.add(Some(i), b, Op::Monocle, "모노클 모드");
+                self.add(Some(i), b, Op::Monocle, tr!("모노클 모드", "Monocle"));
             }
         }
         if share {
@@ -390,58 +408,58 @@ impl Desktop {
                     self.canvas.circle(x + dx, y + dy, 3., WHITE);
                 }
             }
-            self.add(Some(i), b, op, "링크 복사");
+            self.add(Some(i), b, op, tr!("링크 복사", "Copy link"));
         }
         for (index, (op, name)) in [
             (
                 Op::Close,
                 [
-                    "파일 닫기",
-                    "개발 노트 닫기",
-                    "터미널 닫기",
-                    "작업 관리자 닫기",
-                    "설정 닫기",
-                    "갤러리 닫기",
-                    "음악 큐레이션 닫기",
-                    "프로필 닫기",
-                    "포트폴리오 닫기",
-                    "타임라인 닫기",
-                    "스튜디오 닫기",
-                    "개러지 닫기",
+                    tr!("파일 닫기", "Close Files"),
+                    tr!("개발 노트 닫기", "Close Dev Notes"),
+                    tr!("터미널 닫기", "Close Terminal"),
+                    tr!("작업 관리자 닫기", "Close Task Manager"),
+                    tr!("설정 닫기", "Close Settings"),
+                    tr!("갤러리 닫기", "Close Gallery"),
+                    tr!("음악 큐레이션 닫기", "Close Music"),
+                    tr!("프로필 닫기", "Close Profile"),
+                    tr!("포트폴리오 닫기", "Close Portfolio"),
+                    tr!("타임라인 닫기", "Close Timeline"),
+                    tr!("스튜디오 닫기", "Close Studio"),
+                    tr!("개러지 닫기", "Close Garage"),
                 ],
             ),
             (
                 Op::Max,
                 [
-                    "파일 최대화",
-                    "개발 노트 최대화",
-                    "터미널 최대화",
-                    "작업 관리자 최대화",
-                    "설정 최대화",
-                    "갤러리 최대화",
-                    "음악 큐레이션 최대화",
-                    "프로필 최대화",
-                    "포트폴리오 최대화",
-                    "타임라인 최대화",
-                    "스튜디오 최대화",
-                    "개러지 최대화",
+                    tr!("파일 최대화", "Maximize Files"),
+                    tr!("개발 노트 최대화", "Maximize Dev Notes"),
+                    tr!("터미널 최대화", "Maximize Terminal"),
+                    tr!("작업 관리자 최대화", "Maximize Task Manager"),
+                    tr!("설정 최대화", "Maximize Settings"),
+                    tr!("갤러리 최대화", "Maximize Gallery"),
+                    tr!("음악 큐레이션 최대화", "Maximize Music"),
+                    tr!("프로필 최대화", "Maximize Profile"),
+                    tr!("포트폴리오 최대화", "Maximize Portfolio"),
+                    tr!("타임라인 최대화", "Maximize Timeline"),
+                    tr!("스튜디오 최대화", "Maximize Studio"),
+                    tr!("개러지 최대화", "Maximize Garage"),
                 ],
             ),
             (
                 Op::Min,
                 [
-                    "파일 최소화",
-                    "개발 노트 최소화",
-                    "터미널 최소화",
-                    "작업 관리자 최소화",
-                    "설정 최소화",
-                    "갤러리 최소화",
-                    "음악 큐레이션 최소화",
-                    "프로필 최소화",
-                    "포트폴리오 최소화",
-                    "타임라인 최소화",
-                    "스튜디오 최소화",
-                    "개러지 최소화",
+                    tr!("파일 최소화", "Minimize Files"),
+                    tr!("개발 노트 최소화", "Minimize Dev Notes"),
+                    tr!("터미널 최소화", "Minimize Terminal"),
+                    tr!("작업 관리자 최소화", "Minimize Task Manager"),
+                    tr!("설정 최소화", "Minimize Settings"),
+                    tr!("갤러리 최소화", "Minimize Gallery"),
+                    tr!("음악 큐레이션 최소화", "Minimize Music"),
+                    tr!("프로필 최소화", "Minimize Profile"),
+                    tr!("포트폴리오 최소화", "Minimize Portfolio"),
+                    tr!("타임라인 최소화", "Minimize Timeline"),
+                    tr!("스튜디오 최소화", "Minimize Studio"),
+                    tr!("개러지 최소화", "Minimize Garage"),
                 ],
             ),
         ]
@@ -505,7 +523,10 @@ impl Desktop {
         if self.kernel.failed[i] {
             self.canvas.center(
                 a,
-                "앱 실행 오류 · 작업 관리자에서 다시 실행",
+                tr!(
+                    "앱 실행 오류 · 작업 관리자에서 다시 실행",
+                    "App failed. Restart it in Task Manager."
+                ),
                 14.,
                 t.ink,
                 true,
@@ -549,8 +570,13 @@ impl Desktop {
         }
         let i = self.selected;
         if self.posts.is_empty() {
-            self.canvas
-                .center(a, "아직 글이 없습니다", 16., t.muted, false);
+            self.canvas.center(
+                a,
+                tr!("아직 글이 없습니다", "No posts yet"),
+                16.,
+                t.muted,
+                false,
+            );
             return;
         }
         let book = self.series.find(i);
@@ -583,9 +609,9 @@ impl Desktop {
             b,
             Op::Pin(i),
             if pinned {
-                "책갈피 해제"
+                tr!("책갈피 해제", "Remove bookmark")
             } else {
-                "책갈피 추가"
+                tr!("책갈피 추가", "Bookmark")
             },
         );
         if self.hot(Op::Pin(i)) {
@@ -602,9 +628,9 @@ impl Desktop {
             self.canvas.center(
                 r(button.x + 26., button.y, 44., b.h),
                 if self.notes.choosing {
-                    "닫기"
+                    tr!("닫기", "Close")
                 } else {
-                    "목차"
+                    tr!("목차", "Contents")
                 },
                 13.,
                 t.ink,
@@ -615,9 +641,9 @@ impl Desktop {
                 button,
                 Op::Outline,
                 if self.notes.choosing {
-                    "목차 닫기"
+                    tr!("목차 닫기", "Close contents")
                 } else {
-                    "목차"
+                    tr!("목차", "Contents")
                 },
             );
         }
@@ -626,21 +652,21 @@ impl Desktop {
             r(tools - 47., b.y, 43., b.h),
             reading::Action::Options,
             "Aa",
-            "읽기 설정",
+            tr!("읽기 설정", "Reading settings"),
             t,
         );
         self.read_button(
             r(tools - 101., b.y, 50., b.h),
             reading::Action::Focus,
             if self.reading.focus {
-                "종료"
+                tr!("종료", "Exit")
             } else {
-                "집중"
+                tr!("집중", "Focus")
             },
             if self.reading.focus {
-                "집중 모드 종료"
+                tr!("집중 모드 종료", "Leave focus mode")
             } else {
-                "집중 모드"
+                tr!("집중 모드", "Focus mode")
             },
             t,
         );
@@ -753,9 +779,9 @@ impl Desktop {
                             c.center(
                                 copy,
                                 if self.reading.copied == Some(idx) {
-                                    "복사됨"
+                                    tr!("복사됨", "Copied")
                                 } else {
-                                    "복사"
+                                    tr!("복사", "Copy")
                                 },
                                 12.,
                                 t.accent,
@@ -765,7 +791,7 @@ impl Desktop {
                                 area: copy,
                                 win: Some(READER),
                                 op: Op::Reading(reading::Action::Copy(idx)),
-                                name: "코드 복사",
+                                name: tr!("코드 복사", "Copy code"),
                             });
                         }
                     }
@@ -791,7 +817,7 @@ impl Desktop {
                                     win: Some(READER),
                                     area: r(x, start, inner, end - start),
                                     op: Op::Link(idx),
-                                    name: "링크",
+                                    name: tr!("링크", "Link"),
                                 });
                                 if self.hover == Some(Op::Link(idx)) {
                                     c.panel(r(x, end - 1., inner, 1.), 0., t.accent);
@@ -810,7 +836,13 @@ impl Desktop {
         if !related.is_empty() {
             let y = top + used - self.scroll[i];
             if y >= top && y + 26. <= footer {
-                c.text(r(x, y, inner, 26.), "관련 글", 14., t.muted, true);
+                c.text(
+                    r(x, y, inner, 26.),
+                    tr!("관련 글", "Related posts"),
+                    14.,
+                    t.muted,
+                    true,
+                );
             }
             used += 30.;
             for id in related {
@@ -821,7 +853,7 @@ impl Desktop {
                     self.hits.push(Hit {
                         win: Some(READER),
                         op: Op::Result(id),
-                        name: "관련 글",
+                        name: tr!("관련 글", "Related posts"),
                         area: row,
                     });
                 }
@@ -872,11 +904,20 @@ impl Desktop {
             );
         }
         let back = r(x + inner * 0.5 - 40., footer + 5., 80., 42.);
-        self.add(Some(READER), back, Op::Notes, "개발 글 목록");
-        self.control_face(back, Op::Notes, "글 목록", Tone::Normal, t);
+        self.add(
+            Some(READER),
+            back,
+            Op::Notes,
+            tr!("개발 글 목록", "Dev Notes"),
+        );
+        self.control_face(back, Op::Notes, tr!("글 목록", "Posts"), Tone::Normal, t);
         for n in [-1, 1] {
             let prev = n < 0;
-            let label = if prev { "이전 글" } else { "다음 글" };
+            let label = if prev {
+                tr!("이전 글", "Previous post")
+            } else {
+                tr!("다음 글", "Next post")
+            };
             let a = r(
                 if prev { x - 6. } else { x + inner - 80. },
                 footer + 5.,
@@ -915,7 +956,7 @@ impl Desktop {
                 self.canvas.alpha(panel, 16., t.bg, 175);
                 self.canvas.text(
                     r(left + 19., start + 5., w - 36., 36.),
-                    "목차",
+                    tr!("목차", "Contents"),
                     14.,
                     t.ink,
                     true,
@@ -949,7 +990,7 @@ impl Desktop {
                 Some(TERM),
                 r(a.x + 12., a.bottom() - 47., a.w - 24., 36.),
                 Op::Diagnostic(diagnostics::Action::ExitTop),
-                "top 종료",
+                tr!("top 종료", "Exit top"),
             );
         }
         let c = &mut self.canvas;
@@ -964,7 +1005,7 @@ impl Desktop {
         sh.offset = sh.offset.min(sh.limit);
         c.body(view, &text, size, 0xd4e3f8, false, sh.limit - sh.offset);
         let line = if sh.top {
-            "top 종료  ·  q / Esc".into()
+            tr!("top 종료  ·  q / Esc", "Exit top  ·  q / Esc").into()
         } else {
             format!("{}{}▏", sh.prompt(), sh.line)
         };
@@ -980,31 +1021,49 @@ impl Desktop {
     }
     pub(super) fn readable(&self) -> String {
         if self.lock.active {
-            return format!("잠금 화면 · {} {}", self.date, self.time);
+            return tr_fmt!(
+                "잠금 화면 · {} {}",
+                "Lock screen · {} {}",
+                self.date,
+                self.time
+            );
         }
         if self.welcome {
-            return "갈피 OS · 바탕화면 · 시작 안내는 Esc로 닫을 수 있습니다".into();
+            return tr!(
+                "갈피 OS · 바탕화면 · 시작 안내는 Esc로 닫을 수 있습니다",
+                "Galpi OS · Desktop · Press Esc to dismiss the welcome message"
+            )
+            .into();
         }
         if self.menu == 5 {
-            return "갈피 OS · 대시보드".into();
+            return tr!("갈피 OS · 대시보드", "Galpi OS · Dashboard").into();
         }
         if self.menu == desk::EDIT {
-            return "바탕화면 위젯 편집".into();
+            return tr!("바탕화면 위젯 편집", "Edit widgets").into();
         }
         if self.menu == overview::MENU {
-            return format!(
+            return tr_fmt!(
                 "작업 공간 한눈에 보기 · {}",
+                "Workspaces · {}",
                 self.overview.name(self.wm.space)
             );
         }
         if self.menu == notifications::MENU {
-            return format!("알림 센터 · 읽지 않은 알림 {}개", self.inbox.unread());
+            return tr_fmt!(
+                "알림 센터 · 읽지 않은 알림 {}개",
+                "Notifications · {} unread",
+                self.inbox.unread()
+            );
         }
         if self.menu == 1 {
             return self.search.summary();
         }
         if !self.wm.open(self.wm.front) {
-            return format!("갈피 OS · {}", self.overview.name(self.wm.space));
+            return tr_fmt!(
+                "갈피 OS · {}",
+                "Galpi OS · {}",
+                self.overview.name(self.wm.space)
+            );
         }
         match self.wm.front {
             READER if self.notes.index && self.notes.series != series::View::Off => {
@@ -1014,11 +1073,11 @@ impl Desktop {
                 let ids = self.dev_posts();
                 if ids.is_empty() {
                     return if self.notes.topic.is_some() || !self.notes.query.is_empty() {
-                        "조건에 맞는 글이 없습니다"
+                        tr!("조건에 맞는 글이 없습니다", "No matching posts")
                     } else if self.notes.saved {
-                        "아직 책갈피가 없습니다"
+                        tr!("아직 책갈피가 없습니다", "No bookmarks yet")
                     } else {
-                        "아직 개발 글이 없습니다"
+                        tr!("아직 개발 글이 없습니다", "No posts yet")
                     }
                     .into();
                 }
@@ -1027,19 +1086,21 @@ impl Desktop {
                     .collect::<Vec<_>>()
                     .join("\n")
             }
-            GALLERY if self.gallery.albums.is_empty() => "아직 앨범이 없습니다".into(),
+            GALLERY if self.gallery.albums.is_empty() => {
+                tr!("아직 앨범이 없습니다", "No albums yet").into()
+            }
             GALLERY
                 if self.gallery.album.is_some()
                     && self.gallery.album().photos.is_empty()
                     && self.gallery.draft.is_none() =>
             {
-                "아직 사진이 없습니다".into()
+                tr!("아직 사진이 없습니다", "No photos yet").into()
             }
             READER => self
                 .posts
                 .get(self.selected)
                 .map(|p| p.source.clone())
-                .unwrap_or_else(|| "문서 없음".into()),
+                .unwrap_or_else(|| tr!("문서 없음", "No documents").into()),
             TIMELINE => self.timeline.summary(),
             PROJECTS => self.projects_description(),
             PROFILE => self.profile.description(),
@@ -1053,7 +1114,7 @@ impl Desktop {
                 self.terminal.line
             ),
             MONITOR => self.diagnostic_summary(),
-            id => APPS[id].into(),
+            id => app_names()[id].into(),
         }
     }
 }

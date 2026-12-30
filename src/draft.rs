@@ -13,7 +13,11 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     {
-        return Err("파일 이름은 영문 소문자, 숫자, 하이픈으로 입력하세요.".into());
+        return Err(tr!(
+            "파일 이름은 영문 소문자, 숫자, 하이픈으로 입력하세요.",
+            "Use lowercase letters, digits and hyphens for the filename."
+        )
+        .into());
     }
     match kind {
         "posts" => {
@@ -21,7 +25,7 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
                 .lines()
                 .any(|l| l.starts_with("# ") && l.trim().len() > 1)
             {
-                return Err("# 뒤에 글 제목을 입력하세요.".into());
+                return Err(tr!("# 뒤에 글 제목을 입력하세요.", "Enter a title after #.").into());
             }
             Ok(render(&format!("posts/{slug}.md"), text))
         }
@@ -29,7 +33,7 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
             let mut lines = text.lines().map(str::trim);
             let title = lines.next().unwrap_or_default();
             if title.is_empty() {
-                return Err("앨범 제목을 입력하세요.".into());
+                return Err(tr!("앨범 제목을 입력하세요.", "Enter an album title.").into());
             }
             let desc = lines.next().unwrap_or_default();
             let mut out = format!("<h1>{}</h1><p>{}</p>", escape(title), escape(desc));
@@ -41,7 +45,7 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
                 let mut parts = row.splitn(3, '|').map(str::trim);
                 let path = parts.next().unwrap();
                 if !routes::is_photo(path) || path.contains("..") || path.starts_with('/') {
-                    return Err("사진은 PNG 또는 JPEG로, images/파일.jpg | 제목 | 설명 형식으로 입력하세요.".into());
+                    return Err(tr!("사진은 PNG 또는 JPEG로, images/파일.jpg | 제목 | 설명 형식으로 입력하세요.", "Use a PNG or JPEG in this format: images/file.jpg | title | description.").into());
                 }
                 let label = parts.next().unwrap_or(path);
                 let caption = parts.next().unwrap_or_default();
@@ -57,15 +61,28 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
                 count += 1;
             }
             if title.is_empty() || count == 0 {
-                return Err("앨범 제목과 설명 아래에 사진을 추가하세요.".into());
+                return Err(tr!(
+                    "앨범 제목과 설명 아래에 사진을 추가하세요.",
+                    "Add photos below the album title and description."
+                )
+                .into());
             }
             Ok(out)
         }
         "music" => {
-            let mix = serde_json::from_str::<Mix>(text)
-                .map_err(|e| format!("JSON {}행을 확인하세요.", e.line()))?;
+            let mix = serde_json::from_str::<Mix>(text).map_err(|e| {
+                tr_fmt!(
+                    "JSON {}행을 확인하세요.",
+                    "Check line {} of the JSON.",
+                    e.line()
+                )
+            })?;
             if !mix.valid() {
-                return Err("제목과 곡 이름, 유효한 YouTube 링크가 하나 이상 필요합니다.".into());
+                return Err(tr!(
+                    "제목과 곡 이름, 유효한 YouTube 링크가 하나 이상 필요합니다.",
+                    "Include a title and at least one track with a name and valid YouTube link."
+                )
+                .into());
             }
             let mut out = format!("<h1>{}</h1>", escape(&mix.title));
             for b in mix.blocks {
@@ -74,7 +91,7 @@ pub fn draft_preview(kind: &str, slug: &str, text: &str) -> Result<String, Strin
             }
             Ok(out)
         }
-        _ => Err("지원하지 않는 형식입니다.".into()),
+        _ => Err(tr!("지원하지 않는 형식입니다.", "Unsupported format.").into()),
     }
 }
 
@@ -98,7 +115,10 @@ pub(crate) fn places(text: &str) -> Result<std::collections::BTreeMap<String, Pl
         .filter_map(|row| row.split_once('|').map(|p| p.0.trim()))
         .collect();
     let mut result = std::collections::BTreeMap::new();
-    let error = "사진 위치를 확인하세요. 사진당 공개 위치 하나만 지정할 수 있어요.";
+    let error = tr!(
+        "사진 위치를 확인하세요. 사진당 공개 위치 하나만 지정할 수 있어요.",
+        "Check the location. Only one public location per photo is allowed."
+    );
     for raw in rows.filter_map(|row| row.strip_prefix("place:")) {
         let p: Place = serde_json::from_str(raw).map_err(|_| error)?;
         if !files.contains(p.file.as_str())

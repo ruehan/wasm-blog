@@ -12,7 +12,7 @@ impl Desktop {
         if !stack {
             self.canvas.text(
                 r(x, y, width - 195., 40.),
-                "개발 노트",
+                tr!("개발 노트", "Dev Notes"),
                 if narrow { 21. } else { 27. },
                 t.ink,
                 true,
@@ -21,7 +21,14 @@ impl Desktop {
         let tw = if stack { width } else { 192. };
         let tabs = r(x + width - tw, y, tw, 40.);
         self.canvas.alpha(tabs, 14., t.line, 112);
-        for (k, label) in ["전체", "시리즈", "책갈피"].into_iter().enumerate() {
+        for (k, label) in [
+            tr!("전체", "All"),
+            tr!("시리즈", "Series"),
+            tr!("책갈피", "Bookmarks"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let op = if k == 1 {
                 Op::Series(None)
             } else {
@@ -54,13 +61,19 @@ impl Desktop {
         if !self.posts.iter().any(|post| post.dev) {
             let (title, hint) = if self.notes.saved {
                 (
-                    "아직 책갈피가 없습니다",
-                    "글에서 책갈피를 누르면 여기에 모입니다",
+                    tr!("아직 책갈피가 없습니다", "No bookmarks yet"),
+                    tr!(
+                        "글에서 책갈피를 누르면 여기에 모입니다",
+                        "Bookmark a post to find it here."
+                    ),
                 )
             } else {
                 (
-                    "아직 개발 글이 없습니다",
-                    "새 글이 올라오면 여기에 표시됩니다",
+                    tr!("아직 개발 글이 없습니다", "No posts yet"),
+                    tr!(
+                        "새 글이 올라오면 여기에 표시됩니다",
+                        "New posts will appear here."
+                    ),
                 )
             };
             return self.empty_view(
@@ -90,11 +103,11 @@ impl Desktop {
             self.canvas.center(
                 r(x, top, width, height),
                 if !self.notes.query.is_empty() || self.notes.topic.is_some() {
-                    "조건에 맞는 글이 없습니다"
+                    tr!("조건에 맞는 글이 없습니다", "No matching posts")
                 } else if self.notes.saved {
-                    "책갈피에 추가한 개발 글이 없습니다"
+                    tr!("책갈피에 추가한 개발 글이 없습니다", "No bookmarked posts")
                 } else {
-                    "아직 개발 글이 없습니다"
+                    tr!("아직 개발 글이 없습니다", "No posts yet")
                 },
                 14.,
                 t.muted,
@@ -155,7 +168,7 @@ impl Desktop {
                     t.muted,
                 );
             }
-            self.add(Some(READER), area, op, "개발 글");
+            self.add(Some(READER), area, op, tr!("개발 글", "Post"));
         }
         self.note_pager(r(x, a.bottom() - 53., width, 40.), page, pages, t);
     }
@@ -170,8 +183,8 @@ impl Desktop {
                 true,
             );
             for (next, left, label) in [
-                (page.wrapping_sub(1), x, "이전 목록"),
-                (page + 1, x + width - 84., "다음 목록"),
+                (page.wrapping_sub(1), x, tr!("이전 목록", "Previous page")),
+                (page + 1, x + width - 84., tr!("다음 목록", "Next page")),
             ] {
                 if next >= pages {
                     continue;
@@ -196,7 +209,9 @@ impl Desktop {
         let name = self
             .notes
             .topic
-            .map_or("모든 주제", |i| self.posts[i].tag.as_str());
+            .map_or(tr!("모든 주제", "All topics"), |i| {
+                self.posts[i].tag.as_str()
+            });
         self.canvas
             .title_line(r(a.x + 11., a.y, w - 34., a.h), name, 13., t.ink, true);
         let x = topic.right() - 16.;
@@ -206,7 +221,12 @@ impl Desktop {
             1.5,
             t.muted,
         );
-        self.add(Some(READER), topic, Op::Topics, "주제 선택");
+        self.add(
+            Some(READER),
+            topic,
+            Op::Topics,
+            tr!("주제 선택", "Choose topic"),
+        );
         let field = r(topic.right() + 9., a.y, a.w - w - 9., a.h);
         let editing = self.note_input();
         self.canvas.field_face(field, editing, t);
@@ -216,7 +236,7 @@ impl Desktop {
         let label = if editing {
             format!("{}▏", self.notes.query)
         } else if empty {
-            "글 검색".into()
+            tr!("글 검색", "Search").into()
         } else {
             self.notes.query.clone()
         };
@@ -227,7 +247,12 @@ impl Desktop {
             if empty && !editing { t.muted } else { t.ink },
             false,
         );
-        self.add(Some(READER), field, Op::NoteSearch, "개발 글 검색");
+        self.add(
+            Some(READER),
+            field,
+            Op::NoteSearch,
+            tr!("개발 글 검색", "Search posts"),
+        );
         if !empty {
             let x = field.right() - 18.;
             self.canvas.circle(x, y, 9., t.muted);
@@ -239,7 +264,7 @@ impl Desktop {
                 Some(READER),
                 r(x - 17., a.y, 34., a.h),
                 Op::ClearSearch,
-                "검색어 지우기",
+                tr!("검색어 지우기", "Clear search"),
             );
         }
     }
@@ -256,7 +281,7 @@ impl Desktop {
             }
             items.push((
                 Op::Topic(None),
-                "모든 주제".to_string(),
+                tr!("모든 주제", "All topics").to_string(),
                 total.to_string(),
                 self.notes.topic.is_none(),
             ));
@@ -282,7 +307,7 @@ impl Desktop {
             });
             items.push((
                 Op::Jump(None),
-                "처음부터 읽기".to_string(),
+                tr!("처음부터 읽기", "Read from start").to_string(),
                 String::new(),
                 active.is_none(),
             ));
@@ -347,7 +372,7 @@ impl Desktop {
                     if heading || active { t.accent } else { t.ink },
                     heading || active,
                 );
-                self.add(Some(READER), b, op, "시리즈");
+                self.add(Some(READER), b, op, tr!("시리즈", "Series"));
                 continue;
             }
             if self.notes.index {
@@ -383,17 +408,25 @@ impl Desktop {
                 },
                 op,
                 if self.notes.index {
-                    "모든 주제"
+                    tr!("모든 주제", "All topics")
                 } else {
-                    "처음부터 읽기"
+                    tr!("처음부터 읽기", "Read from start")
                 },
             );
             if !self.notes.index {
                 let area = r(b.right() - 38., b.y, 38., b.h);
                 let (action, title, symbol) = if let Op::Jump(Some(i)) = op {
-                    (Op::Section(i), "절 링크 복사", "#")
+                    (
+                        Op::Section(i),
+                        tr!("절 링크 복사", "Copy section link"),
+                        "#",
+                    )
                 } else {
-                    (Op::PlainArticle, "일반 읽기 페이지", "↗")
+                    (
+                        Op::PlainArticle,
+                        tr!("일반 읽기 페이지", "Reader page"),
+                        "↗",
+                    )
                 };
                 if self.hot(action) {
                     self.canvas.panel(area.inset(2.), 9., t.hover);
@@ -404,8 +437,8 @@ impl Desktop {
         }
         if pages > 1 {
             for (p, x, name) in [
-                (page.wrapping_sub(1), a.x, "이전 항목"),
-                (page + 1, a.right() - 84., "다음 항목"),
+                (page.wrapping_sub(1), a.x, tr!("이전 항목", "Previous item")),
+                (page + 1, a.right() - 84., tr!("다음 항목", "Next item")),
             ] {
                 if p >= pages {
                     continue;

@@ -100,7 +100,7 @@ impl Search {
             icon,
             op,
             heading: title.to_lowercase(),
-            text: format!("{category} {} {detail}", APPS[icon]).to_lowercase(),
+            text: format!("{category} {} {detail}", app_names()[icon]).to_lowercase(),
         });
     }
     fn filter(&mut self) {
@@ -108,14 +108,21 @@ impl Search {
         self.selected = 0;
         self.wheel = 0.;
         let q = self.query.trim().to_lowercase();
-        if self.items.last().is_some_and(|i| i.category == "계산기") {
+        if self
+            .items
+            .last()
+            .is_some_and(|i| i.category == tr!("계산기", "Calculator"))
+        {
             self.items.pop();
         }
         if let Some(n) = calculate(&q) {
             self.push(
                 &n,
-                "계산기",
-                &format!("{q} = {n} · Enter로 이어서 계산"),
+                tr!("계산기", "Calculator"),
+                &tr_fmt!(
+                    "{q} = {n} · Enter로 이어서 계산",
+                    "{q} = {n} · Enter to continue"
+                ),
                 TERM,
                 Op::None,
             );
@@ -161,8 +168,9 @@ impl Search {
             .map_or_else(String::new, |it| format!("{} · {}", it.category, it.title))
     }
     pub fn summary(&self) -> String {
-        format!(
+        tr_fmt!(
             "통합 검색 · 결과 {}개 · {}",
+            "Search · {} results · {}",
             self.results.len(),
             self.label(self.selected)
         )
@@ -176,24 +184,36 @@ impl Desktop {
             ..Default::default()
         };
         let aliases = [
-            "Files · 폴더와 문서 탐색",
-            "Reader · 개발 글과 책갈피",
-            "Terminal · 명령어 실행",
-            "Monitor · 프로세스와 메모리",
-            "Settings · 테마와 작업 환경",
-            "Gallery · 사진과 앨범",
-            "Music · 음악과 글",
-            "Profile · 소개와 링크",
-            "Projects · 프로젝트 모음",
-            "Timeline · 최신 활동",
-            "Studio · 비공개 초안 작성",
-            "Garage · 자동차 차량 3D 모델 렌더링",
+            tr!(
+                "Files · 폴더와 문서 탐색",
+                "Files · Browse documents and folders"
+            ),
+            tr!("Reader · 개발 글과 책갈피", "Reader · Posts and bookmarks"),
+            tr!("Terminal · 명령어 실행", "Terminal · Run commands"),
+            tr!(
+                "Monitor · 프로세스와 메모리",
+                "Monitor · Processes and memory"
+            ),
+            tr!(
+                "Settings · 테마와 작업 환경",
+                "Settings · Themes and preferences"
+            ),
+            tr!("Gallery · 사진과 앨범", "Gallery · Photos and albums"),
+            tr!("Music · 음악과 글", "Music · Stories and tracks"),
+            tr!("Profile · 소개와 링크", "Profile · Bio and links"),
+            tr!("Projects · 프로젝트 모음", "Projects · Portfolio"),
+            tr!("Timeline · 최신 활동", "Timeline · Recent activity"),
+            tr!("Studio · 비공개 초안 작성", "Studio · Private drafts"),
+            tr!(
+                "Garage · 자동차 차량 3D 모델 렌더링",
+                "Garage · 3D cars and renders"
+            ),
         ];
-        for (i, name) in APPS.iter().enumerate() {
+        for (i, name) in app_names().iter().enumerate() {
             if i == STUDIO && !self.studio_active {
                 continue;
             }
-            s.push(name, "앱", aliases[i], i, Op::Launch(i));
+            s.push(name, tr!("앱", "App"), aliases[i], i, Op::Launch(i));
         }
         for (id, file) in self.vfs.files.iter().enumerate() {
             let (kind, body) = match file.target {
@@ -207,23 +227,30 @@ impl Desktop {
                         .collect::<Vec<_>>()
                         .join(" ");
                     (
-                        if p.dev { "개발 노트" } else { "문서" },
+                        if p.dev {
+                            tr!("개발 노트", "Dev Notes")
+                        } else {
+                            tr!("문서", "Documents")
+                        },
                         format!("{}  {}\n{}", p.meta, p.tag, body),
                     )
                 }
-                Op::Album(a) => ("앨범", self.gallery.albums[a].description().to_owned()),
+                Op::Album(a) => (
+                    tr!("앨범", "Album"),
+                    self.gallery.albums[a].description().to_owned(),
+                ),
                 Op::Board(Photo(a, i)) => {
                     let album = &self.gallery.albums[a];
                     (
-                        "사진",
+                        tr!("사진", "Photos"),
                         format!("{} · {}", album.title, album.photos[i].description()),
                     )
                 }
-                Op::Board(Mix(i)) => ("큐레이션", self.music.searchable(i)),
+                Op::Board(Mix(i)) => (tr!("큐레이션", "Mixes"), self.music.searchable(i)),
                 Op::Board(Project(i)) => {
                     let p = &self.profile.projects()[i];
                     (
-                        "프로젝트",
+                        tr!("프로젝트", "Projects"),
                         format!(
                             "{} · {}\n{}\n{}",
                             p.status,
@@ -233,9 +260,10 @@ impl Desktop {
                         ),
                     )
                 }
-                Op::Board(dashboard::Action::Bio) => {
-                    ("프로필", self.profile.summary().1.to_owned())
-                }
+                Op::Board(dashboard::Action::Bio) => (
+                    tr!("프로필", "Profile"),
+                    self.profile.summary().1.to_owned(),
+                ),
                 _ => unreachable!(),
             };
             let body = format!("{}\n{body}", self.vfs.display_path(id));
@@ -248,17 +276,32 @@ impl Desktop {
             );
         }
         for (name, detail, op) in [
-            ("다크 모드 전환", "dark · 화면 색상 변경", Op::Dark),
-            ("자동 배치 전환", "tile · 창 정렬", Op::Tile),
             (
-                "바탕화면 보기",
-                "desktop · 창 숨기기 또는 복원",
+                tr!("다크 모드 전환", "Toggle dark mode"),
+                tr!("dark · 화면 색상 변경", "dark · Change appearance"),
+                Op::Dark,
+            ),
+            (
+                tr!("자동 배치 전환", "Toggle tiling"),
+                tr!("tile · 창 정렬", "tile · Arrange windows"),
+                Op::Tile,
+            ),
+            (
+                tr!("바탕화면 보기", "Show desktop"),
+                tr!(
+                    "desktop · 창 숨기기 또는 복원",
+                    "desktop · Hide or restore windows"
+                ),
                 Op::Desktop,
             ),
-            ("화면 잠금", "lock", Op::Lock),
-            ("알림 센터", "notifications", Op::Inbox),
+            (tr!("화면 잠금", "Lock screen"), "lock", Op::Lock),
+            (
+                tr!("알림 센터", "Notifications"),
+                "notifications",
+                Op::Inbox,
+            ),
         ] {
-            s.push(name, "시스템", detail, PREFS, op);
+            s.push(name, tr!("시스템", "System"), detail, PREFS, op);
         }
         s.filter();
         self.search = s;
@@ -278,7 +321,7 @@ impl Desktop {
         let Some(item) = self.search.item(i) else {
             return;
         };
-        if item.category == "계산기" {
+        if item.category == tr!("계산기", "Calculator") {
             self.search.query = item.title.clone();
             self.search.filter();
             self.invalidate();
@@ -392,7 +435,10 @@ impl Desktop {
         self.canvas.title_line(
             input,
             if empty {
-                "앱, 글, 사진, 음악, 프로젝트 검색"
+                tr!(
+                    "앱, 글, 사진, 음악, 프로젝트 검색",
+                    "Search apps, posts, photos, music and projects"
+                )
             } else {
                 &tail
             },
@@ -403,19 +449,22 @@ impl Desktop {
         let exit = r(bar.right() - 45., bar.y + 7., 38., 36.);
         self.canvas.alpha(exit, 10., t.ink, 14);
         self.canvas.center(exit, "Esc", 12., t.muted, true);
-        self.add(None, exit, Op::Search, "검색 닫기");
+        self.add(None, exit, Op::Search, tr!("검색 닫기", "Close search"));
         let count = self.search.results.len();
         if count == 0 {
             self.canvas.center(
                 r(a.x, a.y + h / 2. - 24., a.w, 32.),
-                "검색 결과가 없습니다",
+                tr!("검색 결과가 없습니다", "No results"),
                 17.,
                 t.ink,
                 true,
             );
             self.canvas.center(
                 r(a.x, a.y + h / 2. + 11., a.w, 27.),
-                "다른 제목이나 키워드로 검색해 보세요",
+                tr!(
+                    "다른 제목이나 키워드로 검색해 보세요",
+                    "Try another title or keyword."
+                ),
                 13.,
                 t.muted,
                 false,
@@ -476,7 +525,7 @@ impl Desktop {
                 if selected == i { t.accent } else { t.muted },
                 false,
             );
-            self.add(None, row, Op::Found(i), "결과 열기");
+            self.add(None, row, Op::Found(i), tr!("결과 열기", "Open result"));
         }
         let bottom = list.bottom() - 36.;
         self.canvas.text(
@@ -485,13 +534,20 @@ impl Desktop {
                 "{}  /  {}    {}",
                 selected + 1,
                 count,
-                if empty { "전체" } else { "검색 결과" }
+                if empty {
+                    tr!("전체", "All")
+                } else {
+                    tr!("검색 결과", "Results")
+                }
             ),
             12.,
             t.muted,
             false,
         );
-        for (d, label) in [(-1, "이전 결과"), (1, "다음 결과")] {
+        for (d, label) in [
+            (-1, tr!("이전 결과", "Previous result")),
+            (1, tr!("다음 결과", "Next result")),
+        ] {
             let b = r(
                 list.right() - if d < 0 { 80. } else { 38. },
                 bottom,
@@ -559,7 +615,10 @@ impl Desktop {
             _ => false,
         };
         let snippet = if editing {
-            "편집 중인 내용을 먼저 저장하거나 취소하세요"
+            tr!(
+                "편집 중인 내용을 먼저 저장하거나 취소하세요",
+                "Save or cancel your edits first."
+            )
         } else {
             self.search.snippet.as_str()
         };
@@ -582,18 +641,23 @@ impl Desktop {
             self.canvas.center(
                 button,
                 if editing {
-                    "편집으로 돌아가기"
-                } else if item.category == "계산기" {
-                    "Enter   ·   이어서 계산"
+                    tr!("편집으로 돌아가기", "Return to editor")
+                } else if item.category == tr!("계산기", "Calculator") {
+                    tr!("Enter   ·   이어서 계산", "Enter   ·   Continue")
                 } else {
-                    "Enter   ·   열기"
+                    tr!("Enter   ·   열기", "Enter   ·   Open")
                 },
                 13.,
                 t.accent,
                 true,
             );
         }
-        self.add(None, b, Op::Found(self.search.selected), "미리보기 열기");
+        self.add(
+            None,
+            b,
+            Op::Found(self.search.selected),
+            tr!("미리보기 열기", "Open preview"),
+        );
     }
 }
 

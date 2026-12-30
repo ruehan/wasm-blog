@@ -1,3 +1,9 @@
+#[macro_use]
+mod lang;
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn set_english(enabled: bool) {
+    lang::set_english(enabled);
+}
 mod article;
 mod circuit;
 mod dashboard;
@@ -121,6 +127,7 @@ pub struct Desktop {
     board: dashboard::Board,
     inbox: notifications::Inbox,
     lock: lock::Screen,
+    language_change: bool,
     overview: overview::Overview,
     gallery: gallery::Gallery,
     reading: reading::Reading,
@@ -193,6 +200,7 @@ impl Desktop {
             board,
             inbox: Default::default(),
             lock: Default::default(),
+            language_change: false,
             overview: Default::default(),
             kernel,
             wm,
@@ -338,22 +346,38 @@ impl Desktop {
             self.session_notice(
                 toast::Kind::Info,
                 PREFS,
-                "25분 집중을 마쳤습니다",
+                tr!("25분 집중을 마쳤습니다", "Focus session complete"),
                 Op::Menu(2),
             );
         }
-        self.date = format!(
-            "{month}월 {day}일  {}",
-            [
-                "일요일",
-                "월요일",
-                "화요일",
-                "수요일",
-                "목요일",
-                "금요일",
-                "토요일"
-            ][weekday % 7]
-        );
+        self.date = if lang::english() {
+            let name = [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ][(month.clamp(1, 12) - 1) as usize];
+            let day_name = [
+                "Sunday",
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+            ][weekday % 7];
+            format!("{day_name}, {name} {day}")
+        } else {
+            format!(
+                "{month}월 {day}일  {}",
+                [
+                    "일요일",
+                    "월요일",
+                    "화요일",
+                    "수요일",
+                    "목요일",
+                    "금요일",
+                    "토요일"
+                ][weekday % 7]
+            )
+        };
         self.invalidate();
     }
     fn invalidate(&mut self) {
@@ -491,6 +515,9 @@ impl Desktop {
         }
         true
     }
+    pub fn take_language_change(&mut self) -> bool {
+        std::mem::take(&mut self.language_change)
+    }
     pub fn pending(&self) -> bool {
         self.dirty || self.animating
     }
@@ -555,56 +582,71 @@ impl Desktop {
         let hit = self.controls[index];
         match hit.op {
             Op::Personal(personal::Action::Swap(i)) => {
-                format!("독 위치 변경 · {}", APPS[self.personal.finish.order[i]])
+                tr_fmt!(
+                    "독 위치 변경 · {}",
+                    "Reorder dock · {}",
+                    app_names()[self.personal.finish.order[i]]
+                )
             }
             Op::Player(player::Action::Select(i)) => {
                 self.player.names.get(i).cloned().unwrap_or_default()
             }
             Op::Viewer(viewer::Action::Play) => {
                 if self.gallery.view.playing {
-                    "슬라이드쇼 정지".into()
+                    tr!("슬라이드쇼 정지", "Stop slideshow").into()
                 } else {
-                    "슬라이드쇼".into()
+                    tr!("슬라이드쇼", "Slideshow").into()
                 }
             }
             Op::Viewer(viewer::Action::Full) => {
                 if self.gallery.view.full {
-                    "전체 화면 종료".into()
+                    tr!("전체 화면 종료", "Exit full screen").into()
                 } else {
-                    "전체 화면".into()
+                    tr!("전체 화면", "Full screen").into()
                 }
             }
-            Op::Share(id) => format!("{} 링크 복사", APPS[id]),
+            Op::Share(id) => tr_fmt!("{} 링크 복사", "Copy link to {}", app_names()[id]),
             Op::Timeline(timeline::Action::Month(i)) => {
                 if i > 0 {
-                    "다음 기간".into()
+                    tr!("다음 기간", "Next period").into()
                 } else {
-                    "이전 기간".into()
+                    tr!("이전 기간", "Previous period").into()
                 }
             }
             Op::Timeline(timeline::Action::Open(i)) => self.timeline.items[i].title.clone(),
-            Op::Widget(desk::Action::Place(x, y)) => format!("{}행 {}열로 이동", y + 1, x + 1),
-            Op::Widget(desk::Action::Page(i)) => format!("바탕화면 위젯 {}쪽으로 이동", i + 1),
-            Op::File(_, explorer::Action::Open(i)) if hit.name == "바로가기" => {
-                format!("{} 바로가기", self.vfs.files[i].title)
+            Op::Widget(desk::Action::Place(x, y)) => {
+                tr_fmt!("{}행 {}열로 이동", "Move to row {} column {}", y + 1, x + 1)
             }
-            Op::File(_, explorer::Action::Open(i)) if hit.name == "항목" => {
+            Op::Widget(desk::Action::Page(i)) => tr_fmt!(
+                "바탕화면 위젯 {}쪽으로 이동",
+                "Go to desktop widget page {}",
+                i + 1
+            ),
+            Op::File(_, explorer::Action::Open(i)) if hit.name == tr!("바로가기", "Shortcut") =>
+            {
+                tr_fmt!("{} 바로가기", "{} shortcut", self.vfs.files[i].title)
+            }
+            Op::File(_, explorer::Action::Open(i)) if hit.name == tr!("항목", "Item") => {
                 self.vfs.files[i].title.clone()
             }
-            Op::File(_, explorer::Action::Info(i)) => format!("{} 속성", self.vfs.files[i].title),
-            Op::File(_, explorer::Action::Go(explorer::Place::Dir(i))) if hit.name == "항목" => {
+            Op::File(_, explorer::Action::Info(i)) => {
+                tr_fmt!("{} 속성", "{} properties", self.vfs.files[i].title)
+            }
+            Op::File(_, explorer::Action::Go(explorer::Place::Dir(i)))
+                if hit.name == tr!("항목", "Item") =>
+            {
                 self.vfs.folders[i].clone()
             }
             Op::File(_, explorer::Action::Go(explorer::Place::Dir(i)))
-                if hit.name == "폴더 바로가기" =>
+                if hit.name == tr!("폴더 바로가기", "Folder shortcut") =>
             {
-                format!("{} 바로가기", self.vfs.folders[i])
+                tr_fmt!("{} 바로가기", "{} shortcut", self.vfs.folders[i])
             }
-            Op::Brightness => format!("화면 밝기 {}%", self.brightness),
+            Op::Brightness => tr_fmt!("화면 밝기 {}%", "Brightness {}%", self.brightness),
             Op::Overview(a) => self.overview.label(a, hit.name),
             Op::Space(i) => self.overview.name(i),
             Op::Notice(notifications::Action::Open(i)) => self.inbox.label(i),
-            Op::Found(i) if hit.name == "결과 열기" => self.search.label(i),
+            Op::Found(i) if hit.name == tr!("결과 열기", "Open result") => self.search.label(i),
             Op::Board(action) => self.board.label(action, hit.name),
             Op::Mix(action) => self.music.label(action, hit.name),
             Op::Project(i) => self.profile.label(true, i),
@@ -612,11 +654,15 @@ impl Desktop {
             Op::Album(i) => self.gallery.albums[i].title.clone(),
             Op::Photo(i) => self.gallery.album().photos[i].title.clone(),
             Op::Topic(Some(i)) => self.posts[i].tag.clone(),
-            Op::Section(i) => format!("{} 링크 복사", self.posts[self.selected].blocks[i].text),
+            Op::Section(i) => tr_fmt!(
+                "{} 링크 복사",
+                "Copy link to {}",
+                self.posts[self.selected].blocks[i].text
+            ),
             Op::Jump(Some(i)) => self.posts[self.selected].blocks[i].text.clone(),
             Op::Monitor(action) => action.label(hit.name),
             Op::Pick(i) => self.vfs.files[i].title.clone(),
-            Op::Series(Some(k)) => format!("{} 시리즈", self.series.books[k].name),
+            Op::Series(Some(k)) => tr_fmt!("{} 시리즈", "{} series", self.series.books[k].name),
             Op::Chapter(i) | Op::ResumeSeries(i) => {
                 format!("{} · {}", hit.name, self.posts[i].title)
             }
@@ -626,12 +672,19 @@ impl Desktop {
                 .get(i)
                 .map(|b| b.text.clone())
                 .unwrap_or_default(),
-            Op::Save(i) => format!(
+            Op::Save(i) => tr_fmt!(
                 "{} 책갈피 {}",
+                "{} bookmark {}",
                 self.posts[i].title,
-                if self.marks[i] { "해제" } else { "추가" }
+                if self.marks[i] {
+                    tr!("해제", "Remove")
+                } else {
+                    tr!("추가", "Add")
+                }
             ),
-            Op::Folder(i) if hit.name == "폴더" => format!("{} 바로가기", self.vfs.folders[i]),
+            Op::Folder(i) if hit.name == tr!("폴더", "Folder") => {
+                tr_fmt!("{} 바로가기", "{} shortcut", self.vfs.folders[i])
+            }
             Op::Folder(i) => self.vfs.folders[i].clone(),
             _ => hit.name.into(),
         }
@@ -1450,9 +1503,9 @@ impl Desktop {
                 self.notify(
                     toast::Kind::Info,
                     if self.dark {
-                        "다크 모드를 켰습니다"
+                        tr!("다크 모드를 켰습니다", "Dark mode enabled")
                     } else {
-                        "다크 모드를 껐습니다"
+                        tr!("다크 모드를 껐습니다", "Dark mode disabled")
                     },
                 );
             }
@@ -1461,20 +1514,24 @@ impl Desktop {
                 self.notify(
                     toast::Kind::Info,
                     if self.wm.motion {
-                        "동작 효과를 켰습니다"
+                        tr!("동작 효과를 켰습니다", "Motion enabled")
                     } else {
-                        "동작 효과를 껐습니다"
+                        tr!("동작 효과를 껐습니다", "Motion disabled")
                     },
                 );
             }
             2 => self.wm.tile(),
             _ => {
-                self.wallpaper = (self.wallpaper + 1) % wallpaper::NAMES.len();
+                self.wallpaper = (self.wallpaper + 1) % wallpaper::names().len();
                 self.explorer.reset_wallpaper();
                 self.canvas.set_wallpaper(self.wallpaper);
                 self.notify(
                     toast::Kind::Info,
-                    &format!("배경화면 변경 · {}", wallpaper::NAMES[self.wallpaper]),
+                    &tr_fmt!(
+                        "배경화면 변경 · {}",
+                        "Wallpaper · {}",
+                        wallpaper::names()[self.wallpaper]
+                    ),
                 );
             }
         }
@@ -1590,9 +1647,13 @@ impl Desktop {
                     self.dispatch(READER, 0, 0);
                 }
                 TERM => {
-                    self.terminal
-                        .lines
-                        .push("Galpi OS   ·   help 로 명령어 보기".into());
+                    self.terminal.lines.push(
+                        tr!(
+                            "Galpi OS   ·   help 로 명령어 보기",
+                            "Galpi OS   ·   Type help for commands"
+                        )
+                        .into(),
+                    );
                     self.dispatch(id, 0, 0);
                 }
                 _ => self.dispatch(id, 0, 0),
@@ -1740,6 +1801,10 @@ impl Desktop {
                 self.lock_screen();
                 return;
             }
+            Op::Language => {
+                self.language_change = true;
+                self.invalidate();
+            }
             Op::Unlock => return,
             Op::Palette(i) => {
                 self.palette = i;
@@ -1747,12 +1812,19 @@ impl Desktop {
                 self.accent = design::PALETTES[i].3;
                 self.notify(
                     toast::Kind::Info,
-                    &format!("{} 테마를 적용했습니다", design::PALETTES[i].0),
+                    &tr_fmt!(
+                        "{} 테마를 적용했습니다",
+                        "{} theme applied",
+                        design::PALETTES[i].0
+                    ),
                 );
             }
             Op::Accent(i) => {
                 self.accent = i;
-                self.notify(toast::Kind::Info, "강조 색상을 변경했습니다");
+                self.notify(
+                    toast::Kind::Info,
+                    tr!("강조 색상을 변경했습니다", "Accent color changed"),
+                );
             }
             Op::Shortcuts => self.shortcuts = !self.shortcuts,
             Op::Calendar => {

@@ -1,3 +1,4 @@
+const uiText = (ko, en) => globalThis.document?.documentElement?.lang === "en" ? en : ko;
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -36,10 +37,10 @@ async function load(car, signal) {
       const name = decodeURIComponent(url.pathname.split("/").pop());
       if (car.local.has(name)) return car.local.get(name);
     } else if (resources.has(url.href)) return url.href;
-    throw Error("모델에 필요한 파일이 누락됐습니다.");
+    throw Error(uiText("모델에 필요한 파일이 누락됐습니다.", "Missing model files."));
   });
   const response = await fetch(base, { signal });
-  if (!response.ok) throw Error("모델을 읽을 수 없습니다.");
+  if (!response.ok) throw Error(uiText("모델을 읽을 수 없습니다.", "Cannot read model."));
   const bytes = await response.arrayBuffer();
   signal.throwIfAborted();
   const draco = new DRACOLoader().setDecoderPath("/motors/").setWorkerLimit(2);
