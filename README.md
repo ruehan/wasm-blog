@@ -1,8 +1,10 @@
 # Galpi OS
 
+**한국어** · [English](README.en.md)
+
 Rust와 WebAssembly로 만든 데스크톱형 개인 블로그입니다. 서킷 위 작업실을 누르면 개발 노트가 열리고, 피트를 누르면 직접 모델링한 레이싱 카를 볼 수 있습니다. 글과 사진, 음악, 3D 작업을 각각 하나의 앱으로 만들었습니다.
 
-[데스크톱 열기](https://wasm-blog.vercel.app/) · [English](https://wasm-blog.vercel.app/?lang=en) · [글만 읽기](https://wasm-blog.vercel.app/read/) · [RSS](https://wasm-blog.vercel.app/feed.xml)
+[데스크톱 열기](https://wasm-blog.vercel.app/) · [영어로 열기](https://wasm-blog.vercel.app/?lang=en) · [글만 읽기](https://wasm-blog.vercel.app/read/) · [RSS](https://wasm-blog.vercel.app/feed.xml)
 
 [![Galpi OS 바탕화면. 서킷을 달리는 세 대의 차량과 작업실, 관제탑, 피트, 하단 앱 독](docs/galpi-desktop.jpg)](https://wasm-blog.vercel.app/)
 
