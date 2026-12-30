@@ -30,8 +30,11 @@ in vec3 world;
 flat in vec4 tint;
 flat in float grass;
 uniform float dusk;
+uniform highp sampler2D roadDepth;
+uniform bool moving;
 out vec4 outputColor;
 void main(){
+  if(moving && gl_FragCoord.z > texelFetch(roadDepth,ivec2(gl_FragCoord.xy),0).r+.000001) discard;
   vec3 c=tint.rgb;
   if(grass>.5){
     vec2 uv=mat2(.973,.23,-.23,.973)*world.xy;
@@ -49,7 +52,7 @@ void main(){
   outputColor=vec4(c,tint.a);
 }`;
 
-function renderer(canvas) {
+function renderer(canvas, base) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: true,
@@ -104,7 +107,33 @@ function renderer(canvas) {
     gl.ONE,
     gl.ONE_MINUS_SRC_ALPHA,
   );
+  const moving = location("moving");
+  const depthBuffer = gl.createFramebuffer();
+  function depthTexture(w, h) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
+    return texture;
+  }
+  // Never sample the attachment currently being written.
+  const placeholder = depthTexture(1, 1);
+  let depth;
+  function scenery() {
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.bindVertexArray(parts[0].vao);
+    gl.drawArrays(gl.TRIANGLES, 0, parts[0].count);
+  }
+  const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  let query,
+    gpu = -1;
+  const triangles = parts.slice(1).reduce((n, p) => n + p.count / 3, 0);
   return {
+    get gpu() {
+      return timer ? gpu : -2;
+    },
+    triangles,
     resize(os, state) {
       const ratio = Math.min(
         1,
@@ -116,20 +145,63 @@ function renderer(canvas) {
       gl.uniform2f(viewport, os.logical_width(), os.logical_height());
       gl.uniform4fv(layout, os.circuit_layout());
       gl.uniform1f(dusk, state & 2 ? 1 : 0);
-      canvas.style.background =
+      base.style.background =
         state & 2
           ? "radial-gradient(#2c4857,#0e1827)"
           : "radial-gradient(#dbe8e9,#fafaf6 78%)";
+
+      // Cache antialiased colour in the compositor and depth on the GPU.
+      // The cars still pass behind bridges, without a full-frame blit.
+      base.width = canvas.width;
+      base.height = canvas.height;
+      gl.uniform1i(moving, 0);
+      gl.uniform4f(pose, 0, 0, 1, 0);
+      scenery();
+      base.getContext("2d").drawImage(canvas, 0, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, depthBuffer);
+      if (depth) gl.deleteTexture(depth);
+      depth = depthTexture(canvas.width, canvas.height);
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER,
+        gl.DEPTH_ATTACHMENT,
+        gl.TEXTURE_2D,
+        depth,
+        0,
+      );
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw Error("Circuit depth cache unavailable");
+      gl.bindTexture(gl.TEXTURE_2D, placeholder);
+      scenery();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, depth);
+      gl.uniform1i(moving, 1);
     },
-    draw(dt) {
+    draw(dt, sample = false) {
+      const start = performance.now();
       const poses = race.tick(dt);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      for (const [i, { vao, count }] of parts.entries()) {
-        if (i) gl.uniform4fv(pose, poses, (i - 1) * 4, 4);
-        else gl.uniform4f(pose, 0, 0, 1, 0);
-        gl.bindVertexArray(vao);
-        gl.drawArrays(gl.TRIANGLES, 0, count);
+      const simulation = performance.now() - start;
+      if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+        gpu = gl.getParameter(timer.GPU_DISJOINT_EXT)
+          ? -1
+          : gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+        gl.deleteQuery(query);
+        query = null;
       }
+      const measure = timer && sample && !query;
+      if (measure) {
+        query = gl.createQuery();
+        gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      for (let i = 1; i < parts.length; i++) {
+        gl.uniform4fv(pose, poses, (i - 1) * 4, 4);
+        gl.bindVertexArray(parts[i].vao);
+        gl.drawArrays(gl.TRIANGLES, 0, parts[i].count);
+      }
+      if (measure) gl.endQuery(timer.TIME_ELAPSED_EXT);
+      return simulation;
     },
     free() {
       race.free();
@@ -139,6 +211,11 @@ function renderer(canvas) {
 export function wallpaper(root, os, wake) {
   let scene,
     layer,
+    base,
+    due = 0,
+    elapsed = 0,
+    frames = 0,
+    cpu = 0,
     failed = false,
     frame = 0,
     last = 0,
@@ -146,7 +223,8 @@ export function wallpaper(root, os, wake) {
     fps = 0;
   const pause = () => {
     cancelAnimationFrame(frame);
-    frame = last = 0;
+    if (frame || last) os.circuit_sample(0, 0, -1, 0, 0);
+    frame = last = due = elapsed = frames = cpu = 0;
   };
   function fallback(e) {
     console.warn("Static circuit", e);
@@ -155,15 +233,39 @@ export function wallpaper(root, os, wake) {
     scene?.free();
     scene = null;
     layer?.remove();
+    base?.remove();
     os.circuit_ready(false);
     wake();
   }
   function tick(now) {
     frame = 0;
     if (!fps || document.hidden) return;
-    if (!last || now - last >= 1000 / fps - 0.6) {
-      scene.draw(last ? (now - last) / 1000 : 0);
+    const step = 1000 / fps;
+    if (!last || now + 0.6 >= due) {
+      const dt = last ? now - last : 0;
+      try {
+        cpu += scene.draw(dt / 1000, frames === 1);
+      } catch (error) {
+        fallback(error);
+        return;
+      }
+      if (dt) {
+        frames++;
+        elapsed += dt;
+        if (elapsed >= 990) {
+          os.circuit_sample(
+            (frames * 1000) / elapsed,
+            cpu / frames,
+            scene.gpu,
+            3,
+            scene.triangles,
+          );
+          elapsed = frames = cpu = 0;
+        }
+      }
       last = now;
+      // Carry the fractional deadline through late callbacks.
+      due = !due || now - due >= step ? now + step : due + step;
     }
     frame = requestAnimationFrame(tick);
   }
@@ -175,7 +277,7 @@ export function wallpaper(root, os, wake) {
     const state = os.circuit_state();
     if (failed) return;
     if (!state) {
-      if (layer) layer.style.display = "none";
+      if (layer) base.style.display = layer.style.display = "none";
       fps = 0;
       key = "";
       pause();
@@ -188,25 +290,33 @@ export function wallpaper(root, os, wake) {
         layer.style.cssText =
           "position:absolute;inset:0;z-index:-1;pointer-events:none";
         root.style.isolation = "isolate";
-        root.append(layer);
-        scene = renderer(layer);
+        base = document.createElement("canvas");
+        base.setAttribute("role", "presentation");
+        base.style.cssText =
+          "position:absolute;inset:0;z-index:-2;pointer-events:none";
+        root.append(base, layer);
+        scene = renderer(layer, base);
         layer.addEventListener("webglcontextlost", fallback);
         os.circuit_ready(true);
       }
-      layer.style.display = "block";
-      layer.style.filter = filter;
+      base.style.display = layer.style.display = "block";
+      base.style.filter = layer.style.filter = filter;
       const next = [
         state & 2,
         os.width(),
         os.height(),
         os.logical_width(),
+        os.logical_height(),
       ].join(",");
       if (next !== key) {
         scene.resize(os, state);
         scene.draw(0);
         key = next;
       }
-      fps = state >> 2;
+      if (fps !== state >> 2) {
+        due = elapsed = frames = cpu = 0;
+        fps = state >> 2;
+      }
       if (!fps) pause();
       else if (!frame && !document.hidden) frame = requestAnimationFrame(tick);
     } catch (error) {

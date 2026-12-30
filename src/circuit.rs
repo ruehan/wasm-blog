@@ -142,6 +142,11 @@ pub struct Circuit {
     s: [f32; 3],
     speed: [f32; 3],
     lane: [f32; 3],
+    previous_s: [f32; 3],
+    previous_lane: [f32; 3],
+    accumulator: f64,
+    decision: u8,
+    targets: [[f32; 2]; 3],
 }
 #[wasm_bindgen]
 impl Circuit {
@@ -151,6 +156,11 @@ impl Circuit {
             s: [294., 134., -31.],
             speed: [141., 117., 96.],
             lane: [0.; 3],
+            previous_s: [294., 134., -31.],
+            previous_lane: [0.; 3],
+            accumulator: 0.,
+            decision: 0,
+            targets: [[0.; 2]; 3],
         }
     }
     pub fn mesh(&self, kind: usize) -> Vec<f32> {
@@ -166,35 +176,49 @@ impl Circuit {
         }
         m.0
     }
-    pub fn tick(&mut self, elapsed: f32) -> Vec<f32> {
+    // Keep one simulation step for interpolation, even on high-refresh screens.
+    pub fn tick(&mut self, elapsed: f64) -> Vec<f32> {
+        const STEP: f64 = 1. / 60.;
+        self.accumulator += elapsed.clamp(0., 0.1);
         let t = &self.track;
-        let time = elapsed.clamp(0., 0.1);
-        let steps = (time * 90.).ceil().max(1.) as usize;
-        let dt = time / steps as f32;
-        for _ in 0..steps {
-            let prev = self.s;
-            for i in 0..3 {
-                let s = prev[i];
-                let curve = t.bend(s + 22.).abs().max(t.bend(s + 51.).abs() * 0.78);
-                let speed = [187., 157., 127.][i] * (1. - [0.36, 0.43, 0.48][i] * curve);
-                self.speed[i] += (speed - self.speed[i]).clamp(-170. * dt, 85. * dt);
-                let mut near: f32 = 0.;
-                for (j, other) in prev.iter().enumerate() {
-                    if i != j {
-                        let delta = (other - s + t.length() * 0.5).rem_euclid(t.length())
-                            - t.length() * 0.5;
-                        near = near.max(((170. - delta.abs()) / 90.).clamp(0., 1.));
+        while self.accumulator + 1e-10 >= STEP {
+            self.accumulator -= STEP;
+            if self.decision == 0 {
+                for i in 0..3 {
+                    let s = self.s[i];
+                    let curve = t.bend(s + 22.).abs().max(t.bend(s + 51.).abs() * 0.78);
+                    let speed = [187., 157., 127.][i] * (1. - [0.36, 0.43, 0.48][i] * curve);
+
+                    let mut near: f32 = 0.;
+                    for (j, other) in self.s.iter().enumerate() {
+                        if i != j {
+                            let delta = (other - s + t.length() * 0.5).rem_euclid(t.length())
+                                - t.length() * 0.5;
+                            near = near.max(((170. - delta.abs()) / 90.).clamp(0., 1.));
+                        }
                     }
+                    let target = (1. - near) * t.bend(s) * 10. + near * [23., 0., -23.][i];
+                    self.targets[i] = [speed, target];
                 }
-                let target = (1. - near) * t.bend(s) * 10. + near * [23., 0., -23.][i];
+            }
+            self.decision = (self.decision + 1) % 3;
+            self.previous_s = self.s;
+            self.previous_lane = self.lane;
+            let dt = STEP as f32;
+            for i in 0..3 {
+                let [speed, target] = self.targets[i];
+                self.speed[i] += (speed - self.speed[i]).clamp(-170. * dt, 85. * dt);
                 self.lane[i] += (target - self.lane[i]) * (dt * 4.2);
-                self.s[i] = (s + dt * self.speed[i]).rem_euclid(t.length());
+                self.s[i] = (self.s[i] + dt * self.speed[i]).rem_euclid(t.length());
             }
         }
+        let alpha = (self.accumulator / STEP) as f32;
         let mut poses = Vec::with_capacity(12);
         for i in 0..3 {
-            let s = self.s[i];
-            let l = self.lane[i];
+            // Interpolate along the track, including across the finish line.
+            let delta = (self.s[i] - self.previous_s[i]).rem_euclid(t.length());
+            let s = self.previous_s[i] + delta * alpha;
+            let l = self.previous_lane[i] + (self.lane[i] - self.previous_lane[i]) * alpha;
             let [x, y] = t.offset(s, l);
             let [a, b] = unit(t.offset(s - 9., l), t.offset(s + 9., l));
             poses.extend([x, y, a, b]);
@@ -753,16 +777,48 @@ impl Desktop {
         {
             return 0;
         }
-        let mut fps = 30;
-        if (0..N).any(|i| self.wm.visible(i)) {
-            fps = 15;
-        }
-        if !self.wm.motion
+        let fps = if !self.wm.motion
             || self.wm.visible(GARAGE)
             || (0..N).any(|i| self.wm.visible(i) && self.wm.windows[i].max)
+            || (self.menu == 0
+                && self.wm.front == READER
+                && self.wm.visible(READER)
+                && self.reading.focus
+                && !self.notes.index)
+            || (self.menu == 0
+                && self.wm.front == GALLERY
+                && self.wm.visible(GALLERY)
+                && self.gallery.view.full
+                && self.gallery.draft.is_none()
+                && self.gallery.photo.is_some())
         {
-            fps = 0;
-        }
+            0
+        } else {
+            // Sample the projected road instead of counting windows. Overlaps
+            // cover a sample only once and the dock margin is excluded.
+            let [scale, cx, cy, portrait] = layout(self.wm.w, self.wm.h);
+            let board = (self.menu == 5).then(|| self.dashboard_area());
+            let covered = COURSE
+                .iter()
+                .filter(|&&[x, y]| {
+                    let (x, y) = if portrait > 0. {
+                        (375. - y, x - 600.)
+                    } else {
+                        (x - 600., y - 375.)
+                    };
+                    let (x, y) = (cx + scale * x, cy + scale * y * 0.76);
+                    board.is_some_and(|b| b.has(x, y))
+                        || (0..N).any(|i| self.wm.visible(i) && self.wm.windows[i].pos.has(x, y))
+                })
+                .count();
+            if covered == 0 {
+                120
+            } else if covered * 2 >= COURSE.len() {
+                30
+            } else {
+                60
+            }
+        };
         1 | ((self.dark as u32) << 1) | (fps << 2)
     }
     pub fn circuit_ready(&mut self, ready: bool) {
@@ -776,6 +832,38 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exposure_limits_wallpaper_rate() {
+        let mut os = Desktop::new("/", &[], false);
+        os.resize(1440., 900., 1.);
+        os.boot = false;
+        os.menu = 0;
+        assert_eq!(os.circuit_state() >> 2, 120);
+        os.launch(PROFILE);
+        os.wm.windows[PROFILE].pos = r(0., 0., 400., 900.);
+        assert_eq!(os.circuit_state() >> 2, 60);
+        os.wm.windows[PROFILE].pos = r(0., 0., 1440., 900.);
+        assert_eq!(os.circuit_state() >> 2, 30);
+        os.wm.windows[PROFILE].max = true;
+        assert_eq!(os.circuit_state() >> 2, 0);
+    }
+    #[test]
+    fn fixed_step_is_independent_of_render_cadence() {
+        let simulate = |hz: usize| {
+            let mut race = Circuit::create();
+            for _ in 0..hz * 30 {
+                race.tick(1. / hz as f64);
+            }
+            race.tick(0.)
+        };
+        let base = simulate(60);
+        for hz in [20, 30, 90, 120, 144] {
+            assert_eq!(base, simulate(hz));
+        }
+        let mut race = Circuit::create();
+        let p = race.tick(1. / 60.);
+        assert_ne!(p, race.tick(1. / 120.));
+    }
     #[test]
     fn racing_lines_wrap_and_overtake() {
         let mut race = Circuit::create();

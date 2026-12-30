@@ -95,6 +95,14 @@ pub enum Action {
     ExitTop,
 }
 #[derive(Default)]
+struct CircuitSample {
+    fps: f64,
+    simulation: f64,
+    gpu: f64,
+    calls: u32,
+    triangles: u32,
+}
+#[derive(Default)]
 pub(super) struct Diagnostics {
     pub dpr: f32,
     pub editing: bool,
@@ -108,6 +116,7 @@ pub(super) struct Diagnostics {
     frames: u32,
     total: f64,
     peak: f64,
+    circuit: CircuitSample,
 }
 impl Diagnostics {
     pub fn reboot(&mut self) {
@@ -146,6 +155,22 @@ impl Diagnostics {
 }
 #[wasm_bindgen]
 impl Desktop {
+    pub fn circuit_sample(
+        &mut self,
+        fps: f64,
+        simulation: f64,
+        gpu: f64,
+        calls: u32,
+        triangles: u32,
+    ) {
+        self.diagnostics.circuit = CircuitSample {
+            fps,
+            simulation,
+            gpu,
+            calls,
+            triangles,
+        };
+    }
     pub fn webgpu_api(&mut self, available: bool) {
         self.diagnostics.webgpu = available;
     }
@@ -185,6 +210,61 @@ impl Desktop {
             monitor::memory_kib(),
             bytes / 1024
         )
+    }
+    fn performance_properties(&self) -> [(&'static str, String); 10] {
+        let c = &self.diagnostics.circuit;
+        let state = if self.live_circuit {
+            self.circuit_state()
+        } else {
+            0
+        };
+        let cap = state >> 2;
+        let running = cap > 0 && c.fps > 0.;
+        let live = |s: String| if running { s } else { "—".into() };
+        [
+            ("UI 렌더러", self.renderer().into()),
+            (
+                "UI 갱신",
+                if self.monitor.fps == 0 {
+                    "대기 · 0 FPS".into()
+                } else {
+                    format!("{} FPS", self.monitor.fps)
+                },
+            ),
+            (
+                "서킷",
+                if cap == 0 {
+                    "정지".into()
+                } else if !running {
+                    "측정 대기".into()
+                } else {
+                    format!("{:.1} FPS", c.fps)
+                },
+            ),
+            ("주행 상한", format!("{cap} FPS")),
+            ("평균 간격", live(format!("{:.2} ms", 1000. / c.fps))),
+            ("주행 계산", live(format!("{:.3} ms", c.simulation))),
+            (
+                "차량 GPU",
+                live(if c.gpu == -2. {
+                    "측정 미지원".into()
+                } else if c.gpu < 0. {
+                    "측정 중".into()
+                } else {
+                    format!("{:.3} ms", c.gpu)
+                }),
+            ),
+            (
+                "트랙 캐시",
+                if state != 0 {
+                    "색상 · 깊이".into()
+                } else {
+                    "—".into()
+                },
+            ),
+            ("그리기 호출", live(format!("{} 회 / 프레임", c.calls))),
+            ("삼각형", live(format!("{} 개 / 프레임", c.triangles))),
+        ]
     }
     fn properties(&self) -> [(&'static str, String); 10] {
         [
@@ -234,12 +314,15 @@ impl Desktop {
     }
     pub(super) fn diagnostic_summary(&self) -> String {
         match self.diagnostics.tab {
-            1 => self
-                .properties()
-                .into_iter()
-                .map(|(k, v)| format!("{k}  {v}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
+            1 | 3 => (if self.diagnostics.tab == 3 {
+                self.performance_properties()
+            } else {
+                self.properties()
+            })
+            .into_iter()
+            .map(|(k, v)| format!("{k}  {v}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
             2 => format!(
                 "개발자 콘솔 · {}\n{}",
                 self.diagnostics.query,
@@ -304,11 +387,15 @@ impl Desktop {
         self.monitor_control(b, Op::Diagnostic(a), name, active, t)
     }
     pub(super) fn diagnostic_tabs(&mut self, a: Rect, t: Theme) -> bool {
-        let w = (a.w.min(340.) - 12.) / 3.;
+        let w = (a.w.min(416.) - 18.) / 4.;
         let tab = self.diagnostics.tab;
-        for (i, name) in ["프로세스", "시스템 정보", "개발자 콘솔"]
-            .into_iter()
-            .enumerate()
+        for (i, name) in (if a.w < 370. {
+            ["프로세스", "시스템", "콘솔", "성능"]
+        } else {
+            ["프로세스", "시스템 정보", "개발자 콘솔", "성능"]
+        })
+        .into_iter()
+        .enumerate()
         {
             self.diag_button(
                 r(a.x + i as f32 * (w + 6.), a.y, w, 34.),
@@ -318,7 +405,7 @@ impl Desktop {
                 t,
             );
         }
-        if a.w >= 540. {
+        if a.w >= 620. {
             let b = r(a.right() - 186., a.y, 186., 34.);
             self.canvas.alpha(b, 12., t.bg, 145);
             self.canvas.circle(b.x + 14., b.y + 17., 4., t.accent);
@@ -337,7 +424,7 @@ impl Desktop {
         }
         let b = r(a.x, a.y + 46., a.w, a.h - 46.);
         match tab {
-            1 => self.system_view(b, t),
+            1 | 3 => self.system_view(b, t),
             2 => self.log_view(b, t),
             _ => return false,
         }
@@ -374,14 +461,22 @@ impl Desktop {
             icons::ribbon(&mut self.canvas, b.x + 34., b.y + 34., 33., t.accent);
             self.canvas.title_line(
                 r(b.x + 65., b.y, b.w - 75., 68.),
-                "Galpi OS",
+                if self.diagnostics.tab == 3 {
+                    "렌더링 성능"
+                } else {
+                    "Galpi OS"
+                },
                 23.,
                 t.ink,
                 true,
             );
         }
         let rows = (((a.h - banner) / 48.) as usize).max(1);
-        let props = self.properties();
+        let props = if self.diagnostics.tab == 3 {
+            self.performance_properties()
+        } else {
+            self.properties()
+        };
         let rows = if rows * cols < props.len() {
             (((a.h - banner - 40.) / 48.) as usize).max(1)
         } else {
