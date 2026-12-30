@@ -6,6 +6,7 @@ use notifications::Action::Open;
 #[derive(Default)]
 pub(super) struct Screen {
     pub active: bool,
+    pub startup: bool,
     drag: Option<(f32, f32)>,
     pull: f32,
     leaving: bool,
@@ -22,7 +23,26 @@ pub(super) fn padlock(c: &mut Canvas, x: f32, y: f32, color: u32) {
     c.panel(r(x - 7., y - 3.5, 14., 11.), 3., color);
 }
 
+#[wasm_bindgen]
 impl Desktop {
+    pub fn startup_shade(&self) -> f32 {
+        if self.lock.startup {
+            1. - self.lock.progress.powi(2)
+        } else {
+            0.
+        }
+    }
+}
+
+impl Desktop {
+    pub(super) fn home_cover(&mut self, restored: bool) {
+        if !restored {
+            self.first_home();
+        }
+        self.lock_screen();
+        self.lock.startup = true;
+    }
+
     pub(super) fn lock_screen(&mut self) {
         self.toast = Default::default();
         self.lock = Screen {
@@ -66,6 +86,11 @@ impl Desktop {
         if self.lock.leaving {
             return;
         }
+        let op = if self.lock.startup && op.is_none() && phase != 1 {
+            Some(Op::Unlock)
+        } else {
+            op
+        };
         if self.hover != op {
             self.hover = op;
             self.invalidate();
@@ -129,10 +154,75 @@ impl Desktop {
         true
     }
 
+    fn draw_home_cover(&mut self, all: Rect) {
+        let (w, h) = (all.w, all.h);
+        let cx = w * 0.5;
+        let t = self.lock.progress;
+        let dy = self.lock.pull + h * t * t;
+        let size = (h * 0.132).min(w * 0.245).min(128.);
+        let y = h * 0.182 - dy;
+        let bottom = h - (h * 0.106).clamp(48., 115.) - dy;
+        let hot = self.hot(Op::Unlock);
+        let shade = if self.live_circuit && self.circuit_state() != 0 {
+            94.
+        } else {
+            157.
+        };
+        let c = &mut self.canvas;
+        c.alpha(all, 0., 0x061931, (shade * (1. - t * t)) as u8);
+        padlock(c, cx, y - size * 0.59 - 16., 0xcdeef6);
+        c.center(
+            r(0., y - size * 0.55, w, size * 1.1),
+            &self.time,
+            size,
+            WHITE,
+            true,
+        );
+        c.center(
+            r(0., y + size * 0.52, w, 30.),
+            &self.date,
+            17.,
+            WHITE,
+            false,
+        );
+        let button = r(cx - 22., bottom - 28., 44., 44.);
+        c.alpha(button, 22., WHITE, if hot { 85 } else { 38 });
+        c.reflection(button, 22., true);
+        c.line(
+            &[
+                (cx - 7., bottom - 3.),
+                (cx, bottom - 10.),
+                (cx + 7., bottom - 3.),
+            ],
+            2.1,
+            WHITE,
+        );
+        c.center(
+            r(0., bottom + 21., w, 26.),
+            if w < 600. {
+                "탭하거나 위로 쓸어 올려 시작"
+            } else {
+                "클릭하거나 Enter를 눌러 시작"
+            },
+            14.,
+            WHITE,
+            true,
+        );
+        self.add(
+            None,
+            r(cx - 115., bottom - 30., 230., 78.),
+            Op::Unlock,
+            "잠금 해제",
+        );
+    }
     pub(super) fn draw_lock(&mut self) {
         let (w, h) = (self.wm.w, self.wm.h);
         let all = r(0., 0., w, h);
         self.gpu_layer(N + 3, all);
+        if self.lock.startup {
+            self.draw_home_cover(all);
+            return;
+        }
         let p = self.lock.progress.powi(3);
         let dy = self.lock.pull + p * h;
         let cx = w * 0.5;
@@ -236,6 +326,41 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_cover_does_not_launch_the_item_under_the_pointer() {
+        for reduced in [true, false] {
+            let mut os = Desktop::new("/", &[], reduced);
+            os.resize(1280., 800., 1.);
+            os.clock(2026, 12, 30, 9, 41, 3);
+            os.home_cover(false);
+            os.circuit_ready(true);
+            os.frame(1.);
+            assert_eq!(os.count(), 1);
+            assert_eq!(os.label(0), "잠금 해제");
+            assert_eq!(os.circuit_state() >> 2, if reduced { 0 } else { 30 });
+            os.touch(0, 70., 350.);
+            os.touch(2, 70., 350.);
+            for n in 1..24 {
+                os.frame(16. * n as f64);
+            }
+            assert!(!os.lock.active);
+            assert_eq!(os.startup_shade(), 0.);
+            assert_eq!(os.address(), "/");
+            assert!(os.count() > 1);
+        }
+    }
+    #[test]
+    fn restored_home_unlocks_to_the_existing_window() {
+        let mut os = Desktop::new("/profile/", &[], true);
+        os.resize(900., 700., 1.);
+        os.home_cover(true);
+        os.frame(1.);
+        os.key("Enter", false);
+        os.frame(20.);
+        assert_eq!(os.address(), "/profile/");
+        assert!(!os.lock.active);
+    }
 
     #[test]
     fn cover_blocks_background_commands_and_preserves_app() {

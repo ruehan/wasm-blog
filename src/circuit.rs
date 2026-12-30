@@ -891,9 +891,15 @@ impl Desktop {
     }
     // Wire format for the browser adapter: visible, night, then frame cap.
     pub fn circuit_state(&self) -> u32 {
-        if self.wallpaper != 0 || self.explorer.custom_wallpaper() || self.boot || self.lock.active
+        if self.wallpaper != 0
+            || self.explorer.custom_wallpaper()
+            || self.boot
+            || (self.lock.active && !self.lock.startup)
         {
             return 0;
+        }
+        if self.lock.startup {
+            return 1 | ((self.dark as u32) << 1) | if self.wm.motion { 30 << 2 } else { 0 };
         }
         let fps = if !self.wm.motion
             || self.wm.visible(GARAGE)

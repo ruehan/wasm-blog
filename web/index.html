@@ -16,7 +16,7 @@
       box-sizing: border-box;
     }
     body {
-      background: #408fba;
+      background: #09182c;
       margin: 0;
       overflow: hidden;
     }
@@ -27,16 +27,46 @@
       touch-action: none;
       user-select: none;
     }
+    main::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: var(--cover, 0);
+      background: linear-gradient(#07172cbb, #07172c66 26%, transparent 52%, #07172c33 74%, #07172cdd);
+    }
     #boot {
       position: fixed;
       inset: 0;
+      z-index: 10;
       display: grid;
       place-content: center;
       justify-items: center;
-      gap: 14px;
-      color: white;
-      font: 600 19px system-ui, sans-serif;
+      color: #eefaff;
+      background: radial-gradient(ellipse at 50% 45%, #164059, #0b2038 48%, #071326);
+      font: 550 19px system-ui, sans-serif;
+      letter-spacing: -.035em;
       pointer-events: none;
+    }
+    #boot svg {
+      width: min(72vw, 46vh, 330px);
+      overflow: visible;
+    }
+    #boot .trail {
+      stroke-dasharray: 12 88;
+      animation: lap 2.5s linear infinite;
+      filter: drop-shadow(0 0 12px #40ddff);
+    }
+    #boot .spark { stroke-dasharray: 1 99; }
+    #boot .mark {
+      transform-origin: center;
+      animation: arrive .46s ease-out;
+    }
+    @keyframes lap { to { stroke-dashoffset: -100; } }
+    @keyframes arrive { from { opacity: .35; transform: scale(.78); } }
+    @media (prefers-reduced-motion: reduce) {
+      #boot .trail, #boot .mark { animation: none; }
     }
     canvas {
       display: block;
@@ -59,10 +89,20 @@
   </style>
   <!--article-->
   <div id="boot" role="status">
-    <svg width="62" height="62" viewBox="0 0 128 128" aria-hidden="true">
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#39c6bd"/><stop offset="1" stop-color="#2159ae"/></linearGradient>
-      <rect width="128" height="128" rx="30" fill="url(#sky)"/>
-      <path fill="white" d="M39 29h50v70L64 83 39 99z"/>
+    <svg viewBox="0 0 1240 790" aria-hidden="true">
+      <defs>
+        <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5aebea"/><stop offset="1" stop-color="#2867cb"/></linearGradient>
+        <path id="lap" pathLength="100" d="M383 637 C207 676 124 601 161 453 L183 365 Q215 222 385 276 L530 282 Q637 299 672 227 L714 151 Q766 24 907 136 L1068 299 Q1194 444 985 490 L855 537 C745 570 773 535 695 574 C605 634 640 703 446 650 Z"/>
+      </defs>
+      <g fill="none" stroke-linecap="round">
+        <use href="#lap" stroke="#98deed" stroke-opacity=".18" stroke-width="6"/>
+        <use href="#lap" class="trail" stroke="#4cdbea" stroke-width="7"/>
+        <use href="#lap" class="trail spark" stroke="#fff" stroke-width="12" style="animation-delay: -.275s"/>
+      </g>
+      <g class="mark">
+        <path fill="url(#sky)" d="M545 332h150v184l-75-44-75 44z"/>
+        <path fill="#cdfbff" d="M545 332h150v22H545z"/>
+      </g>
     </svg>
     Galpi OS
   </div>

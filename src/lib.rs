@@ -267,13 +267,15 @@ impl Desktop {
         desktop.init_links();
         desktop.init_inbox();
         let restored = desktop.restore_session(&storage::read(session::KEY), reduced);
+        if path == "/" && cfg!(target_arch = "wasm32") {
+            desktop.home_cover(restored);
+            return desktop;
+        }
         if restored && (path == "/" || (desktop.address() == path && desktop.menu == 0)) {
             return desktop;
         }
         if path != "/" {
             desktop.menu = 0;
-        } else if cfg!(target_arch = "wasm32") {
-            desktop.first_home();
         }
         if let Some(op) = desktop.share.find(path) {
             desktop.open_content(op);
@@ -370,6 +372,7 @@ impl Desktop {
     }
     pub fn dashboard_tick(&mut self) -> bool {
         if self.welcome
+            && !self.lock.active
             && self.pressed.is_none()
             && self.focus.is_none()
             && !matches!(self.hover, Some(Op::Welcome(_)))
@@ -991,7 +994,7 @@ impl Desktop {
             self.invalidate();
             return true;
         }
-        if self.welcome && key == "Escape" {
+        if self.welcome && !self.lock.active && key == "Escape" {
             self.dismiss_welcome();
             return true;
         }
@@ -1684,7 +1687,7 @@ impl Desktop {
         self.dispatch(READER, abi::OPEN, i as i32);
     }
     fn run(&mut self, b: Hit) {
-        if self.welcome && b.op != Op::Body {
+        if self.welcome && !self.lock.active && b.op != Op::Body {
             self.dismiss_welcome();
         }
         self.clear_preview();

@@ -154,10 +154,12 @@ function renderer(canvas, base, os, wake) {
       gl.uniform2f(viewport, os.logical_width(), os.logical_height());
       gl.uniform4fv(layout, os.circuit_layout());
       gl.uniform1f(dusk, state & 2 ? 1 : 0);
-      base.style.background =
+      const sky =
         state & 2
           ? "radial-gradient(#2c4857,#0e1827)"
           : "radial-gradient(#dbe8e9,#fafaf6 78%)";
+
+      base.style.background = `radial-gradient(ellipse at 48% 47%, rgb(37 119 142 / var(--cover, 0)), rgb(9 33 57 / var(--cover, 0)) 76%), ${sky}`;
 
       // Cache antialiased colour in the compositor and depth on the GPU.
       // The cars still pass behind bridges, without a full-frame blit.
@@ -258,6 +260,7 @@ export function wallpaper(root, os, wake) {
     failed = true;
     scene?.free();
     scene = null;
+    root.style.removeProperty("--cover");
     layer?.remove();
     base?.remove();
     os.circuit_ready(false);
@@ -304,6 +307,7 @@ export function wallpaper(root, os, wake) {
     if (failed) return;
     if (!state) {
       if (layer) base.style.display = layer.style.display = "none";
+      root.style.removeProperty("--cover");
       fps = 0;
       key = "";
       pause();
@@ -324,6 +328,11 @@ export function wallpaper(root, os, wake) {
         scene = renderer(layer, base, os, wake);
         layer.addEventListener("webglcontextlost", fallback);
         os.circuit_ready(true);
+      }
+      const shade = os.startup_shade();
+      if (shade || root.style.getPropertyValue("--cover")) {
+        if (shade) root.style.setProperty("--cover", shade);
+        else root.style.removeProperty("--cover");
       }
       base.style.display = layer.style.display = "block";
       base.style.filter = layer.style.filter = filter;

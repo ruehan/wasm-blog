@@ -3,8 +3,11 @@ import { wallpaper } from "/circuit.js";
 import init, { Desktop } from "/galpi.js";
 let boot = document.getElementById("boot");
 function finishBoot() {
-  boot.remove();
+  const cover = boot;
   boot = null;
+  if (reduced.matches || !cover.animate) return cover.remove();
+  cover.animate([{opacity:1}, {opacity:0}], {duration:240, easing:"ease-out"})
+    .finished.finally(() => cover.remove());
 }
 const [{ memory }, volume] = await Promise.all([
   init(),
