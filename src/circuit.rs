@@ -741,6 +741,109 @@ fn layout(width: f32, height: f32) -> [f32; 4] {
         portrait as u8 as f32,
     ]
 }
+#[derive(Default)]
+pub(super) struct Camera {
+    cars: Option<[[f32; 2]; 3]>,
+    radius: f32,
+    pub(super) press: Option<(P, Option<usize>)>,
+    target: Option<usize>,
+    focus: P,
+    progress: f32,
+    returning: bool,
+}
+
+impl Camera {
+    fn pick(&self, p: P) -> Option<usize> {
+        self.cars?
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (i, dist(c, p)))
+            .filter(|(_, d)| *d <= self.radius)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+    pub(super) fn active(&self) -> bool {
+        self.target.is_some()
+    }
+    pub(super) fn exit(&mut self) {
+        self.press = None;
+        self.returning = self.active();
+    }
+    fn project(&mut self, mut view: [f32; 4], poses: &[f32], dt: f32) -> [f32; 4] {
+        let points: [P; 3] = std::array::from_fn(|i| {
+            let x = poses[4 * i] - 600.;
+            let y = poses[4 * i + 1] - 375.;
+            if view[3] > 0. {
+                [-y, x * 0.76]
+            } else {
+                [x, y * 0.76]
+            }
+        });
+        if let Some(id) = self.target {
+            let dt = dt.clamp(0., 0.1);
+            let goal = points[id];
+            if self.progress == 0. {
+                self.focus = goal;
+            }
+            // Damp the camera independently of the display refresh rate.
+            self.focus = mix(self.focus, goal, 1. - (-dt * 15.).exp());
+            self.progress = (self.progress
+                + if self.returning {
+                    -dt / 0.42
+                } else {
+                    dt / 0.65
+                })
+            .clamp(0., 1.);
+            let t = self.progress * self.progress * (3. - 2. * self.progress);
+            // Interpolate screen position and zoom together so cars at the
+            // outer edge never leave the viewport during the transition.
+            let close = view[0] * if view[3] > 0. { 4.2 } else { 3.35 };
+            view[0] += (close - view[0]) * t;
+            view[1] -= self.focus[0] * close * t;
+            view[2] -= (self.focus[1] - 4.) * close * t;
+            if self.returning && self.progress == 0. {
+                self.target = None;
+                self.returning = false;
+            }
+        }
+        self.cars =
+            Some(points.map(|[x, y]| [view[1] + x * view[0], view[2] + (y - 4.) * view[0]]));
+        self.radius = (view[0] * 26.).max(23.);
+        view
+    }
+}
+
+impl Desktop {
+    pub(super) fn camera_available(&self) -> bool {
+        self.live_circuit
+            && self.menu == 0
+            && self.circuit_state() != 0
+            && !(0..N).any(|i| self.wm.visible(i))
+    }
+    pub(super) fn camera_cursor(&self, x: f32, y: f32) -> bool {
+        self.camera.pick([x, y]).is_some() && self.camera_available()
+    }
+    pub(super) fn camera_down(&mut self, x: f32, y: f32) {
+        // A car may have moved away by pointer-up.
+        self.camera.press = self
+            .camera_available()
+            .then(|| ([x, y], self.camera.pick([x, y])));
+    }
+    pub(super) fn camera_up(&mut self, x: f32, y: f32) {
+        if let Some((start, car)) = self.camera.press.take()
+            && dist(start, [x, y]) <= 10.
+            && self.camera_available()
+        {
+            if car.is_none() || car == self.camera.target {
+                self.camera.exit();
+            } else {
+                self.camera.target = car;
+                self.camera.returning = false;
+            }
+        }
+    }
+}
+
 impl Desktop {
     pub(super) fn circuit_targets(&mut self) {
         let [scale, cx, cy, portrait] = layout(self.wm.w, self.wm.h);
@@ -768,6 +871,21 @@ impl Desktop {
 }
 #[wasm_bindgen]
 impl Desktop {
+    pub fn circuit_camera(&mut self, poses: &[f32], dt: f32) -> Vec<f32> {
+        if poses.len() != 12 {
+            return Vec::new();
+        }
+        let active = self.camera.active();
+        let view = self.camera.project(layout(self.wm.w, self.wm.h), poses, dt);
+        if self.camera.active() {
+            view.to_vec()
+        } else {
+            if active {
+                self.invalidate();
+            }
+            Vec::new()
+        }
+    }
     pub fn circuit_layout(&self) -> Vec<f32> {
         layout(self.wm.w, self.wm.h).to_vec()
     }
@@ -811,7 +929,9 @@ impl Desktop {
                         || (0..N).any(|i| self.wm.visible(i) && self.wm.windows[i].pos.has(x, y))
                 })
                 .count();
-            if covered == 0 {
+            if self.camera.active() {
+                60
+            } else if covered == 0 {
                 120
             } else if covered * 2 >= COURSE.len() {
                 30
@@ -832,6 +952,42 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn follow_camera_uses_press_pose_and_restores_overview() {
+        let mut os = Desktop::new("/", &[], false);
+        os.resize(1440., 900., 1.);
+        os.boot = false;
+        os.menu = 0;
+        os.live_circuit = true;
+        let mut race = Circuit::create();
+        for (w, h) in [(1440., 900.), (390., 844.)] {
+            os.resize(w, h, 1.);
+            for id in 0..3 {
+                let poses = race.tick(0.);
+                assert!(os.circuit_camera(&poses, 0.).is_empty());
+                let [x, y] = os.camera.cars.unwrap()[id];
+                os.touch(0, x, y);
+                os.circuit_camera(&race.tick(0.1), 0.1);
+                os.touch(2, x, y);
+                assert_eq!(os.camera.target, Some(id));
+                for _ in 0..60 {
+                    os.circuit_camera(&race.tick(1. / 60.), 1. / 60.);
+                }
+                let view = os.circuit_layout();
+                assert!(dist(os.camera.cars.unwrap()[id], [view[1], view[2]]) < 60.);
+                if id == 0 {
+                    os.key("Escape", false);
+                } else {
+                    os.pointer(0, 5., 5.);
+                    os.pointer(2, 5., 5.);
+                }
+                for _ in 0..30 {
+                    os.circuit_camera(&race.tick(1. / 60.), 1. / 60.);
+                }
+                assert!(!os.camera.active());
+            }
+        }
+    }
     #[test]
     fn exposure_limits_wallpaper_rate() {
         let mut os = Desktop::new("/", &[], false);

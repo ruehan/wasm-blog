@@ -148,6 +148,7 @@ pub struct Desktop {
     reveal: [f32; N],
     wallpaper: usize,
     live_circuit: bool,
+    camera: circuit::Camera,
     dark: bool,
     time: String,
     boot: bool,
@@ -249,6 +250,7 @@ impl Desktop {
             reveal: [0.; N],
             wallpaper: 0,
             live_circuit: false,
+            camera: Default::default(),
             dark: false,
             time: String::new(),
             boot: true,
@@ -673,6 +675,7 @@ impl Desktop {
             Some(Op::Size(5 | 10)) => "nwse-resize",
             Some(Op::Size(_)) => "nesw-resize",
             Some(Op::Move) if !self.wm.mobile && (!self.wm.tiled || self.wm.split()) => "grab",
+            None if self.camera_cursor(x, y) => "pointer",
             Some(Op::None | Op::Body | Op::Move) | None => "default",
             _ => "pointer",
         };
@@ -753,6 +756,10 @@ impl Desktop {
         let old_pointer = self.motion.pointer.replace((x, y));
         if phase == 0 {
             self.motion.origin = hit;
+            self.camera.press = None;
+            if hit.is_none() {
+                self.camera_down(x, y);
+            }
         } else if phase == 1
             && let Some(origin) = self.motion.origin
             && self.pressed.is_some()
@@ -918,6 +925,7 @@ impl Desktop {
                             self.music_cursor(b.area, x, y);
                         }
                     } else {
+                        self.camera_up(x, y);
                         self.menu = 0;
                     }
                 }
@@ -926,6 +934,7 @@ impl Desktop {
                 self.invalidate();
             }
             3 => {
+                self.camera.press = None;
                 self.icon_drag = None;
                 self.motion.drag = None;
                 self.wm.end(true);
@@ -977,6 +986,11 @@ impl Desktop {
     }
     pub fn key(&mut self, key: &str, alt: bool) -> bool {
         self.clear_hint();
+        if key == "Escape" && self.camera.active() {
+            self.camera.exit();
+            self.invalidate();
+            return true;
+        }
         if self.welcome && key == "Escape" {
             self.dismiss_welcome();
             return true;

@@ -52,7 +52,7 @@ void main(){
   outputColor=vec4(c,tint.a);
 }`;
 
-function renderer(canvas, base) {
+function renderer(canvas, base, os, wake) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: true,
@@ -128,13 +128,22 @@ function renderer(canvas, base) {
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   let query,
     gpu = -1;
+  let following = false;
   const triangles = parts.slice(1).reduce((n, p) => n + p.count / 3, 0);
   return {
     get gpu() {
       return timer ? gpu : -2;
     },
-    triangles,
-    resize(os, state) {
+    get triangles() {
+      return triangles + (following ? parts[0].count / 3 : 0);
+    },
+    get tracking() {
+      return following;
+    },
+    get calls() {
+      return following ? 4 : 3;
+    },
+    resize(state) {
       const ratio = Math.min(
         1,
         Math.sqrt(3600000 / (os.width() * os.height())),
@@ -176,12 +185,26 @@ function renderer(canvas, base) {
       scenery();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_2D, depth);
-      gl.uniform1i(moving, 1);
+      gl.uniform1i(moving, following ? 0 : 1);
+      if (following) canvas.style.background = base.style.background;
     },
     draw(dt, sample = false) {
       const start = performance.now();
       const poses = race.tick(dt);
+      const view = os.circuit_camera(poses, dt);
       const simulation = performance.now() - start;
+      const tracking = view.length > 0;
+      if (tracking !== following) {
+        following = tracking;
+        base.style.visibility = tracking ? "hidden" : "visible";
+        canvas.style.background = tracking ? base.style.background : "";
+        gl.uniform1i(moving, tracking ? 0 : 1);
+        if (!tracking) {
+          gl.uniform4fv(layout, os.circuit_layout());
+          wake();
+        }
+      }
+      if (tracking) gl.uniform4fv(layout, view);
       if (query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
         gpu = gl.getParameter(timer.GPU_DISJOINT_EXT)
           ? -1
@@ -194,7 +217,10 @@ function renderer(canvas, base) {
         query = gl.createQuery();
         gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
       }
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (tracking) {
+        gl.uniform4f(pose, 0, 0, 1, 0);
+        scenery();
+      } else gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       for (let i = 1; i < parts.length; i++) {
         gl.uniform4fv(pose, poses, (i - 1) * 4, 4);
         gl.bindVertexArray(parts[i].vao);
@@ -257,7 +283,7 @@ export function wallpaper(root, os, wake) {
             (frames * 1000) / elapsed,
             cpu / frames,
             scene.gpu,
-            3,
+            scene.calls,
             scene.triangles,
           );
           elapsed = frames = cpu = 0;
@@ -295,7 +321,7 @@ export function wallpaper(root, os, wake) {
         base.style.cssText =
           "position:absolute;inset:0;z-index:-2;pointer-events:none";
         root.append(base, layer);
-        scene = renderer(layer, base);
+        scene = renderer(layer, base, os, wake);
         layer.addEventListener("webglcontextlost", fallback);
         os.circuit_ready(true);
       }
@@ -309,10 +335,10 @@ export function wallpaper(root, os, wake) {
         os.logical_height(),
       ].join(",");
       if (next !== key) {
-        scene.resize(os, state);
+        scene.resize(state);
         scene.draw(0);
         key = next;
-      }
+      } else if (!(state >> 2) && scene.tracking) scene.draw(0);
       if (fps !== state >> 2) {
         due = elapsed = frames = cpu = 0;
         fps = state >> 2;

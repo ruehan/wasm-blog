@@ -91,6 +91,9 @@ impl Desktop {
             c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
             return;
         }
+        if self.camera.active() && !self.camera_available() {
+            self.camera = Default::default();
+        }
         let circuit = self.live_circuit && self.circuit_state() != 0;
         if circuit {
             if self.canvas.gpu.is_none() {
@@ -147,7 +150,7 @@ impl Desktop {
             self.refresh_controls();
             return;
         }
-        if circuit && self.menu == 0 {
+        if circuit && self.menu == 0 && !self.camera.active() {
             self.circuit_targets();
         }
         self.desk_widgets(t);
