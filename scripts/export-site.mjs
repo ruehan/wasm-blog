@@ -50,6 +50,7 @@ export function exportSite(output, origin, content, live = false) {
   for (const path of [
     "/host.js",
     "/scene.js",
+    "/circuit.js",
     "/galpi.js",
     "/galpi_bg.wasm",
     "/galpi.svg",

@@ -1,4 +1,4 @@
-//! A first-visit notification above the live dashboard, never a separate menu.
+//! A first-visit notification above the desktop, never a separate menu.
 use super::*;
 use design::Theme;
 
@@ -11,10 +11,11 @@ const APPS_TO_TRY: [(usize, &str); 3] = [
 
 impl Desktop {
     pub(super) fn first_home(&mut self) {
+        self.menu = 0;
+        self.motion.panel = 0.;
         if storage::read(KEY).is_empty() && storage::write(KEY, "seen") {
             self.welcome = true;
             self.boot = false;
-            self.motion.panel = 1.;
         }
     }
 
@@ -147,17 +148,17 @@ mod tests {
     }
 
     #[test]
-    fn dismiss_keeps_dashboard_and_session() {
+    fn dismiss_keeps_desktop_and_session() {
         let mut os = fresh();
         os.save_session();
         assert!(!os.saved_session.is_empty());
         os.key("Escape", false);
         assert!(!os.welcome);
-        assert_eq!(os.menu, 5);
+        assert_eq!(os.menu, 0);
         let mut os = fresh();
         tap(&mut os, Op::Welcome(None));
         assert!(!os.welcome);
-        assert_eq!(os.menu, 5);
+        assert_eq!(os.menu, 0);
     }
 
     #[test]
@@ -169,7 +170,7 @@ mod tests {
         os.hover = None;
         assert!(os.dashboard_tick());
         assert!(!os.welcome);
-        assert_eq!(os.menu, 5);
+        assert_eq!(os.menu, 0);
     }
 
     #[test]

@@ -377,6 +377,7 @@ impl Canvas {
                 }
                 let off = ((y * w + x) * 4) as usize;
                 let alpha = color.a() as u32;
+                dest[off + 3] = (alpha + dest[off + 3] as u32 * (255 - alpha) / 255) as u8;
                 for k in 0..3 {
                     let bg = dest[off + k] as u32;
                     dest[off + k] = ((col[k] as u32 * alpha + bg * (255 - alpha)) / 255) as u8;
@@ -634,6 +635,7 @@ impl Canvas {
         let source = self.backdrop.as_ref().unwrap_or(&self.buf);
         let width = source.width();
         let height = source.height();
+        let tint = rgb(color);
         for (i, pixel) in tiles
             .data_mut()
             .as_chunks_mut::<4>()
@@ -647,8 +649,11 @@ impl Canvas {
                 let v = (i as u32 / w) as f32 + ((j / 4) as f32 + 0.5) / 4.;
                 let x = (((a.x + a.w * u / w as f32) * self.scale) as u32).min(width - 1);
                 let y = (((a.y + a.h * v / h as f32) * self.scale) as u32).min(height - 1);
+                // A live wallpaper is composited under this surface by the browser.
+                let off = ((y * width + x) * 4) as usize;
+                let missing = 255 - source.data()[off + 3] as u32;
                 for (k, total) in sum.iter_mut().enumerate() {
-                    *total += source.data()[((y * width + x) * 4) as usize + k] as u32;
+                    *total += source.data()[off + k] as u32 + missing * tint[k] as u32 / 255;
                 }
             }
             for k in 0..3 {

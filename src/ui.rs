@@ -91,9 +91,16 @@ impl Desktop {
             c.center(r(0., h / 2. + 29., w, 32.), "갈피 OS", 21., WHITE, true);
             return;
         }
-        self.canvas.clear();
+        let circuit = self.live_circuit && self.circuit_state() != 0;
+        if circuit {
+            if self.canvas.gpu.is_none() {
+                self.canvas.buf.data_mut().fill(0);
+            }
+        } else {
+            self.canvas.clear();
+        }
         self.draw_photo_wallpaper();
-        if self.wallpaper != 0 && !self.explorer.custom_wallpaper() {
+        if !matches!(self.wallpaper, 0 | 7) && !self.explorer.custom_wallpaper() {
             self.canvas.alpha(
                 r(0., 0., w, h),
                 0.,
@@ -139,6 +146,9 @@ impl Desktop {
             self.shell(t);
             self.refresh_controls();
             return;
+        }
+        if circuit && self.menu == 0 {
+            self.circuit_targets();
         }
         self.desk_widgets(t);
         if self.menu == desk::EDIT {
@@ -970,7 +980,7 @@ impl Desktop {
             return format!("잠금 화면 · {} {}", self.date, self.time);
         }
         if self.welcome {
-            return "갈피 OS · 대시보드 · 시작 안내는 Esc로 닫을 수 있습니다".into();
+            return "갈피 OS · 바탕화면 · 시작 안내는 Esc로 닫을 수 있습니다".into();
         }
         if self.menu == 5 {
             return "갈피 OS · 대시보드".into();

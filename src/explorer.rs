@@ -411,7 +411,10 @@ impl Desktop {
             .wallpaper_photo()
             .and_then(|(a, b)| self.gallery.albums[a].photos[b].preview());
         let light = self.canvas.wallpaper_light(area, custom);
-        if self.wallpaper != 0 && custom.is_none() {
+        if self.wallpaper == 0 && custom.is_none() {
+            return if self.dark { 0.18 } else { 0.84 };
+        }
+        if self.wallpaper != 7 && custom.is_none() {
             light * if self.dark { 0.44 } else { 0.70 }
         } else {
             light

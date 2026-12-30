@@ -1,4 +1,5 @@
 // Browser device adapter. Layout, hit testing, shortcuts and drawing live in Rust.
+import { wallpaper } from "/circuit.js";
 import init, { Desktop } from "/galpi.js";
 const [{ memory }, volume] = await Promise.all([
   init(),
@@ -57,7 +58,8 @@ const os = new Desktop(
 );
 os.visit_section(location.hash);
 os.webgpu_api(Boolean(navigator.gpu));
-let cpu = canvas.getContext("2d", { alpha: false }),
+const updateCircuit = wallpaper(root, os, wake);
+let cpu = canvas.getContext("2d", { alpha: true }),
   gpu = null,
   scheduled = false,
   last = os.address();
@@ -125,7 +127,7 @@ function connect() {
     const replacement = canvas.cloneNode();
     canvas.replaceWith(replacement);
     canvas = replacement;
-    cpu = canvas.getContext("2d", { alpha: false });
+    cpu = canvas.getContext("2d", { alpha: true });
     generation = -1;
     os.gpu_mode(false);
     wake();
@@ -161,7 +163,17 @@ function connect() {
 }
 function surfaceData(index, w, h) {
   const ptr = index === 0 ? os.pixels() : os.surface_pixels(index - 1);
-  return new Uint8ClampedArray(memory.buffer, ptr, w * h * 4);
+  let data = new Uint8ClampedArray(memory.buffer, ptr, w * h * 4);
+  if (index || os.circuit_state()) {
+    // tiny-skia stores premultiplied RGBA. ImageData uses straight alpha.
+    data = data.slice();
+    for (let j = 3; j < data.length; j += 4) {
+      const alpha = data[j];
+      if (alpha === 255 || !alpha) continue;
+      for (let k = j - 3; k < j; k++) data[k] = (data[k] * 255) / alpha;
+    }
+  }
+  return data;
 }
 let cached = [];
 function drawCPU(w, h, items, damage, fresh) {
@@ -176,22 +188,14 @@ function drawCPU(w, h, items, damage, fresh) {
       const layer = document.createElement("canvas");
       layer.width = width;
       layer.height = height;
-      let data = surfaceData(index, width, height);
-      if (index) {
-        // ImageData takes straight alpha, while tiny-skia stores premultiplied colors.
-        data = data.slice();
-        for (let j = 3; j < data.length; j += 4) {
-          const alpha = data[j];
-          if (alpha === 255 || alpha === 0) continue;
-          for (let k = j - 3; k < j; k++) data[k] = (data[k] * 255) / alpha;
-        }
-      }
+      const data = surfaceData(index, width, height);
       layer
         .getContext("2d")
         .putImageData(new ImageData(data, width, height), 0, 0);
       return layer;
     });
   }
+  cpu.clearRect(0, 0, w, h);
   for (const [i, [width, height, x, y, scale, opacity]] of items.entries()) {
     cpu.globalAlpha = opacity;
     cpu.drawImage(cached[i], x, y, width * scale, height * scale);
@@ -289,6 +293,7 @@ function draw(now) {
     const level = os.brightness();
     const filter = level === 100 ? "" : `brightness(${level}%)`;
     if (canvas.style.filter !== filter) canvas.style.filter = filter;
+    updateCircuit(filter);
     present();
     controls();
     updateEditor();

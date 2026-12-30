@@ -96,7 +96,8 @@ fn waves(uv:vec2f,p:vec2f,m:vec4f,e:vec4f)->vec3f {
       return vec4f(vec3f(alpha),alpha);
     }
     case 7u: {
-      color=mix(textureSampleLevel(backdrop,linearSampler,p/surface.screen,0.).rgb,color,alpha);
+      let bg=textureSampleLevel(backdrop,linearSampler,p/surface.screen,0.);
+      color=mix(bg.rgb+(1.-bg.a)*color,color,alpha);
       alpha=1.;
     }
     case 8u: {return vec4f(waves(uv,p,m,e),1.);}
@@ -447,7 +448,7 @@ async function start(offscreen) {
   const ctx = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
   device.pushErrorScope("validation");
-  ctx.configure({ device, format, alphaMode: "opaque" });
+  ctx.configure({ device, format, alphaMode: "premultiplied" });
   render = renderer(device, ctx, format);
   const error = await device.popErrorScope();
   if (error) throw error;

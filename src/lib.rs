@@ -1,4 +1,5 @@
 mod article;
+mod circuit;
 mod dashboard;
 mod desk;
 mod diagnostics;
@@ -146,6 +147,7 @@ pub struct Desktop {
     kernel: Kernel,
     reveal: [f32; N],
     wallpaper: usize,
+    live_circuit: bool,
     dark: bool,
     time: String,
     boot: bool,
@@ -246,6 +248,7 @@ impl Desktop {
 
             reveal: [0.; N],
             wallpaper: 0,
+            live_circuit: false,
             dark: false,
             time: String::new(),
             boot: true,
@@ -406,7 +409,7 @@ impl Desktop {
         self.scene.hover_only = false;
         self.animating = layout;
         let rate = if self.wm.motion { step } else { 1. };
-        if self.menu != 5 || self.lock.active {
+        if self.menu != 0 || self.lock.active {
             self.dismiss_welcome();
         }
         self.tick_shell(dt);

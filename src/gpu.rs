@@ -68,6 +68,7 @@ impl List {
     }
     // The wallpaper material uses all six remaining floats for RGB stops.
     pub fn wallpaper(&mut self, area: Rect, variant: usize) {
+        let variant = if variant == 7 { 0 } else { variant };
         let [sky, glow, ice, blue, violet, deep] =
             crate::wallpaper::palette(variant).map(|v| v as f32);
         self.commands.extend([

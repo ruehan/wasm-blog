@@ -277,7 +277,7 @@ impl Desktop {
     }
     fn backgrounds(&mut self, a: Rect, t: Theme) {
         if self.personal.backgrounds.is_empty() {
-            self.personal.backgrounds = [0, 4, 5, 6]
+            self.personal.backgrounds = [0, 4, 5, 6, 7]
                 .map(|n| {
                     let mut image = tiny_skia::Pixmap::new(280, 160).unwrap();
                     wallpaper::paint(&mut image, n);
@@ -287,7 +287,7 @@ impl Desktop {
         }
         let cols = if a.w > 470. || a.h < 275. { 4 } else { 3 };
         let dx = a.w / cols as f32;
-        let dy = (a.h / (7usize.div_ceil(cols)) as f32).min(dx * 0.85 + 24.);
+        let dy = (a.h / (wallpaper::NAMES.len().div_ceil(cols)) as f32).min(dx * 0.85 + 24.);
         for (i, label) in wallpaper::NAMES.into_iter().enumerate() {
             let b = r(
                 a.x + (i % cols) as f32 * dx + 3.,

@@ -56,6 +56,7 @@ pub extern "C" fn handle(n: usize) -> u32 {
             "/manifest.webmanifest" => (include_bytes!("../web/manifest.webmanifest"), 7),
             "/galpi.svg" => (include_bytes!("../web/galpi.svg"), 8),
             "/sw.js" => (include_bytes!("../web/sw.js"), 1),
+            "/circuit.js" => (include_bytes!("../web/circuit.js"), 1),
             "/scene.js" => (include_bytes!("../web/scene.js"), 1),
             "/host.js" => (include_bytes!("../web/host.js"), 1),
             "/galpi_bg.wasm" => (include_bytes!("../dist/galpi_bg.wasm"), 2),
