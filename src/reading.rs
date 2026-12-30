@@ -85,7 +85,6 @@ impl Desktop {
             ),
             _ => return false,
         }
-        self.invalidate();
         true
     }
     pub(super) fn read_button(

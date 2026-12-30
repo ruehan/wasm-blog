@@ -95,8 +95,11 @@ impl Desktop {
                 sh.line = sh.history.get(sh.cursor).cloned().unwrap_or_default();
             }
             "PageUp" | "PageDown" => {
-                sh.offset =
-                    (sh.offset + if key == "PageUp" { 150. } else { -150. }).clamp(0., sh.limit)
+                let dy = if key == "PageUp" { 150. } else { -150. };
+                if scroll_offset(&mut sh.offset, dy, sh.limit) {
+                    self.invalidate();
+                }
+                return true;
             }
             _ if key.chars().count() == 1 => {
                 if sh.line.len() < 512 {

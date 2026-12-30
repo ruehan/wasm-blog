@@ -250,8 +250,8 @@ impl Gallery {
 }
 impl Desktop {
     pub(super) fn gallery_scroll(&mut self, dy: f32) {
-        if self.gallery.info && self.gallery.draft.is_none() {
-            self.gallery.offset = (self.gallery.offset + dy).clamp(0., self.gallery.limit);
+        let g = &mut self.gallery;
+        if g.info && g.draft.is_none() && scroll_offset(&mut g.offset, dy, g.limit) {
             self.invalidate();
         }
     }

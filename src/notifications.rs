@@ -328,23 +328,33 @@ impl Desktop {
                 inbox.save();
             }
             Page(d) => {
-                inbox.step(d as isize * per as isize);
+                self.step_notice(d as isize * per as isize);
+                return;
             }
         }
         self.invalidate();
+    }
+    fn step_notice(&mut self, delta: isize) {
+        if delta == 0 {
+            return;
+        }
+        let previous = self.inbox.selected;
+        self.inbox.step(delta);
+        if previous != self.inbox.selected {
+            self.invalidate();
+        }
     }
     pub(super) fn notice_wheel(&mut self, dy: f32) {
         self.inbox.wheel += dy;
         let n = (self.inbox.wheel / 52.) as isize;
         self.inbox.wheel %= 52.;
-        self.inbox.step(n);
-        self.invalidate();
+        self.step_notice(n);
     }
     pub(super) fn notice_key(&mut self, key: &str) -> bool {
         match key {
             "Escape" => self.toggle_inbox(),
-            "ArrowDown" => self.inbox.step(1),
-            "ArrowUp" => self.inbox.step(-1),
+            "ArrowDown" => self.step_notice(1),
+            "ArrowUp" => self.step_notice(-1),
             "PageDown" => self.notice_action(Page(1)),
             "PageUp" => self.notice_action(Page(-1)),
             "Enter" => {
@@ -356,7 +366,6 @@ impl Desktop {
             "/" => self.open_search(),
             _ => return false,
         }
-        self.invalidate();
         true
     }
 }
@@ -562,6 +571,22 @@ mod tests {
         }
         inbox.reconcile(raw);
         inbox
+    }
+    #[test]
+    fn wheel_accumulates_without_redrawing_until_selection_moves() {
+        let mut os = Desktop::new("/", &[], true);
+        os.inbox = visit(&[("one", "a"), ("two", "b")], "");
+        os.toggle_inbox();
+        os.dirty = false;
+        os.notice_wheel(-52.);
+        os.notice_wheel(51.);
+        assert!(!os.dirty);
+        os.notice_wheel(1.);
+        assert_eq!(os.inbox.selected, 1);
+        assert!(os.dirty);
+        os.dirty = false;
+        os.notice_key("ArrowDown");
+        assert!(!os.dirty);
     }
     #[test]
     fn session_events_are_private_and_not_persisted() {

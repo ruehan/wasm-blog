@@ -82,6 +82,16 @@ fn display_size(w: f32, h: f32, dpr: f32) -> Option<(f32, f32, f32)> {
     Some((w / fit, h / fit, dpr * fit))
 }
 
+// A wheel or swipe at the edge should not schedule a new desktop frame.
+fn scroll_offset(offset: &mut f32, delta: f32, limit: f32) -> bool {
+    let next = (*offset + delta).clamp(0., limit);
+    if !next.is_finite() || next == *offset {
+        return false;
+    }
+    *offset = next;
+    true
+}
+
 #[wasm_bindgen]
 pub struct Desktop {
     wm: Manager,
@@ -1079,7 +1089,6 @@ impl Desktop {
             self.menu = 0;
         }
         if !alt && self.menu == 0 && f == MUSIC && self.wm.visible(f) && self.music_key(key) {
-            self.invalidate();
             return true;
         }
         if !alt && self.menu == 0 && f == GALLERY && self.wm.visible(f) && self.gallery_key(key) {
@@ -1144,10 +1153,16 @@ impl Desktop {
             ("Z" | "z", true) if self.menu == 0 && self.wm.open(f) => self.wm.toggle_monocle(),
             ("0", true) => self.launch(TIMELINE),
             ("9", true) => self.launch(PROJECTS),
-            ("ArrowDown", false) if f == PROJECTS => self.projects_scroll(48.),
-            ("ArrowUp", false) if f == PROJECTS => self.projects_scroll(-48.),
-            ("ArrowDown", false) if f == PROFILE => self.profile_scroll(48.),
-            ("ArrowUp", false) if f == PROFILE => self.profile_scroll(-48.),
+            ("ArrowDown" | "ArrowUp", false) => {
+                let delta = if key == "ArrowDown" { 48. } else { -48. };
+                match f {
+                    PROJECTS => self.projects_scroll(delta),
+                    PROFILE => self.profile_scroll(delta),
+                    READER if self.wm.visible(f) => self.scroll_by(delta),
+                    _ => return false,
+                }
+                return true;
+            }
             ("ArrowRight", false) if self.menu == 5 => self.dashboard_turn(1),
             ("ArrowLeft", false) if self.menu == 5 => self.dashboard_turn(-1),
             ("MoveLeft" | "MoveRight", true) => {
@@ -1175,8 +1190,6 @@ impl Desktop {
             ("d" | "D", true) => self.wm.desktop(),
             ("m" | "M", true) if self.wm.open(f) => self.wm.hide(f, false),
             ("Enter", true) if self.wm.open(f) && !self.wm.mobile => self.wm.maximize(f),
-            ("ArrowDown", false) if f == READER && self.wm.visible(f) => self.scroll_by(48.),
-            ("ArrowUp", false) if f == READER && self.wm.visible(f) => self.scroll_by(-48.),
             ("ArrowRight", false) if f == READER && self.wm.visible(f) => self.cycle(1),
             ("ArrowLeft", false) if f == READER && self.wm.visible(f) => self.cycle(-1),
             _ => return false,
@@ -1220,8 +1233,7 @@ impl Desktop {
         if win == Some(GALLERY) {
             self.gallery_scroll(dy);
         }
-        if win == Some(TERM) {
-            self.terminal.offset = (self.terminal.offset - dy).clamp(0., self.terminal.limit);
+        if win == Some(TERM) && scroll_offset(&mut self.terminal.offset, -dy, self.terminal.limit) {
             self.invalidate();
         }
         if win == Some(READER) {
@@ -1361,9 +1373,14 @@ impl Desktop {
             return;
         }
         if !self.posts.is_empty() && self.wm.visible(READER) {
-            self.notes.highlight = None;
-            self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
-            self.invalidate();
+            let offset = self.scroll[self.selected];
+            if (offset + dy).clamp(0., self.limit) != offset {
+                self.dispatch(READER, abi::SCROLL, dy.to_bits() as i32);
+                self.invalidate();
+            }
+            if self.notes.highlight.take().is_some() {
+                self.invalidate();
+            }
         }
     }
     fn at(&self, x: f32, y: f32) -> Option<Hit> {

@@ -107,8 +107,12 @@ impl Desktop {
         }
     }
     pub(super) fn zoom_photo(&mut self, x: f32, y: f32, f: f32) {
-        self.gallery.view.scale(x, y, f);
-        self.invalidate();
+        let v = &mut self.gallery.view;
+        let before = (v.zoom, v.x, v.y, v.playing);
+        v.scale(x, y, f);
+        if before != (v.zoom, v.x, v.y, v.playing) {
+            self.invalidate();
+        }
     }
     pub(super) fn viewer_action(&mut self, a: Action) {
         let v = &mut self.gallery.view;
@@ -406,6 +410,17 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoom_limit_still_allows_playback_to_stop() {
+        let mut os = Desktop::new("/", &[], true);
+        os.dirty = false;
+        os.zoom_photo(5., 5., 0.5);
+        assert!(!os.dirty);
+        os.gallery.view.playing = true;
+        os.zoom_photo(5., 5., 0.5);
+        assert!(os.dirty && !os.gallery.view.playing);
+    }
 
     #[test]
     fn zoom_tracks_anchor_and_resets_on_photo_change() {

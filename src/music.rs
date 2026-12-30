@@ -336,8 +336,7 @@ impl Desktop {
             return;
         }
         let m = &mut self.music;
-        if m.selected.is_some() && m.draft.is_none() {
-            m.scroll = (m.scroll + dy).clamp(0., m.limit);
+        if m.selected.is_some() && m.draft.is_none() && scroll_offset(&mut m.scroll, dy, m.limit) {
             self.invalidate();
         }
     }
@@ -351,6 +350,7 @@ impl Desktop {
                 "ArrowRight" => Play::Step(1),
                 _ => return false,
             });
+            self.invalidate();
             return true;
         }
         if let Some(f) = self.music.form.as_mut() {
@@ -400,15 +400,19 @@ impl Desktop {
                 }
                 _ => return false,
             }
+            self.invalidate();
             return true;
         }
         match key {
             "Escape" if self.music.draft.is_some() => self.music_action(Cancel),
             "Escape" if self.music.selected.is_some() => self.music_action(Back),
-            "ArrowDown" => self.music_scroll(48.),
-            "ArrowUp" => self.music_scroll(-48.),
+            "ArrowDown" | "ArrowUp" => {
+                self.music_scroll(if key == "ArrowDown" { 48. } else { -48. });
+                return true;
+            }
             _ => return false,
         }
+        self.invalidate();
         true
     }
 }

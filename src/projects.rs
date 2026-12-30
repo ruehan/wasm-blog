@@ -41,8 +41,9 @@ impl Desktop {
     }
     pub(super) fn projects_scroll(&mut self, dy: f32) {
         let p = &mut self.projects;
-        p.offset = (p.offset + dy).clamp(0., p.limit);
-        self.invalidate();
+        if scroll_offset(&mut p.offset, dy, p.limit) {
+            self.invalidate();
+        }
     }
     fn project_button(&mut self, b: Rect, op: Op, label: &'static str, t: Theme) {
         self.control_face(

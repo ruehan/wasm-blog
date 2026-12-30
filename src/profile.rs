@@ -493,8 +493,10 @@ impl Desktop {
         }
     }
     pub(super) fn profile_scroll(&mut self, dy: f32) {
-        self.profile.offset = (self.profile.offset + dy).clamp(0., self.profile.limit);
-        self.invalidate();
+        let p = &mut self.profile;
+        if scroll_offset(&mut p.offset, dy, p.limit) {
+            self.invalidate();
+        }
     }
     pub(super) fn profile_window(&mut self, a: Rect, t: Theme) {
         let pad = app_padding(a);
@@ -811,6 +813,28 @@ mod tests {
             data.extend(entry.as_bytes());
         }
         data
+    }
+    #[test]
+    fn scroll_only_redraws_when_position_changes() {
+        let mut os = Desktop::new("/profile/", &[], true);
+        os.profile.limit = 100.;
+        os.dirty = false;
+        for _ in 0..60 {
+            os.profile_scroll(-40.);
+            assert!(os.key("ArrowUp", false));
+        }
+        assert!(!os.dirty);
+        os.profile_scroll(150.);
+        assert!(os.dirty);
+        assert_eq!(os.profile.offset, 100.);
+        os.dirty = false;
+        assert!(os.key("ArrowDown", false));
+        assert!(!os.dirty);
+        os.profile_scroll(-0.25);
+        assert!(os.dirty);
+        assert_eq!(os.profile.offset, 99.75);
+        os.profile_scroll(0.);
+        assert!(os.dirty);
     }
     #[test]
     fn profile_archive_navigation() {

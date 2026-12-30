@@ -370,7 +370,7 @@ function point(e) {
 root.onwheel = (e) => {
   clearTimeout(hoverTimer);
   os.wheel(...point(e), e.deltaY * (e.deltaMode === 1 ? 16 : 1));
-  wake();
+  if (os.pending()) wake();
 };
 let copyTimer;
 // Browser media adapter. Only files explicitly selected in this tab have URLs.
@@ -558,7 +558,7 @@ root.onpointermove = (e) => {
       if (os.hover_hint(...p)) wake();
     }, 360);
   }
-  wake();
+  if (os.pending()) wake();
 };
 root.onpointerup = (e) => {
   if(endContact(e,false)) return;
