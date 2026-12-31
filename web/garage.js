@@ -367,7 +367,10 @@ export function mount(host, send) {
       if (document.documentElement.lang === "en") {
         for (const car of cars) {
           const angles = ["Front three-quarter", "Side", "Rear three-quarter", "High angle"];
-          if (car.viewer === "/motors/gmr-001/viewer.html") {
+          if (car.viewer === "/motors/elantra-n-tcr/viewer.html") {
+            car.description = "Three 2024 Elantra N TCRs from the Nürburgring 24 Hours, the TCR World Tour in Macau and IMSA in Canada.";
+            car.views = ["#831", "#105", "#33"].flatMap(name => angles.map(angle => name + " · " + angle));
+          } else if (car.viewer === "/motors/gmr-001/viewer.html") {
             car.crew = "Drivers P. Derani · M. Jaubert · A. Lotterer";
             car.description = "Genesis Magma Racing’s No. 17 hypercar made its 24 Hours of Le Mans debut in 2026.";
             car.views = ["Le Mans", "Season"].flatMap(name => angles.map(angle => name + " · " + angle));

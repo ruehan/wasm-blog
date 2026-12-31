@@ -1,0 +1,36 @@
+{
+  "name": "Hyundai Elantra N TCR",
+  "make": "Hyundai",
+  "number": "831 · 105 · 33",
+  "description": "2024년 뉘르부르크링 24시, 마카오 TCR 월드 투어, IMSA 캐나다에 출전한 엘란트라 N TCR 세 대입니다.",
+  "crew": "#831 Team Americas · #105 N. Michelisz · #33 Gottsacker / Wickens",
+  "location": "Nürburgring",
+  "photos": [
+    "web/831-Front.webp",
+    "web/831-Side.webp",
+    "web/831-Rear.webp",
+    "web/831-High.webp",
+    "web/105-Front.webp",
+    "web/105-Side.webp",
+    "web/105-Rear.webp",
+    "web/105-High.webp",
+    "web/33-Front.webp",
+    "web/33-Side.webp",
+    "web/33-Rear.webp",
+    "web/33-High.webp"
+  ],
+  "views": [
+    "#831 · 정면 사선",
+    "#831 · 측면",
+    "#831 · 후면 사선",
+    "#831 · 높은 사선",
+    "#105 · 정면 사선",
+    "#105 · 측면",
+    "#105 · 후면 사선",
+    "#105 · 높은 사선",
+    "#33 · 정면 사선",
+    "#33 · 측면",
+    "#33 · 후면 사선",
+    "#33 · 높은 사선"
+  ]
+}

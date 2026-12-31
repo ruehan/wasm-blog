@@ -398,7 +398,7 @@ article:not(.shelf) h1,
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr));
   align-content: start;
   gap: var(--edge);
   padding: 2px var(--edge) var(--edge);
@@ -486,7 +486,7 @@ article:not(.shelf) h1,
 .actions button:hover {
   background: #ffffff24;
 }
-@container (max-width: 1240px) {
+@container (max-width: 1060px) {
   #cars {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

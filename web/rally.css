@@ -145,3 +145,12 @@ nav button[aria-pressed="true"] {
     height: 44px;
   }
 }
+.hud .livery [data-car] b::before {
+  content: "#";
+}
+.hud .livery [data-car] span {
+  margin-left: 5px;
+}
+.hud .livery [data-car] b {
+  color: inherit;
+}

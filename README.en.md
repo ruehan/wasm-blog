@@ -66,6 +66,7 @@ If WebGPU is unavailable or the GPU device is lost, the [CPU compositor](src/com
 
 [![The Garage collection showing the Genesis GMR-001 in the Le Mans pit lane and the Hyundai i20 N Rally1 Hybrid in the Rally Japan service park](docs/galpi-garage-en.jpg)](https://wasm-blog.vercel.app/garage/?lang=en)
 
+- [Hyundai Elantra N TCR #831 · #105 · #33](garage/elantra-n-tcr/car.json) — Switch between the Nürburgring 24 Hours, Macau and IMSA Canada entries without changing the camera angle.
 - [Genesis GMR-001 #17](garage/gmr-001/car.json) — Compare the Le Mans and regular season liveries from four matching camera angles in the Le Mans pit lane.
 - [Hyundai i20 N Rally1 Hybrid #11](garage/rally-japan/car.json) — Zoom in on four renders or switch to the 360° view to explore the car and its surroundings in a recreation of the Rally Japan service park.
 

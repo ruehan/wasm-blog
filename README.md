@@ -66,6 +66,7 @@ WebGPU를 사용할 수 없거나 GPU 연결이 끊기면 [CPU 합성기](src/co
 
 [![개러지 차량 앨범. 르망 피트 레인의 Genesis GMR-001과 랠리 재팬 서비스 파크의 Hyundai i20 N Rally1 Hybrid](docs/galpi-garage.jpg)](https://wasm-blog.vercel.app/garage/)
 
+- [Hyundai Elantra N TCR #831 · #105 · #33](garage/elantra-n-tcr/car.json) — 뉘르부르크링 24시, 마카오, IMSA 캐나다 사양을 같은 각도에서 전환하며 비교할 수 있습니다.
 - [Genesis GMR-001 #17](garage/gmr-001/car.json) — 르망 피트 레인에서 르망 전용 리버리와 시즌 리버리를 같은 네 가지 구도로 비교할 수 있습니다.
 - [Hyundai i20 N Rally1 Hybrid #11](garage/rally-japan/car.json) — 랠리 재팬 서비스 파크를 재현했습니다. 네 장의 렌더를 확대하거나 360° 모드에서 차량과 정비 공간을 둘러볼 수 있습니다.
 

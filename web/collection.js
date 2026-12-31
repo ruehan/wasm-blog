@@ -116,6 +116,7 @@ export function sceneViewer(root, car, frame, send) {
     ![
       "/motors/rally-japan/viewer.html",
       "/motors/gmr-001/viewer.html",
+      "/motors/elantra-n-tcr/viewer.html",
     ].includes(car.viewer)
   )
     throw Error("Unknown garage viewer");

@@ -52,8 +52,9 @@ const ids = (await readdir("garage", { withFileTypes: true }))
   .sort();
 // Only these reviewed viewers may run inside the same-origin desktop.
 const viewers = new Map([
-  ["rally-japan", "web/Rally.bin"],
-  ["gmr-001", "web/GMR-001.bin"],
+  ["rally-japan", ["web/Rally.bin"]],
+  ["gmr-001", ["web/GMR-001.bin"]],
+  ["elantra-n-tcr", ["web/Common.bin", "web/track.bin", "web/831.bin", "web/105.bin", "web/33.bin"]],
 ]);
 const cars = [];
 for (const id of ids) {
@@ -61,7 +62,8 @@ for (const id of ids) {
   if (!/^[a-z0-9-]+$/.test(id)) throw Error("Invalid garage directory " + id);
   const dir = "garage/" + id + "/",
     target = out + "/" + id + "/";
-  const scene = viewers.get(id);
+  const required = viewers.get(id);
+  const scene = required?.[0];
   const {
     name,
     make,
@@ -111,7 +113,8 @@ for (const id of ids) {
     await writeFile(target + "viewer.en.html", englishViewer(await readFile(dir + "viewer.html", "utf8")));
     await copyFile("web/rally.css", target + "rally.css");
     for (const entry of await readdir(dir + "web")) await asset("web/" + entry);
-    if (!files.has(scene)) throw Error("Missing viewer model " + scene);
+    for (const file of required)
+      if (!files.has(file)) throw Error("Missing viewer model " + file);
   } else await asset(model);
   if (!scene && extname(model).toLowerCase() === ".gltf") {
     const { buffers = [], images = [] } = JSON.parse(
@@ -127,7 +130,7 @@ for (const id of ids) {
   for (const [i, file] of photos.entries()) {
     if (!/[.](png|jpe?g|webp|avif)$/i.test(file))
       throw Error("Invalid render " + file);
-    await asset(file);
+    if (!files.has(file)) await asset(file);
     const thumb = "/motors/" + id + "/_preview" + i + ".webp";
     await sharp(dir + file)
       .rotate()
